@@ -96,21 +96,11 @@ input[type=checkbox]:checked{background:#34c759}input[type=checkbox]:checked::af
     <div class="logo">M</div>
     <div id="login-view">
       <h1>muse-app</h1><p class="sub">Sign in to the admin dashboard.</p>
-      <label for="username">Username</label><input id="username" autocomplete="username" value="admin">
       <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
       <div id="login-error" class="notice err hidden"></div>
       <button class="primary" id="login-btn">Sign in</button>
-      <p class="sub" style="margin-top:14px;font-size:13px">First run? Default login is <span class="mono">admin / admin</span> —
-      you will be asked to change the password after signing in.</p>
-    </div>
-    <div id="change-view" class="hidden">
-      <h1>Change password</h1>
-      <div class="notice warn">You signed in with the default password. Set a new password to continue.</div>
-      <label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password">
-      <label for="new-password">New password (min. 8 characters)</label><input id="new-password" type="password" autocomplete="new-password">
-      <label for="confirm-password">Confirm new password</label><input id="confirm-password" type="password" autocomplete="new-password">
-      <div id="change-error" class="notice err hidden"></div>
-      <button class="primary" id="change-btn">Set password and continue</button>
+      <p class="sub" style="margin-top:14px;font-size:13px">First run? The default password is <span class="mono">admin</span>.
+      Change it anytime in Settings.</p>
     </div>
   </div>
 </section>
@@ -129,6 +119,9 @@ input[type=checkbox]:checked{background:#34c759}input[type=checkbox]:checked::af
     <div class="foot"><span id="who"></span><br><button class="ghost" id="logout-btn" style="padding-left:0">Sign out</button></div>
   </aside>
   <main>
+    <div id="default-password-warning" class="notice warn hidden" style="margin:0 0 20px">
+      You are using the default admin password. <button class="ghost" id="goto-settings" style="padding:0">Change it in Settings</button>
+    </div>
     <div class="view" id="view-overview">
       <h1>Overview</h1><p class="sub" id="overview-sub">Gateway status</p>
       <div class="grid" id="stats"></div>
@@ -159,14 +152,14 @@ input[type=checkbox]:checked{background:#34c759}input[type=checkbox]:checked::af
     <div class="view hidden" id="view-settings">
       <h1>Settings</h1><p class="sub">Stored in SQLite (<span class="mono">muse-app.db</span>) and shared by gateway, CLI, and extensions.
       Environment variables still win over these values.</p>
-      <div class="card" id="settings-card"></div>
-      <div class="card" style="margin-top:16px"><strong>Change admin password</strong>
+      <div class="card" id="password-card"><strong>Admin password</strong>
         <div class="form-grid">
           <div><label>Current password</label><input id="set-current" type="password" autocomplete="current-password"></div>
           <div><label>New password</label><input id="set-new" type="password" autocomplete="new-password"></div>
         </div>
         <button id="set-password-btn" style="margin-top:18px">Change password</button>
       </div>
+      <div class="card" id="settings-card" style="margin-top:16px"></div>
     </div>
   </main>
 </section>
@@ -184,40 +177,28 @@ async function api(path, opts={}){
   if(!res.ok) throw Object.assign(new Error(data?.error?.message || res.statusText), {code:data?.error?.code, status:res.status});
   return data;
 }
-function showAuth(which){
+function showAuth(){
   $("app").classList.add("hidden"); $("auth").classList.remove("hidden");
-  $("login-view").classList.toggle("hidden", which!=="login");
-  $("change-view").classList.toggle("hidden", which!=="change");
 }
 async function enterApp(){
   const me = await api("/admin/me");
-  if(me.mustChangePassword) return showAuth("change");
-  $("who").textContent = me.username;
+  $("who").textContent = "admin";
+  $("default-password-warning").classList.toggle("hidden", !me.mustChangePassword);
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
   loadOverview();
 }
 $("login-btn").onclick = async () => {
   $("login-error").classList.add("hidden");
   try{
-    const r = await api("/admin/login", {method:"POST", body:JSON.stringify({username:$("username").value, password:$("password").value})});
-    if(r.mustChangePassword){ $("current-password").value = $("password").value; showAuth("change"); }
-    else enterApp();
+    await api("/admin/login", {method:"POST", body:JSON.stringify({password:$("password").value})});
+    enterApp();
   }catch(e){ const el=$("login-error"); el.textContent=e.message; el.classList.remove("hidden"); }
 };
 $("password").addEventListener("keydown", (e)=>{ if(e.key==="Enter") $("login-btn").click(); });
 async function changePassword(current, next){
   await api("/admin/change-password", {method:"POST", body:JSON.stringify({currentPassword:current, newPassword:next})});
 }
-$("change-btn").onclick = async () => {
-  const el=$("change-error"); el.classList.add("hidden");
-  if($("new-password").value !== $("confirm-password").value){
-    el.textContent="Passwords do not match."; el.classList.remove("hidden"); return;
-  }
-  try{ await changePassword($("current-password").value, $("new-password").value);
-    toast("Password updated"); enterApp();
-  }catch(e){ el.textContent=e.message; el.classList.remove("hidden"); }
-};
-$("logout-btn").onclick = async () => { await api("/admin/logout",{method:"POST"}).catch(()=>{}); showAuth("login"); };
+$("logout-btn").onclick = async () => { await api("/admin/logout",{method:"POST"}).catch(()=>{}); showAuth(); };
 
 const loaders = {overview:loadOverview, sessions:loadSessions, keys:loadKeys,
   accounts:loadAccounts, requests:loadRequests, settings:loadSettings};
@@ -322,9 +303,11 @@ async function loadSettings(){
 $("set-password-btn").onclick = async () => {
   try{ await changePassword($("set-current").value, $("set-new").value);
     $("set-current").value=$("set-new").value=""; toast("Password updated");
+    $("default-password-warning").classList.add("hidden");
   }catch(e){ toast(e.message); }
 };
-enterApp().catch(()=>showAuth("login"));
+$("goto-settings").onclick = () => document.querySelector('[data-view="settings"]').click();
+enterApp().catch(()=>showAuth());
 </script>
 </body>
 </html>

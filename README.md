@@ -303,9 +303,9 @@ muse-app serve --port 18765
 # open http://127.0.0.1:18765/admin
 ```
 
-First run seeds a default admin login, **`admin` / `admin`**. After
-signing in you must change the password before anything else works
-(the API returns `403 password_change_required` until then). The
+Login is password-only. First run seeds the default password
+**`admin`**; the dashboard shows a warning until you change it in
+Settings (it never blocks you). The
 dashboard (zero external assets, light/dark) manages overview stats,
 accounts/quota, sessions from the ledger (delete side chats), API
 keys, recent requests, and settings. Sessions use an HttpOnly cookie;

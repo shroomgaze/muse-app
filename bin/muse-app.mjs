@@ -471,7 +471,7 @@ async function cmdServe(flags) {
   if (!apiKey && keyStore.size === 0 && !process.env.MUSE_APP_API_KEYS) {
     process.stderr.write("Note: no API key is configured; clients may send any or no key. Use `muse-app keys create` or MUSE_APP_API_KEY to require one.\n");
   }
-  process.stdout.write(`Admin dashboard: ${serverInfo.url}/admin (default login admin / admin; you will be asked to change the password after first login)\n`);
+  process.stdout.write(`Admin dashboard: ${serverInfo.url}/admin (default password: admin — change it in Settings)\n`);
   const shutdown = async () => {
     serverInfo.server.close();
     try { await serverInfo.dispose(); } catch { /* ignore */ }

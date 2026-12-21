@@ -42,7 +42,8 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       const body = await res.text();
       assert.match(body, /<title>muse-app dashboard<\/title>/);
       assert.match(body, /Sign in to the admin dashboard/);
-      assert.match(body, /change the password/);
+      assert.match(body, /default password is/);
+      assert.equal(body.includes("Username"), false, "password-only login");
       assert.match(body, /Recent requests/);
       assert.match(body, /API keys/);
       assert.equal(body.includes("super-secret-admin"), false);
@@ -63,22 +64,23 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
   });
 });
 
-test("Default admin must change password before using the dashboard API", async () => {
+test("Password-only login; default password warns but does not block", async () => {
   const dir = mkdtempSync(join(tmpdir(), "muse-dashboard-"));
   await withServer({ adminKey: "", db: openDb(dir) }, async ({ url }) => {
     const page = await fetch(`${url}/admin`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /admin \/ admin/);
-    const bad = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password: "wrong" }) });
+    assert.match(await page.text(), /default password is/);
+    const bad = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "wrong" }) });
     assert.equal(bad.status, 401);
-    const login = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password: "admin" }) });
+    const login = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "admin" }) });
     assert.equal(login.status, 200);
     assert.equal((await login.json()).mustChangePassword, true);
     const cookie = login.headers.get("set-cookie").split(";")[0];
     assert.match(login.headers.get("set-cookie"), /HttpOnly/);
-    const blocked = await fetch(`${url}/admin/status`, { headers: { Cookie: cookie } });
-    assert.equal(blocked.status, 403);
-    assert.equal((await blocked.json()).error.code, "password_change_required");
+    const allowed = await fetch(`${url}/admin/status`, { headers: { Cookie: cookie } });
+    assert.equal(allowed.status, 200, "default password does not block");
+    const me = await (await fetch(`${url}/admin/me`, { headers: { Cookie: cookie } })).json();
+    assert.equal(me.mustChangePassword, true, "dashboard warning flag");
     const weak = await fetch(`${url}/admin/change-password`, { method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: "admin", newPassword: "short" }) });
     assert.equal(weak.status, 400);
     const changed = await fetch(`${url}/admin/change-password`, { method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: "admin", newPassword: "correct-horse-9" }) });

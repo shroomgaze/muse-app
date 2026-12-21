@@ -1,7 +1,7 @@
-// Dashboard admin accounts (SQLite). First run seeds a default admin
-// (admin / admin) flagged must_change: the dashboard forces a password
-// change after the first successful login and the admin API refuses
-// everything else until it is done. Passwords are scrypt-hashed;
+// Dashboard admin password (SQLite, password-only login). First run
+// seeds the default password "admin" flagged must_change so the
+// dashboard can warn until it is changed in Settings; it never blocks.
+// Passwords are scrypt-hashed;
 // sessions are random tokens stored only as SHA-256 hashes.
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { openDb } from "./db.mjs";
@@ -35,9 +35,9 @@ export function ensureDefaultAdmin(db = openDb()) {
   return true;
 }
 
-export function login(username, password, db = openDb()) {
+export function login(password, db = openDb()) {
   ensureDefaultAdmin(db);
-  const user = db.prepare("SELECT * FROM admin_users WHERE username = ?").get(String(username ?? ""));
+  const user = db.prepare("SELECT * FROM admin_users ORDER BY created_at LIMIT 1").get();
   if (!user || !verifyPassword(password ?? "", user.password_hash)) return null;
   const token = randomBytes(32).toString("hex");
   db.prepare("INSERT INTO admin_sessions (token_hash, username, expires_at) VALUES (?, ?, ?)")

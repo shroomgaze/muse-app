@@ -275,15 +275,15 @@ export function startGateway(options = {}) {
         return html(res, 200, DASHBOARD_HTML);
       }
 
-      // Admin API: dashboard session cookie (default admin/admin, forced
-      // password change on first login) or the legacy MUSE_APP_ADMIN_KEY.
+      // Admin API: dashboard session cookie (default password "admin",
+      // dashboard warns until changed) or the legacy MUSE_APP_ADMIN_KEY.
       if (isAdminPath) {
         meta = { admin: true };
         if (req.method === "POST" && url.pathname === "/admin/login") {
           let body;
           try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
-          const result = adminLogin(body?.username, body?.password, adminDb());
-          if (!result) return sendError(401, "Invalid username or password.", { type: "authentication_error", code: "invalid_credentials" });
+          const result = adminLogin(body?.password, adminDb());
+          if (!result) return sendError(401, "Invalid password.", { type: "authentication_error", code: "invalid_credentials" });
           return sendJson(200, { ok: true, username: result.username, mustChangePassword: result.mustChangePassword }, { "Set-Cookie": sessionCookie(result.token) });
         }
         const token = cookieToken(req);
@@ -303,11 +303,8 @@ export function startGateway(options = {}) {
           try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
           const result = changePassword(user.username, body?.currentPassword, body?.newPassword, adminDb());
           if (!result.ok) return sendError(400, result.error, { code: "password_change_failed" });
-          const relogin = adminLogin(user.username, body.newPassword, adminDb());
+          const relogin = adminLogin(body.newPassword, adminDb());
           return sendJson(200, { ok: true, mustChangePassword: false }, { "Set-Cookie": sessionCookie(relogin.token) });
-        }
-        if (user?.mustChangePassword) {
-          return sendError(403, "Change the default admin password before continuing.", { type: "permission_error", code: "password_change_required" });
         }
         if (req.method === "GET" && url.pathname === "/admin/settings") {
           return sendJson(200, { settings: getSettings(adminDb()) });
