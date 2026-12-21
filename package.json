@@ -4,12 +4,39 @@
   "description": "OpenAI-compatible gateway and CLI for the Muse web agent",
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22" },
-  "bin": { "muse-app": "./bin/muse-app.mjs" },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "muse-app": "./bin/muse-app.mjs"
+  },
   "scripts": {
     "start": "node bin/muse-app.mjs serve",
     "test": "node --test test/*.test.mjs"
   },
-  "files": ["bin", "src", "README.md", "LICENSE", ".env.example"],
-  "keywords": ["muse", "openai", "gateway", "cli", "chat-completions", "responses-api"]
+  "files": [
+    "bin",
+    "src",
+    "docs",
+    "README.md",
+    "DISCLAIMER.md",
+    "LICENSE",
+    ".env.example"
+  ],
+  "keywords": [
+    "muse",
+    "openai",
+    "gateway",
+    "cli",
+    "chat-completions",
+    "responses-api"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shroomgaze/muse-app.git"
+  },
+  "homepage": "https://github.com/shroomgaze/muse-app#readme",
+  "bugs": {
+    "url": "https://github.com/shroomgaze/muse-app/issues"
+  }
 }
