@@ -151,3 +151,25 @@ test("Gateway /v1/responses streaming emits Responses SSE events", async () => {
     await new Promise((resolve) => serverInfo.server.close(resolve));
   }
 });
+
+test("Gateway /v1/responses streaming first tool turn emits no reasoning summary", async () => {
+  const gw = new FakeGateway(['{"type":"tool_call","name":"get_color","arguments":{"user":"me"}}']);
+  const serverInfo = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", getGateway: async () => gw, threadCache: null });
+  try {
+    const res = await fetch(`${serverInfo.url}/v1/responses`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "muse-spark-1.3", input: "color?", stream: true,
+        tools: [{ type: "function", name: "get_color", parameters: { type: "object", properties: { user: { type: "string" } }, required: ["user"] } }],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const sse = await res.text();
+    assert.ok(!sse.includes("reasoning_summary"));
+    assert.match(sse, /event: response.function_call_arguments.done/);
+    assert.match(sse, /event: response.completed/);
+    assert.match(sse, /"output_index":0,"item":\{"id":"fc_/);
+  } finally {
+    await new Promise((resolve) => serverInfo.server.close(resolve));
+  }
+});

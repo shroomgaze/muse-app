@@ -26,7 +26,13 @@ Your Muse cloud agent
 
 One model ID is exposed: `muse-spark-1.3`, with display name **Muse Spark 1.3** (`name` and `display_name` in
 `GET /v1/models` and `GET /v1/models/:id`), served by your personal Muse web agent. Model metadata also lists
-`input_modalities: ["text", "image", "audio", "video", "pdf"]` and `output_modalities: ["text"]`.
+`input_modalities: ["text", "image", "audio", "video", "pdf"]` and `output_modalities: ["text"]`, plus the
+capability shapes model-list probes read (`context_length`, `limit`, `top_provider.max_completion_tokens`,
+`modalities`, `architecture.input_modalities`, `reasoning.supported_efforts`): a 1,048,576-token context
+window, 131,072 max output tokens, and a single fixed reasoning effort (`medium`). Muse has no
+thinking-level knob — effort is decided server-side and `reasoning_effort` is ignored — so only one
+effort is advertised: enough for clients to register the model as reasoning-capable and
+render progress, without offering a fake low/medium/high choice.
 The gateway accepts the `model` field for client compatibility and echoes it back, but all requests run on the
 same upstream agent.
 
@@ -153,6 +159,18 @@ curl -N http://127.0.0.1:18765/v1/chat/completions \
   -d '{"model":"muse-spark-1.3","stream":true,"messages":[{"role":"user","content":"Hello"}]}'
 ```
 
+### Custom provider clients
+
+When adding muse-app as a custom OpenAI-compatible provider in another client, use base URL
+`http://127.0.0.1:18765/v1` (keep the `/v1` suffix: clients probe `<baseUrl>/models`) and model
+`muse-spark-1.3`. Clients typically read the model metadata above when the provider is
+added/detected and store it; if you added the provider before upgrading muse-app, edit/re-detect it
+so the client picks up the reasoning effort, context window, and image/PDF inputs — otherwise it may
+register the model as non-reasoning with a small default context window and text-only input, and
+streamed `reasoning_content` progress will not render as a thinking block. Some clients only expose
+a subset of input modalities (e.g. image, or image/PDF) even though audio/video attachments work
+through the API directly.
+
 ### Chat Completions tools and structured output
 
 Send OpenAI `tools`. The gateway returns `tool_calls` with `finish_reason: "tool_calls"`. Execute them locally, then send back the assistant `tool_calls` message followed by `role: "tool"` messages. `tool_choice: "none"` disables tools; `"required"` or a named tool forces a tool call and returns an error (`tool_call_required`) if Muse refuses after repairs.
@@ -200,11 +218,17 @@ Responses are stored in memory for `previous_response_id` follow-ups when `store
 
 Chat Completions streaming uses `chat.completion.chunk` events ending with `data: [DONE]`; `stream_options.include_usage` is supported. Responses streaming uses typed `event:` + `data:` SSE frames.
 
-Plain-text replies stream incrementally from Muse's subscription deltas. Replies that involve tool calls or structured output are completed and validated first because their output must be parsed before it can be sent.
+Plain-text replies stream incrementally from Muse's subscription deltas. Muse activity updates (and commentary narration) are also sent as OpenAI-compatible `reasoning_content` deltas so clients that render reasoning can show progress; tool turns additionally get one synthesized progress line (e.g. "Reviewing list_agents result, planning next step") so a reasoning block exists even when Muse emits no activity. The Responses API streams the same lines as reasoning summary items. Replies that involve tool calls or structured output are completed and validated first because their output must be parsed before it can be sent. Parallel tool calls are returned together in one assistant response, with stable indices in streaming responses.
 
 ### Prefix/thread cache
 
 For a single account, requests whose messages start with the exact messages of a previous request reuse that request's Muse side chat and send only the new messages. The cache is in-memory, bounded, and expires after a TTL; expired or evicted chats are deleted. Disable it with `MUSE_APP_THREAD_CACHE=0`.
+
+Clients that send an explicit session id (`x-session-id` / `x-conversation-id` header, or `metadata.session_id` / `session_id` in the body) get session affinity: their tool conversation is pinned to one Muse side chat even if the system prompt changes or history is compacted (the chat is resynced with the full current context), and pinned turns are serialized. No-tool auxiliary calls never pin, so title/memory/evaluation calls cannot pollute the main chat even when they carry the same id.
+
+Agent harnesses also fire auxiliary one-shot calls (chat titles, memory extraction, evaluation) alongside the main tool conversation; each is a separate conversation, so each briefly gets its own side chat. Structured-output no-tool calls are never cached and their side chat is deleted immediately after the reply; other no-tool calls use a short cache TTL (`MUSE_APP_ONESHOT_TTL_MS`, default 60s, `0` = delete immediately) instead of the full thread TTL, while the main tool conversation stays cached.
+
+Side chats do not accumulate: at most `MUSE_APP_THREAD_CACHE_MAX` exist at once, each is deleted after the TTL, on eviction, or on shutdown, and failed deletions are retried by a periodic cleanup sweep. Every created session id is also recorded in `DATA_DIR/sessions.json` before the first message is sent and removed only after deletion succeeds, so chats orphaned by a gateway crash are swept on the next start instead of piling up in your Muse chat list. Set `MUSE_APP_KEEP_THREADS=1` to opt out of deletion entirely (debugging).
 
 In multi-account mode the CLI disables the thread cache by default because the next request may be routed to a different account. Set `MUSE_APP_THREAD_CACHE=1` only if you understand that routing caveat.
 
@@ -270,7 +294,9 @@ Stored keys live in `DATA_DIR/keys.json` as SHA-256 hashes with mode `0600`. Env
 | `MUSE_APP_THREAD_CACHE` | `1` | Enable prefix/thread cache in single-account mode |
 | `MUSE_APP_THREAD_CACHE_MAX` | `24` | Maximum cached Muse sessions |
 | `MUSE_APP_THREAD_TTL_MS` | `600000` | Cached session TTL in milliseconds |
-| `MUSE_APP_KEEP_THREADS` | `0` | Set `1` to avoid deleting Muse side chats |
+| `MUSE_APP_ONESHOT_TTL_MS` | `60000` | Cache TTL for no-tool one-shot calls (titles, memory, evaluation); `0` deletes immediately |
+| `MUSE_APP_NO_ENV_FILE` | `0` | Set `1` to skip loading `MUSE_APP_*` settings from `.env` (cwd, then package root) |
+| `MUSE_APP_REASONING` (`status` default streams Muse activity as `reasoning_content`/reasoning summary; `off` suppresses it and stops advertising reasoning efforts; per-request `reasoning_effort: "none"`/`"minimal"` or Responses `reasoning: {effort: "none"}` also suppresses), `MUSE_APP_STATUS_DELAY_MS` (default 2500; status lines are buffered this long so fast turns finish with no thinking block), `MUSE_APP_TITLE_THREADS` (default on; titles cached side chats `<client> session: <id>`, client from `x-client-name` header, API key name, tool fingerprint, or User-Agent), `MUSE_APP_KEEP_THREADS` | `0` | Set `1` to avoid deleting Muse side chats |
 | `MUSE_APP_MAX_BODY_BYTES` | `33554432` | Gateway HTTP request body limit (base64 attachments included) |
 | `MUSE_APP_INLINE_FILE_MAX_BYTES` | `9437184` | Attachments above this raw size upload to the Muse VM workspace |
 | `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable local browser cookie import during login |

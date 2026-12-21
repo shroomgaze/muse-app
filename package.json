@@ -1,6 +1,6 @@
 {
   "name": "muse-app",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "description": "OpenAI-compatible gateway and CLI for the Muse web agent",
   "type": "module",
   "license": "MIT",

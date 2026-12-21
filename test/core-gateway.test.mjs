@@ -152,6 +152,15 @@ test("Gateway serves OpenAI models, chat completions, streaming and errors", asy
     assert.equal(oneModel.id, "muse-spark-1.3");
     assert.equal(oneModel.name, "Muse Spark 1.3");
     assert.equal(oneModel.display_name, "Muse Spark 1.3");
+    // Some custom-provider probes read only these shapes; without them
+    // the model registers as non-reasoning / small-context / text-only.
+    assert.equal(models.data[0].context_length, 1_048_576);
+    assert.deepEqual(models.data[0].limit, { context: 1_048_576, output: 131_072 });
+    assert.equal(models.data[0].top_provider.max_completion_tokens, 131_072);
+    assert.deepEqual(models.data[0].architecture.input_modalities, ["text", "image", "audio", "video", "pdf"]);
+    assert.deepEqual(models.data[0].modalities.input, models.data[0].architecture.input_modalities);
+    assert.deepEqual(models.data[0].reasoning.supported_efforts, ["medium"]);
+    assert.deepEqual(models.data[0].reasoning_efforts, models.data[0].reasoning.supported_efforts);
     const health = await (await fetch(`${base}/healthz`)).json();
     assert.equal(health.ok, true);
 

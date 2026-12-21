@@ -72,6 +72,59 @@ test("Chat Completions HTTP tool-call loop and SSE tool_calls delta", async () =
   });
 });
 
+test("Chat Completions streams every parallel tool call with stable indices", async () => {
+  const gw = new FakeGateway(['{"type":"tool_calls","calls":[{"name":"read_a","arguments":{"path":"a.txt"}},{"name":"read_b","arguments":{"path":"b.txt"}},{"name":"read_c","arguments":{"path":"c.txt"}}]}']);
+  await withGateway({ gateway: gw }, async ({ url }) => {
+    const tools = ["a", "b", "c"].map((name) => ({
+      type: "function",
+      function: { name: `read_${name}`, parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } },
+    }));
+    const res = await fetch(`${url}/v1/chat/completions`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "muse-spark-1.3", stream: true, tools, messages: [{ role: "user", content: "read all three files" }] }),
+    });
+    assert.equal(res.status, 200);
+    const sse = await res.text();
+    assert.match(sse, /"index":0,"id":"call_[^"]+","type":"function","function":\{"name":"read_a","arguments":"\{\\"path\\":\\"a.txt\\"\}"\}/);
+    assert.match(sse, /"index":1,"id":"call_[^"]+","type":"function","function":\{"name":"read_b"/);
+    assert.match(sse, /"index":2,"id":"call_[^"]+","type":"function","function":\{"name":"read_c"/);
+    assert.match(sse, /"finish_reason":"tool_calls"/);
+    // First tool step synthesizes no reasoning line.
+    assert.ok(!sse.includes("reasoning_content"));
+  });
+});
+
+test("Chat Completions tool-result turn streams a reviewing reasoning line", async () => {
+  process.env.MUSE_APP_STATUS_DELAY_MS = "0";
+  const gw = new FakeGateway(['{"type":"final","text":"done"}']);
+  await withGateway({ gateway: gw }, async ({ url }) => {
+    const tools = [{ type: "function", function: { name: "list_agents", parameters: { type: "object", properties: {} } } }];
+    const res = await fetch(`${url}/v1/chat/completions`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "muse-spark-1.3", stream: true, tools,
+        messages: [
+          { role: "user", content: "list agents" },
+          { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "list_agents", arguments: "{}" } }] },
+          { role: "tool", tool_call_id: "call_1", content: "8 agents" },
+        ],
+      }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("connection"), "close");
+    const sse = await res.text();
+    assert.match(sse, /"reasoning_content":"Reviewing list_agents result \(step 1\), planning next step\\n"/);
+    // Reasoning first, then content, finish, [DONE]; nothing after [DONE]
+    // and no reasoning once content starts (thinking header must stop).
+    const at = (needle) => sse.indexOf(needle);
+    assert.ok(at("reasoning_content") < at('"content":"done"'));
+    assert.ok(at('"content":"done"') < at('"finish_reason":"stop"'));
+    assert.ok(at('"finish_reason":"stop"') < at("data: [DONE]"));
+    assert.equal(sse.lastIndexOf("reasoning_content"), at("reasoning_content"));
+    assert.ok(sse.endsWith("data: [DONE]\n\n"));
+  });
+});
+
 test("Gateway maps Muse errors and invalid requests to OpenAI error shapes", async () => {
   for (const { error, status } of [
     { error: new MuseAuthError("login expired"), status: 401 },
@@ -133,5 +186,30 @@ test("Responses validation errors and tool-call streaming events", async () => {
     assert.match(sse, /event: response.function_call_arguments\.done/);
     assert.match(sse, /"name":"get_color"/);
     assert.match(sse, /event: response\.completed/);
+  });
+});
+
+test("reasoning off switch and per-request effort none suppress status", async () => {
+  process.env.MUSE_APP_STATUS_DELAY_MS = "0";
+  const tools = [{ type: "function", function: { name: "list_agents", parameters: { type: "object", properties: {} } } }];
+  const messages = [
+    { role: "user", content: "list agents" },
+    { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "list_agents", arguments: "{}" } }] },
+    { role: "tool", tool_call_id: "call_1", content: "8 agents" },
+  ];
+  const post = (url, extra) => fetch(`${url}/v1/chat/completions`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "muse-spark-1.3", stream: true, tools, messages, ...extra }),
+  }).then((r) => r.text());
+  const gw = new FakeGateway(['{"type":"final","text":"done"}', '{"type":"final","text":"done"}']);
+  await withGateway({ gateway: gw }, async ({ url }) => {
+    assert.ok(!(await post(url, { reasoning_effort: "none" })).includes("reasoning_content"));
+    process.env.MUSE_APP_REASONING = "off";
+    try {
+      const models = await (await fetch(`${url}/v1/models`)).json();
+      assert.deepEqual(models.data[0].reasoning_efforts, []);
+      assert.ok(!models.data[0].supported_parameters.includes("reasoning_effort"));
+      assert.ok(!(await post(url, {})).includes("reasoning_content"));
+    } finally { delete process.env.MUSE_APP_REASONING; }
   });
 });

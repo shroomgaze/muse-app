@@ -107,6 +107,41 @@ test("completeChat reuses a cached Muse session with a delta prompt", async () =
   assert.notEqual(third.sessionId, sid);
 });
 
+test("explicit session id pins the tool conversation to one side chat", async () => {
+  const cache = new ThreadCache();
+  const tools = [{ type: "function", function: { name: "list_agents", parameters: { type: "object", properties: {} } } }];
+  const gw = new FakeGateway(['{"type":"final","text":"one"}', '{"type":"final","text":"two"}', '{"type":"final","text":"aux"}']);
+  const first = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-1", request: { tools, messages: [{ role: "system", content: "v1" }, { role: "user", content: "hi" }] } });
+  // System prompt mutated and history compacted: prefix cache misses, pin resyncs same chat.
+  const second = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-1", request: { tools, messages: [{ role: "system", content: "v2" }, { role: "user", content: "compacted summary" }, { role: "user", content: "continue" }] } });
+  assert.equal(second.sessionId, first.sessionId);
+  assert.equal(second.cached, true);
+  assert.match(gw.sent[1].text, /\[CONVERSATION RESYNC\]/);
+  // No-tool auxiliary with the same id never pins or reuses the main chat.
+  const aux = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-1", request: { messages: [{ role: "user", content: "title this" }] } });
+  assert.notEqual(aux.sessionId, first.sessionId);
+  assert.equal(cache.findBySessionKey("sess-1").sessionId, first.sessionId);
+});
+
+test("structured no-tool auxiliaries are ephemeral and never cached", async () => {
+  const cache = new ThreadCache();
+  const gw = new FakeGateway(['{"title":"Hello"}']);
+  const result = await completeChat({ gateway: gw, threadCache: cache, request: { messages: [{ role: "user", content: "title this" }], response_format: { type: "json_object" } } });
+  assert.equal(result.ephemeral, true);
+  assert.equal(cache.size, 0);
+});
+
+test("no-tool one-shot calls get the short cache TTL", async () => {
+  process.env.MUSE_APP_ONESHOT_TTL_MS = "60000";
+  let now = 1_000_000;
+  const cache = new ThreadCache({ ttlMs: 600_000, now: () => now });
+  const gw = new FakeGateway(["title"]);
+  const result = await completeChat({ gateway: gw, threadCache: cache, request: { messages: [{ role: "user", content: "name this chat" }] } });
+  assert.equal(result.cached, false);
+  now += 61_000;
+  assert.deepEqual(cache.prune(), [result.sessionId], "auxiliary side chat expires after the one-shot TTL, not the full TTL");
+});
+
 test("completeChat emits plain-text deltas and ignores commentary", async () => {
   const gw = new PartialGateway("Hel", "Hello world");
   const deltas = [];
@@ -133,6 +168,26 @@ test("completeChat does not stream when tools or structured output are active", 
   assert.deepEqual(deltas, [], "structured output is buffered until validation");
 });
 
+test("Gateway streams Muse activity through the OpenAI reasoning_content field", async () => {
+  process.env.MUSE_APP_STATUS_DELAY_MS = "0";
+  const gw = new SubscriptionGateway(['{"type":"final","text":"Real answer"}']);
+  const serverInfo = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", getGateway: async () => gw, threadCache: null });
+  try {
+    const res = await fetch(`${serverInfo.url}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "muse-spark-1.3", stream: true, messages: [{ role: "user", content: "greet" }] }),
+    });
+    assert.equal(res.status, 200);
+    const sse = await res.text();
+    assert.match(sse, /"reasoning_content":"Searching project files\\n"/);
+    assert.match(sse, /"content":"Real "/);
+    assert.match(sse, /"finish_reason":"stop"/);
+  } finally {
+    await new Promise((resolve) => serverInfo.server.close(resolve));
+  }
+});
+
 test("Gateway streams incremental plain-text chunks, not only a final chunk", async () => {
   const gw = new PartialGateway("Hel", "Hello world");
   const serverInfo = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", getGateway: async () => gw, threadCache: null });
@@ -157,6 +212,7 @@ class SubscriptionGateway extends FakeGateway {
   async subscribe(sessionId, onEvent) {
     const emit = (event, payload) => onEvent({ type: "event", event, payload });
     queueMicrotask(() => {
+      emit("agent.status", { activity_text: "Searching project files", activity_code: "searching" });
       emit("delta.message_start", { message_id: "commentary-1", metadata: { message_kind: "commentary" } });
       emit("delta.text_append", { message_id: "commentary-1", text: "Checking memory." });
       emit("delta.message_start", { message_id: "msg-1", metadata: { message_kind: "message" } });
@@ -168,14 +224,18 @@ class SubscriptionGateway extends FakeGateway {
   }
 }
 
-test("completeChat streams subscription deltas and filters commentary", async () => {
+test("completeChat streams subscription deltas and forwards Muse activity status", async () => {
+  process.env.MUSE_APP_STATUS_DELAY_MS = "0";
   const gw = new SubscriptionGateway(['{"type":"final","text":"Real answer"}']);
   const deltas = [];
+  const statuses = [];
   const result = await completeChat({
     gateway: gw, timeoutMs: 5000, onTextDelta: (delta) => deltas.push(delta),
+    onStatus: (status) => statuses.push(status),
     request: { messages: [{ role: "user", content: "hi" }] },
   });
   assert.equal(result.text, "Real answer");
   assert.deepEqual(deltas, ["Real ", "answer"]);
+  assert.deepEqual(statuses, ["Searching project files"]);
   assert.ok(!deltas.join("").includes("Checking memory"));
 });
