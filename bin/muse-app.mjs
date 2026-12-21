@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -6,6 +7,7 @@ import { stdin as input, stdout as output } from "node:process";
 import { accessTokenFor, fetchVms } from "../src/auth.mjs";
 import { AccountPool, loadAccounts } from "../src/accounts.mjs";
 import { clearSavedCookie, findCookie, MuseAuthError, parseCookieInput, saveCookie } from "../src/cookies.mjs";
+import { readBrowserCookie } from "../src/browser-cookies.mjs";
 import { DATA_DIR, DEFAULT_MODEL, MODEL_ALIASES, VERSION } from "../src/config.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "../src/core.mjs";
 import { startGateway } from "../src/gateway.mjs";
@@ -17,7 +19,7 @@ import { fetchQuota, formatQuota } from "../src/quota.mjs";
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
 
 Usage:
-  muse-app login [--cookie <value|path>]
+  muse-app login [--cookie <value|path>] [--browser]
   muse-app logout
   muse-app whoami [--json]
   muse-app quota [--json]
@@ -54,6 +56,7 @@ Environment:
   MUSE_APP_HOST/PORT      Gateway bind address (default 127.0.0.1:18765)
   MUSE_APP_DATA_DIR       State directory (default ~/.config/muse-app)
   MUSE_APP_KEEP_THREADS=1 Keep created Muse side chats
+  MUSE_APP_NO_BROWSER_COOKIE=1 Disable local browser cookie auto-import
 `;
 
 function fail(message, code = 1) {
@@ -135,18 +138,74 @@ function connectGateway(cookie, signal) {
   return MuseGateway.connect({ cookie, signal, log: process.env.MUSE_APP_DEBUG === "1" ? (tag, data) => process.stderr.write(`[muse-app] ${tag} ${JSON.stringify(data ?? "")}\n`) : undefined });
 }
 
+function openBrowser(url) {
+  try {
+    if (process.platform === "darwin") {
+      const child = spawn("open", [url], { detached: true, stdio: "ignore" });
+      child.unref();
+      return true;
+    }
+    if (process.platform === "win32") {
+      const child = spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" });
+      child.unref();
+      return true;
+    }
+    const child = spawn("xdg-open", [url], { detached: true, stdio: "ignore" });
+    child.unref();
+    return true;
+  } catch { return false; }
+}
+
 async function cmdLogin(flags) {
-  let inputCookie = flags.cookie;
-  if (!inputCookie && process.env.MUSE_COOKIE?.trim()) inputCookie = process.env.MUSE_COOKIE;
-  if (!inputCookie) {
-    if (process.stdin.isTTY) inputCookie = await promptLine("Paste Muse hatch_sess cookie (or cookie file path): ");
-    else inputCookie = await readStdin();
+  const finish = async (inputCookie, sourceLabel) => {
+    const cookie = parseCookieInput(inputCookie);
+    await accessTokenFor(cookie, { force: true });
+    saveCookie(cookie);
+    process.stdout.write(sourceLabel
+      ? `Muse login validated and saved (from ${sourceLabel}).\n`
+      : "Muse login validated and saved.\n");
+  };
+  const fromBrowser = async () => {
+    const found = readBrowserCookie({ refresh: true });
+    if (!found) return false;
+    try {
+      await finish(found.cookie, found.source);
+      return true;
+    } catch (e) {
+      if (flags.browser) process.stderr.write(`muse-app: browser login was not accepted: ${e?.message ?? e}\n`);
+      return false;
+    }
+  };
+
+  if (flags.cookie) return await finish(flags.cookie);
+  if (process.env.MUSE_COOKIE?.trim()) return await finish(process.env.MUSE_COOKIE);
+  if (await fromBrowser()) return;
+
+  if (!process.stdin.isTTY) {
+    const piped = await readStdin();
+    if (piped) return await finish(piped);
+    if (flags.browser) openBrowser("https://muse.ai/");
+    return fail("No Muse login found. Sign in at https://muse.ai/ in your browser and retry `muse-app login`, or pass --cookie / MUSE_COOKIE.");
   }
-  if (!inputCookie) return fail("No cookie provided. Use --cookie, MUSE_COOKIE, or pipe the cookie on stdin.");
-  const cookie = parseCookieInput(inputCookie);
-  await accessTokenFor(cookie, { force: true });
-  saveCookie(cookie);
-  process.stdout.write("Muse login validated and saved.\n");
+
+  if (flags.browser) {
+    openBrowser("https://muse.ai/");
+    const pasted = await promptLine("Sign in at https://muse.ai/, then press Enter to import the browser login (or paste a cookie/file path): ");
+    if (pasted) return await finish(pasted);
+    if (await fromBrowser()) return;
+  } else {
+    const pasted = await promptLine("Paste Muse hatch_sess cookie (or cookie file path), or press Enter to open muse.ai: ");
+    if (pasted) return await finish(pasted);
+    process.stdout.write("Opening https://muse.ai/ in your browser.\n");
+    openBrowser("https://muse.ai/");
+    const afterSignIn = await promptLine("Sign in, then press Enter to import the browser login (or paste a cookie/file path): ");
+    if (afterSignIn) return await finish(afterSignIn);
+    if (await fromBrowser()) return;
+  }
+
+  const fallback = await promptLine("Browser login was not found. Paste a Muse cookie or cookie file path: ");
+  if (fallback) return await finish(fallback);
+  return fail("No cookie provided. Sign in at https://muse.ai/ and retry `muse-app login`, or pass --cookie.");
 }
 
 function cmdLogout() {

@@ -44,7 +44,7 @@ Your Muse cloud agent
   - Env keys and file-backed keys (SHA-256 hashes only, `0600`)
   - Admin endpoints for status, request log, accounts, quota refresh, and key create/list/revoke
 - **Standalone CLI**
-  - Global commands `muse-app` and `muse-app`
+  - Global command `muse-app`
   - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`, `keys`
   - `ask` streams plain-text output by default; supports `-m/--model`, `-s/--system`, `--system-file`, `--schema`, `--json`, `-o/--output`, `--stream`/`--no-stream`, `-f/--file`, `-i/--image`, `--timeout`
   - `ask --tools readonly` enables sandboxed local read-only tools (`read`, `ls`, `find`, `grep`) with `--cwd`, `--max-turns`, and `--verbose`
@@ -57,7 +57,7 @@ From a checkout:
 
 ```bash
 npm link
-# installs the global commands `muse-app` and `muse-app`
+# installs the global command `muse-app`
 muse-app --version
 # or run without linking:
 node bin/muse-app.mjs --version
@@ -65,15 +65,29 @@ node bin/muse-app.mjs --version
 
 After the package is published, install it globally with `npm install -g muse-app`.
 
-Save your Muse cookie (validated before saving, stored with mode `0600`):
+## Login
+
+Muse does not offer an OAuth or device-code flow; the web app authenticates with the `hatch_sess` cookie.
+`muse-app login` validates a login with Muse and saves it to `~/.config/muse-app/cookie.txt` (mode `0600`):
 
 ```bash
 muse-app login
-# or:
+muse-app login --browser
 muse-app login --cookie /path/to/cookie.txt
-# or:
-MUSE_COOKIE='hatch_sess=...' muse-app ask "Hello"
 ```
+
+How login finds the cookie:
+
+1. `--cookie` or `MUSE_COOKIE` (value or file path) when supplied.
+2. A best-effort import from a signed-in local browser cookie store (Chromium-family profiles, Firefox, Safari).
+   This is read locally and never sent anywhere until validated with Muse.
+3. On an interactive terminal, `muse-app login` offers to open `https://muse.ai/`; after you sign in, press Enter
+   and it imports the browser cookie automatically, with a paste fallback if the browser store is unavailable.
+4. Piped stdin can also supply a cookie or cookie file path.
+
+Saved cookies are detected automatically by every command, in this order: `MUSE_COOKIE`, then
+`~/.config/muse-app/cookie.txt`. No login step is needed for later `ask`, `quota`, `whoami`, or `serve` commands.
+Use `muse-app logout` to remove the saved cookie; browser stores themselves are never modified.
 
 Accepted cookie formats:
 
@@ -205,6 +219,7 @@ Stored keys live in `DATA_DIR/keys.json` as SHA-256 hashes with mode `0600`. Env
 | `MUSE_APP_THREAD_CACHE_MAX` | `24` | Maximum cached Muse sessions |
 | `MUSE_APP_THREAD_TTL_MS` | `600000` | Cached session TTL in milliseconds |
 | `MUSE_APP_KEEP_THREADS` | `0` | Set `1` to avoid deleting Muse side chats |
+| `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable local browser cookie import during login |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
 
 ## Important limits

@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { COOKIE_FILE, DATA_DIR, HOME } from "./config.mjs";
+import { COOKIE_FILE, HOME } from "./config.mjs";
+import { clearBrowserCookieCache, readBrowserCookie } from "./browser-cookies.mjs";
 
 export class MuseAuthError extends Error {}
 
@@ -67,10 +68,21 @@ export function readSavedCookie() {
   return undefined;
 }
 
-export function findCookie() {
+/**
+ * Find a cookie without asking: MUSE_COOKIE, then the saved login file.
+ * Pass `{ browser: true }` to also import a signed-in local browser cookie on demand.
+ */
+export function findCookie({ browser = false } = {}) {
   if (process.env.MUSE_COOKIE?.trim()) return parseCookieInput(process.env.MUSE_COOKIE);
   const saved = readSavedCookie();
   if (saved) return saved;
+  if (browser) {
+    const found = readBrowserCookie({ refresh: true });
+    if (found) {
+      const cookie = parseCookieInput(found.cookie);
+      if (cookie) return cookie;
+    }
+  }
   throw new MuseAuthError("No Muse login found. Run `muse-app login` or set MUSE_COOKIE.");
 }
 
@@ -81,14 +93,15 @@ export function saveCookie(cookieInput) {
   writeFileSync(tmp, cookie + "\n", { mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, COOKIE_FILE);
+  clearBrowserCookieCache();
   return cookie;
 }
 
 export function clearSavedCookie() {
-  const path = join(DATA_DIR, "cookie.txt");
-  if (!existsSync(path)) return false;
+  if (!existsSync(COOKIE_FILE)) return false;
   try {
-    writeFileSync(path, "", { mode: 0o600 });
+    writeFileSync(COOKIE_FILE, "", { mode: 0o600 });
+    clearBrowserCookieCache();
     return true;
   } catch { return false; }
 }

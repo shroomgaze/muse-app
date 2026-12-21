@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 export const MODEL_ALIASES = ["muse-chat", "muse", "muse-web", "muse-plain"];
 export const DEFAULT_MODEL = "muse-chat";
 
