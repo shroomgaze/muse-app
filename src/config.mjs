@@ -26,7 +26,7 @@ function loadDotEnv() {
 }
 loadDotEnv();
 
-export const VERSION = "0.9.0";
+export const VERSION = "0.9.1";
 export const DEFAULT_MODEL = "muse-spark-1.3";
 export const MODEL_NAME = "Muse Spark 1.3";
 export const MODEL_INPUT_MODALITIES = ["text", "image", "audio", "video", "pdf"];
