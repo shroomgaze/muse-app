@@ -5,8 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseReply, protocolSignal } from "../src/reply.mjs";
-import { serializeMessages } from "../src/prompt.mjs";
+import { parseReply, protocolSignal } from "../src/core/reply.mjs";
+import { serializeMessages } from "../src/core/prompt.mjs";
 
 function loadFixture(name) {
   return JSON.parse(readFileSync(new URL(`../fixtures/contract/${name}`, import.meta.url), "utf8"));

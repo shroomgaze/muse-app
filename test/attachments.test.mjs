@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   canonicalBase64, mimeForFilename, isTextMime, isTextExtension, parseDataUrl,
-} from "../src/attachments.mjs";
-import { serializeMessages } from "../src/prompt.mjs";
+} from "../src/core/attachments.mjs";
+import { serializeMessages } from "../src/core/prompt.mjs";
 import { completeChat } from "../src/core.mjs";
 import { MuseGateway } from "../src/core/link.mjs";
 import { responsesInputToMessages, convertResponsesRequest } from "../src/responses.mjs";

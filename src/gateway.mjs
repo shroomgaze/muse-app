@@ -6,8 +6,8 @@ import {
   boolEnv, DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
   MODEL_NAME, MODEL_REASONING_EFFORTS, numEnv, reasoningEnabled, VERSION,
 } from "./config.mjs";
-import { MuseAuthError } from "./core/errors.mjs";
-import { completeChat, MuseReplyError, shouldDeleteThreads } from "./core.mjs";
+import { MuseAuthError, MuseReplyError } from "./core/errors.mjs";
+import { completeChat, shouldDeleteThreads } from "./core.mjs";
 import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";

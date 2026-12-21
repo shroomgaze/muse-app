@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseToolArguments, validateSchema } from "../src/schema.mjs";
-import { parseReply } from "../src/reply.mjs";
+import { parseToolArguments, validateSchema } from "../src/core/schema.mjs";
+import { parseReply } from "../src/core/reply.mjs";
 
 const colorTool = {
   type: "function",

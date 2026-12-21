@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fitPrompt, parseJsonOutput, serializeMessages } from "../src/prompt.mjs";
+import { fitPrompt, parseJsonOutput, serializeMessages } from "../src/core/prompt.mjs";
 
 test("serializeMessages maps system/user/assistant/tool history and images", () => {
   const dataUrl = "data:image/png;base64,AAAA";
