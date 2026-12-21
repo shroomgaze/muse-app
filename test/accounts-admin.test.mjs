@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { AccountPool } from "../src/accounts.mjs";
 import { KeyStore } from "../src/keystore.mjs";
 import { startGateway } from "../src/gateway.mjs";
+import { openDb } from "../src/db.mjs";
 
 const fakeGateway = () => ({
   closed: false, replies: ['{"type":"final","text":"ok"}'], events: [], seq: 0,
@@ -116,7 +117,7 @@ test("Gateway admin API manages keys, status, requests; key auth gates /v1", asy
   const gw = fakeGateway();
   const serverInfo = await startGateway({
     port: 0, host: "127.0.0.1", apiKey: "", adminKey: "admin-secret",
-    keyStore, getGateway: async () => gw, threadCache: null,
+    keyStore, db: openDb(dir), getGateway: async () => gw, threadCache: null,
   });
   const admin = { Authorization: "Bearer admin-secret", "Content-Type": "application/json" };
   try {
@@ -160,12 +161,12 @@ test("Gateway admin API manages keys, status, requests; key auth gates /v1", asy
   }
 });
 
-test("Gateway admin API is disabled without MUSE_APP_ADMIN_KEY and pools expose accounts", async () => {
-  const disabled = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", adminKey: "", getGateway: async () => fakeGateway(), threadCache: null });
+test("Gateway admin requires login without MUSE_APP_ADMIN_KEY and pools expose accounts", async () => {
+  const disabled = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", adminKey: "", db: openDb(mkdtempSync(join(tmpdir(), "muse-admin-"))), getGateway: async () => fakeGateway(), threadCache: null });
   try {
     const res = await fetch(`${disabled.url}/admin/status`);
-    assert.equal(res.status, 403);
-    assert.equal((await res.json()).error.code, "admin_disabled");
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).error.code, "admin_login_required");
   } finally {
     await new Promise((resolve) => disabled.server.close(resolve));
   }
@@ -175,7 +176,7 @@ test("Gateway admin API is disabled without MUSE_APP_ADMIN_KEY and pools expose 
     connect: async () => fakeGateway(),
   });
   const started = await startGateway({
-    port: 0, host: "127.0.0.1", apiKey: "", adminKey: "adm", accounts: pool, threadCache: null,
+    port: 0, host: "127.0.0.1", apiKey: "", adminKey: "adm", db: openDb(mkdtempSync(join(tmpdir(), "muse-admin-"))), accounts: pool, threadCache: null,
   });
   try {
     const accountsRes = await fetch(`${started.url}/admin/accounts`, { headers: { Authorization: "Bearer adm" } });

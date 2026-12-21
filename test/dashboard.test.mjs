@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { startGateway } from "../src/gateway.mjs";
 import { KeyStore } from "../src/keystore.mjs";
 import { RequestLog } from "../src/request-log.mjs";
+import { openDb } from "../src/db.mjs";
 
 const fakeGateway = () => ({
   closed: false, accountId: "default",
@@ -28,7 +29,7 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
   const dir = mkdtempSync(join(tmpdir(), "muse-dashboard-"));
   const requestLog = new RequestLog();
   const keyStore = new KeyStore({ file: join(dir, "keys.json") });
-  await withServer({ adminKey: "super-secret-admin", keyStore, requestLog }, async ({ url }) => {
+  await withServer({ adminKey: "super-secret-admin", keyStore, requestLog, db: openDb(dir) }, async ({ url }) => {
     for (const path of ["/admin", "/admin/"]) {
       const res = await fetch(`${url}${path}`);
       assert.equal(res.status, 200);
@@ -40,7 +41,8 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.equal(res.headers.get("cache-control"), "no-store");
       const body = await res.text();
       assert.match(body, /<title>muse-app dashboard<\/title>/);
-      assert.match(body, /MUSE_APP_ADMIN_KEY/);
+      assert.match(body, /Sign in to the admin dashboard/);
+      assert.match(body, /change the password/);
       assert.match(body, /Recent requests/);
       assert.match(body, /API keys/);
       assert.equal(body.includes("super-secret-admin"), false);
@@ -50,7 +52,7 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
 
     const unauth = await fetch(`${url}/admin/status`);
     assert.equal(unauth.status, 401);
-    assert.equal((await unauth.json()).error.code, "invalid_admin_key");
+    assert.equal((await unauth.json()).error.code, "admin_login_required");
     const auth = await fetch(`${url}/admin/status`, { headers: { Authorization: "Bearer super-secret-admin" } });
     assert.equal(auth.status, 200);
     const status = await auth.json();
@@ -61,16 +63,31 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
   });
 });
 
-test("Dashboard shell loads when admin API is disabled and admin API reports admin_disabled", async () => {
-  await withServer({ adminKey: "" }, async ({ url }) => {
+test("Default admin must change password before using the dashboard API", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-dashboard-"));
+  await withServer({ adminKey: "", db: openDb(dir) }, async ({ url }) => {
     const page = await fetch(`${url}/admin`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /Admin access/);
-    const api = await fetch(`${url}/admin/status`);
-    assert.equal(api.status, 403);
-    const body = await api.json();
-    assert.equal(body.error.code, "admin_disabled");
-    const post = await fetch(`${url}/admin`, { method: "POST" });
-    assert.equal(post.status, 403);
+    assert.match(await page.text(), /admin \/ admin/);
+    const bad = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password: "wrong" }) });
+    assert.equal(bad.status, 401);
+    const login = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password: "admin" }) });
+    assert.equal(login.status, 200);
+    assert.equal((await login.json()).mustChangePassword, true);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    assert.match(login.headers.get("set-cookie"), /HttpOnly/);
+    const blocked = await fetch(`${url}/admin/status`, { headers: { Cookie: cookie } });
+    assert.equal(blocked.status, 403);
+    assert.equal((await blocked.json()).error.code, "password_change_required");
+    const weak = await fetch(`${url}/admin/change-password`, { method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: "admin", newPassword: "short" }) });
+    assert.equal(weak.status, 400);
+    const changed = await fetch(`${url}/admin/change-password`, { method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: "admin", newPassword: "correct-horse-9" }) });
+    assert.equal(changed.status, 200);
+    const cookie2 = changed.headers.get("set-cookie").split(";")[0];
+    assert.equal((await fetch(`${url}/admin/status`, { headers: { Cookie: cookie2 } })).status, 200);
+    const settings = await fetch(`${url}/admin/settings`, { method: "PUT", headers: { Cookie: cookie2, "Content-Type": "application/json" }, body: JSON.stringify({ settings: { threadCacheMax: 7, evil: 1 } }) });
+    assert.deepEqual((await settings.json()).settings, { threadCacheMax: 7 });
+    const sessions = await (await fetch(`${url}/admin/sessions`, { headers: { Cookie: cookie2 } })).json();
+    assert.deepEqual(sessions.data, []);
   });
 });

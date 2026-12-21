@@ -11,6 +11,11 @@ import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
+import { getSettings, openDb, setSettings } from "./db.mjs";
+import {
+  changePassword, clearSessionCookie, cookieToken, ensureDefaultAdmin,
+  login as adminLogin, logout as adminLogout, sessionCookie, sessionUser,
+} from "./admin-auth.mjs";
 import { RequestLog } from "./request-log.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
@@ -194,6 +199,8 @@ export function startGateway(options = {}) {
   const explicitKeys = Array.isArray(options.apiKeys) ? options.apiKeys.filter(Boolean) : [];
   const apiKeys = new Set([explicitKeys, envApiKeys, envApiKey ? [envApiKey] : []].flat());
   const keyStore = options.keyStore ?? null;
+  let db = options.db ?? null;
+  const adminDb = () => { db ??= openDb(); ensureDefaultAdmin(db); return db; };
   const adminKey = options.adminKey !== undefined ? options.adminKey : process.env.MUSE_APP_ADMIN_KEY ?? "";
   const accounts = options.accounts ?? null;
   const getGateway = accounts ? () => accounts.getGateway() : options.getGateway;
@@ -268,11 +275,62 @@ export function startGateway(options = {}) {
         return html(res, 200, DASHBOARD_HTML);
       }
 
-      // Admin API (separate admin key, disabled when no admin key is configured).
+      // Admin API: dashboard session cookie (default admin/admin, forced
+      // password change on first login) or the legacy MUSE_APP_ADMIN_KEY.
       if (isAdminPath) {
-        if (!adminKey) return sendError(403, "Admin API is disabled. Set MUSE_APP_ADMIN_KEY to enable it.", { type: "permission_error", code: "admin_disabled" });
-        if (bearerToken(req) !== adminKey) return sendError(401, "Invalid admin key.", { type: "authentication_error", code: "invalid_admin_key" });
         meta = { admin: true };
+        if (req.method === "POST" && url.pathname === "/admin/login") {
+          let body;
+          try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
+          const result = adminLogin(body?.username, body?.password, adminDb());
+          if (!result) return sendError(401, "Invalid username or password.", { type: "authentication_error", code: "invalid_credentials" });
+          return sendJson(200, { ok: true, username: result.username, mustChangePassword: result.mustChangePassword }, { "Set-Cookie": sessionCookie(result.token) });
+        }
+        const token = cookieToken(req);
+        const user = sessionUser(token, adminDb());
+        const legacyOk = Boolean(adminKey) && bearerToken(req) === adminKey;
+        if (!user && !legacyOk) return sendError(401, "Sign in required.", { type: "authentication_error", code: "admin_login_required" });
+        if (req.method === "POST" && url.pathname === "/admin/logout") {
+          adminLogout(token, adminDb());
+          return sendJson(200, { ok: true }, { "Set-Cookie": clearSessionCookie() });
+        }
+        if (req.method === "GET" && url.pathname === "/admin/me") {
+          return sendJson(200, { username: user?.username ?? "admin-key", mustChangePassword: Boolean(user?.mustChangePassword) });
+        }
+        if (req.method === "POST" && url.pathname === "/admin/change-password") {
+          if (!user) return sendError(400, "Password change requires a dashboard session.", { code: "session_required" });
+          let body;
+          try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
+          const result = changePassword(user.username, body?.currentPassword, body?.newPassword, adminDb());
+          if (!result.ok) return sendError(400, result.error, { code: "password_change_failed" });
+          const relogin = adminLogin(user.username, body.newPassword, adminDb());
+          return sendJson(200, { ok: true, mustChangePassword: false }, { "Set-Cookie": sessionCookie(relogin.token) });
+        }
+        if (user?.mustChangePassword) {
+          return sendError(403, "Change the default admin password before continuing.", { type: "permission_error", code: "password_change_required" });
+        }
+        if (req.method === "GET" && url.pathname === "/admin/settings") {
+          return sendJson(200, { settings: getSettings(adminDb()) });
+        }
+        if (req.method === "PUT" && url.pathname === "/admin/settings") {
+          let body;
+          try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
+          const allowed = ["keepThreads", "threadCache", "threadCacheMax", "threadTtlMs", "replyTimeoutSeconds", "maxPromptChars", "inlineFileMaxBytes", "statusDelayMs", "oneshotTtlMs"];
+          const patch = {};
+          for (const key of allowed) if (key in (body?.settings ?? {})) patch[key] = body.settings[key];
+          return sendJson(200, { settings: setSettings(patch, adminDb()) });
+        }
+        if (req.method === "GET" && url.pathname === "/admin/sessions") {
+          return sendJson(200, { object: "list", data: sessionLedger ? sessionLedger.list() : [], cached: threadCache?.size ?? 0 });
+        }
+        const sessionMatch = /^\/admin\/sessions\/([^/]+)$/.exec(url.pathname);
+        if (req.method === "DELETE" && sessionMatch) {
+          const id = decodeURIComponent(sessionMatch[1]);
+          let deleted = false;
+          try { deleted = await sessions.attemptDelete(id, await resolveGateway()); } catch { deleted = false; }
+          sessionLedger?.remove(id);
+          return sendJson(200, { deleted: Boolean(deleted), id });
+        }
         if (req.method === "GET" && url.pathname === "/admin/status") {
           return sendJson(200, {
             ok: true,

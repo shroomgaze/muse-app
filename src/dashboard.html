@@ -1,624 +1,330 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>muse-app dashboard</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0b1017;
-      --panel: #121923;
-      --panel-2: #182231;
-      --border: #253246;
-      --text: #e8eef7;
-      --muted: #8ea0b8;
-      --accent: #6ee7b7;
-      --accent-2: #60a5fa;
-      --err: #f87171;
-      --warn: #fbbf24;
-      --ok-bg: rgba(110, 231, 183, 0.12);
-      --err-bg: rgba(248, 113, 113, 0.12);
-      --warn-bg: rgba(251, 191, 36, 0.12);
-      --radius: 12px;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: radial-gradient(1100px 500px at 15% -10%, #173049 0%, transparent 60%), var(--bg);
-      color: var(--text);
-      font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-    code, .mono { font-family: var(--mono); }
-    .topbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      padding: 16px 24px; border-bottom: 1px solid var(--border);
-      background: rgba(11, 16, 23, 0.82); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 5;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: 0.01em; }
-    .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
-    .brand .sub { color: var(--muted); font-weight: 500; }
-    .top-actions { display: flex; align-items: center; gap: 10px; }
-    .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
-    .pill.on { color: var(--accent); border-color: rgba(110, 231, 183, 0.35); background: var(--ok-bg); }
-    .pill.off { color: var(--muted); }
-    main { max-width: 1240px; margin: 0 auto; padding: 24px; display: grid; gap: 18px; }
-    .card {
-      background: linear-gradient(180deg, rgba(24, 34, 49, 0.9), rgba(18, 25, 35, 0.96));
-      border: 1px solid var(--border); border-radius: var(--radius); padding: 18px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
-    }
-    .login { max-width: 560px; margin: 36px auto; width: 100%; }
-    h1 { margin: 0 0 8px; font-size: 22px; }
-    h2 { margin: 0; font-size: 15px; letter-spacing: 0.01em; }
-    p { color: var(--muted); margin: 0 0 14px; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-    input[type="text"], input[type="password"], select {
-      background: #0c131d; border: 1px solid var(--border); color: var(--text);
-      border-radius: 8px; padding: 9px 11px; font: inherit; min-width: 0; flex: 1;
-    }
-    input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-    .btn {
-      border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
-      border-radius: 8px; padding: 8px 12px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
-    }
-    .btn:hover { border-color: #3a4f6d; background: #1d2b3f; }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn.primary { background: var(--accent); color: #06251a; border-color: transparent; }
-    .btn.primary:hover { background: #8ef0c7; }
-    .btn.ghost { background: transparent; color: var(--muted); }
-    .btn.danger { background: transparent; color: var(--err); border-color: rgba(248, 113, 113, 0.35); padding: 5px 9px; font-size: 12px; }
-    .btn.danger:hover { background: var(--err-bg); border-color: var(--err); }
-    .btn.small { padding: 6px 10px; font-size: 12px; }
-    .error { color: var(--err); }
-    .muted { color: var(--muted); font-size: 12px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    .stat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
-    .stat-label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
-    .stat strong { font-size: 18px; font-variant-numeric: tabular-nums; }
-    .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .check { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); margin: 0; font-size: 13px; }
-    .check input { margin: 0; accent-color: var(--accent); }
-    .banner { padding: 10px 14px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); }
-    .banner.error { border-color: rgba(248, 113, 113, 0.4); background: var(--err-bg); color: #fecaca; }
-    .banner.warn { border-color: rgba(251, 191, 36, 0.4); background: var(--warn-bg); color: #fde68a; }
-    .banner.ok { border-color: rgba(110, 231, 183, 0.4); background: var(--ok-bg); color: #b7f7dc; }
-    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    tr:last-child td { border-bottom: 0; }
-    th { color: var(--muted); font-weight: 600; font-size: 12px; background: rgba(12, 19, 29, 0.65); white-space: nowrap; }
-    td { overflow-wrap: anywhere; }
-    .empty { color: var(--muted); text-align: center; padding: 18px; }
-    .tag { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; border: 1px solid transparent; }
-    .tag.ok { color: var(--accent); background: var(--ok-bg); border-color: rgba(110, 231, 183, 0.3); }
-    .tag.warn { color: var(--warn); background: var(--warn-bg); border-color: rgba(251, 191, 36, 0.3); }
-    .tag.err { color: var(--err); background: var(--err-bg); border-color: rgba(248, 113, 113, 0.3); }
-    .tag.muted { color: var(--muted); background: rgba(142, 160, 184, 0.1); border-color: var(--border); }
-    .secret-box {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-      border: 1px solid rgba(110, 231, 183, 0.35); background: var(--ok-bg);
-      border-radius: 9px; padding: 10px 12px; margin-bottom: 14px;
-    }
-    .secret-box code { overflow-wrap: anywhere; color: #b7f7dc; }
-    .key-form { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-    .key-form input { flex: 1 1 200px; }
-    .key-form .btn { flex: 0 0 auto; }
-    [hidden] { display: none !important; }
-    @media (max-width: 640px) {
-      main { padding: 14px; }
-      .topbar { padding: 12px 14px; }
-      .brand .sub { display: none; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>muse-app dashboard</title>
+<style>
+:root{
+  --bg:#f5f5f7;--surface:rgba(255,255,255,.82);--surface-solid:#fff;--text:#1d1d1f;--muted:#6e6e73;
+  --border:rgba(0,0,0,.09);--accent:#0066cc;--accent-hover:#0077ed;--danger:#d70015;--ok:#248a3d;
+  --sidebar:rgba(251,251,253,.72);--shadow:0 4px 24px rgba(0,0,0,.08);--radius:16px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000;--surface:rgba(28,28,30,.82);--surface-solid:#1c1c1e;--text:#f5f5f7;--muted:#a1a1a6;
+  --border:rgba(255,255,255,.12);--accent:#2997ff;--accent-hover:#409cff;--danger:#ff453a;--ok:#30d158;
+  --sidebar:rgba(22,22,24,.72);--shadow:0 4px 24px rgba(0,0,0,.5);
+}}
+*{box-sizing:border-box;margin:0}
+body{font:15px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+button{font:inherit;cursor:pointer;border:0;border-radius:980px;padding:8px 18px;background:var(--accent);
+  color:#fff;transition:background .18s,transform .1s}
+button:hover{background:var(--accent-hover)}button:active{transform:scale(.97)}
+button.ghost{background:transparent;color:var(--accent);padding:6px 12px}
+button.ghost:hover{background:rgba(127,127,127,.12)}
+button.danger{background:transparent;color:var(--danger);padding:6px 12px}
+button.danger:hover{background:rgba(215,0,21,.1)}
+button:disabled{opacity:.45;cursor:default;transform:none}
+input,select{font:inherit;color:var(--text);background:var(--surface-solid);border:1px solid var(--border);
+  border-radius:10px;padding:9px 12px;width:100%;outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,102,204,.22)}
+label{display:block;font-size:13px;color:var(--muted);margin:14px 0 5px}
+.card{background:var(--surface);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+  border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px}
+.hidden{display:none!important}
+/* login */
+#auth{min-height:100vh;display:grid;place-items:center;padding:20px}
+#auth .card{width:min(380px,100%);padding:34px 32px;animation:rise .5s cubic-bezier(.22,1,.36,1)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.logo{width:54px;height:54px;border-radius:14px;background:linear-gradient(145deg,#2997ff,#0040dd);
+  display:grid;place-items:center;color:#fff;font-size:26px;font-weight:700;margin-bottom:16px}
+#auth h1{font-size:24px;letter-spacing:-.02em}#auth p.sub{color:var(--muted);margin:4px 0 8px}
+#auth button.primary{width:100%;margin-top:20px;padding:11px}
+.notice{border-radius:12px;padding:11px 14px;font-size:13.5px;margin-top:16px}
+.notice.warn{background:rgba(255,159,10,.14);color:#b25e09}
+@media (prefers-color-scheme:dark){.notice.warn{color:#ffb340}}
+.notice.err{background:rgba(215,0,21,.1);color:var(--danger)}
+/* app */
+#app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+aside{background:var(--sidebar);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border-right:1px solid var(--border);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+aside .brand{display:flex;align-items:center;gap:10px;padding:0 8px 20px;font-weight:600;letter-spacing:-.02em}
+aside .brand .logo{width:32px;height:32px;border-radius:9px;font-size:16px;margin:0}
+nav button{display:flex;width:100%;text-align:left;background:transparent;color:var(--text);
+  border-radius:10px;padding:8px 12px;margin:1px 0;font-size:14.5px}
+nav button:hover{background:rgba(127,127,127,.12)}
+nav button.active{background:var(--accent);color:#fff}
+aside .foot{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--muted)}
+main{padding:34px 40px;max-width:1060px;width:100%;margin:0 auto}
+main h1{font-size:30px;letter-spacing:-.025em;margin-bottom:4px}
+main .sub{color:var(--muted);margin-bottom:24px}
+.view{animation:rise .4s cubic-bezier(.22,1,.36,1)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:16px}
+.stat .k{font-size:13px;color:var(--muted)}.stat .v{font-size:30px;font-weight:600;letter-spacing:-.02em;margin-top:2px}
+.stat .d{font-size:13px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted);font-weight:500;font-size:12.5px;padding:8px 10px;border-bottom:1px solid var(--border)}
+td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px}
+.pill{display:inline-block;padding:1px 9px;border-radius:980px;font-size:12px;background:rgba(36,138,61,.14);color:var(--ok)}
+.pill.bad{background:rgba(215,0,21,.1);color:var(--danger)}
+.row{display:flex;gap:10px;align-items:center}.row.spread{justify-content:space-between}
+.empty{color:var(--muted);text-align:center;padding:28px 0}
+.secret{background:rgba(0,102,204,.1);border-radius:12px;padding:12px 14px;margin-top:14px;word-break:break-all}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
+.switch{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid var(--border)}
+.switch:last-of-type{border-bottom:0}.switch .t{font-weight:500}.switch .d{font-size:13px;color:var(--muted)}
+input[type=checkbox]{appearance:none;width:48px;height:28px;border-radius:980px;background:rgba(127,127,127,.32);
+  position:relative;cursor:pointer;transition:background .2s;flex:none;padding:0}
+input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;
+  background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .22s cubic-bezier(.22,1,.36,1)}
+input[type=checkbox]:checked{background:#34c759}input[type=checkbox]:checked::after{transform:translateX(20px)}
+#toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,16px);background:var(--surface-solid);
+  border:1px solid var(--border);box-shadow:var(--shadow);border-radius:980px;padding:10px 20px;opacity:0;
+  pointer-events:none;transition:opacity .25s,transform .25s cubic-bezier(.22,1,.36,1);z-index:9}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:760px){#app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}
+  aside .foot{margin:0;border:0}main{padding:22px 16px}.form-grid{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="dot" aria-hidden="true"></span>muse-app <span class="sub">dashboard</span></div>
-    <div class="top-actions">
-      <span id="conn-pill" class="pill off">Disconnected</span>
-      <button id="disconnect-btn" class="btn ghost small" type="button" hidden>Disconnect</button>
+
+<section id="auth" class="hidden">
+  <div class="card">
+    <div class="logo">M</div>
+    <div id="login-view">
+      <h1>muse-app</h1><p class="sub">Sign in to the admin dashboard.</p>
+      <label for="username">Username</label><input id="username" autocomplete="username" value="admin">
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+      <div id="login-error" class="notice err hidden"></div>
+      <button class="primary" id="login-btn">Sign in</button>
+      <p class="sub" style="margin-top:14px;font-size:13px">First run? Default login is <span class="mono">admin / admin</span> —
+      you will be asked to change the password after signing in.</p>
     </div>
-  </header>
+    <div id="change-view" class="hidden">
+      <h1>Change password</h1>
+      <div class="notice warn">You signed in with the default password. Set a new password to continue.</div>
+      <label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password">
+      <label for="new-password">New password (min. 8 characters)</label><input id="new-password" type="password" autocomplete="new-password">
+      <label for="confirm-password">Confirm new password</label><input id="confirm-password" type="password" autocomplete="new-password">
+      <div id="change-error" class="notice err hidden"></div>
+      <button class="primary" id="change-btn">Set password and continue</button>
+    </div>
+  </div>
+</section>
 
+<section id="app" class="hidden">
+  <aside>
+    <div class="brand"><div class="logo">M</div>muse-app</div>
+    <nav id="nav">
+      <button data-view="overview" class="active">Overview</button>
+      <button data-view="sessions">Sessions</button>
+      <button data-view="keys">API keys</button>
+      <button data-view="accounts">Accounts</button>
+      <button data-view="requests">Recent requests</button>
+      <button data-view="settings">Settings</button>
+    </nav>
+    <div class="foot"><span id="who"></span><br><button class="ghost" id="logout-btn" style="padding-left:0">Sign out</button></div>
+  </aside>
   <main>
-    <section id="login-card" class="card login">
-      <h1>Admin access</h1>
-      <p>Enter the gateway admin key (<code>MUSE_APP_ADMIN_KEY</code>) to view status, accounts, requests, and API keys. It stays only in this browser tab.</p>
-      <form id="login-form" autocomplete="off">
-        <label for="admin-key">Admin key</label>
-        <div class="row">
-          <input id="admin-key" type="password" placeholder="Admin key" autocomplete="current-password" required>
-          <button id="connect-btn" class="btn primary" type="submit">Connect</button>
+    <div class="view" id="view-overview">
+      <h1>Overview</h1><p class="sub" id="overview-sub">Gateway status</p>
+      <div class="grid" id="stats"></div>
+      <div class="card"><div class="row spread"><strong>Accounts &amp; quota</strong>
+        <button class="ghost" id="quota-btn">Refresh quota</button></div>
+        <div id="overview-accounts"></div></div>
+    </div>
+    <div class="view hidden" id="view-sessions">
+      <h1>Sessions</h1><p class="sub">Muse side chats recorded in the database ledger. Deleting removes the chat from Muse web.</p>
+      <div class="card"><div id="sessions-table"></div></div>
+    </div>
+    <div class="view hidden" id="view-keys">
+      <h1>API keys</h1><p class="sub">Keys clients use against <span class="mono">/v1</span>. Only hashes are stored in the database.</p>
+      <div class="card">
+        <div class="row"><input id="key-name" placeholder="Key name (e.g. laptop)" style="max-width:320px">
+        <button id="key-create">Create key</button></div>
+        <div id="key-secret"></div><div id="keys-table" style="margin-top:16px"></div>
+      </div>
+    </div>
+    <div class="view hidden" id="view-accounts">
+      <h1>Accounts</h1><p class="sub">Muse accounts in the pool.</p>
+      <div class="card"><div id="accounts-table"></div></div>
+    </div>
+    <div class="view hidden" id="view-requests">
+      <h1>Recent requests</h1><p class="sub">Latest gateway traffic.</p>
+      <div class="card"><div id="requests-table"></div></div>
+    </div>
+    <div class="view hidden" id="view-settings">
+      <h1>Settings</h1><p class="sub">Stored in SQLite (<span class="mono">muse-app.db</span>) and shared by gateway, CLI, and extensions.
+      Environment variables still win over these values.</p>
+      <div class="card" id="settings-card"></div>
+      <div class="card" style="margin-top:16px"><strong>Change admin password</strong>
+        <div class="form-grid">
+          <div><label>Current password</label><input id="set-current" type="password" autocomplete="current-password"></div>
+          <div><label>New password</label><input id="set-new" type="password" autocomplete="new-password"></div>
         </div>
-      </form>
-      <p id="login-error" class="error" role="alert" hidden></p>
-    </section>
-
-    <div id="dashboard" hidden>
-      <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
-
-      <section class="grid" id="overview" aria-label="Overview" style="margin-top: 14px;">
-        <div class="stat"><span class="stat-label">Version</span><strong id="st-version">—</strong></div>
-        <div class="stat"><span class="stat-label">Uptime</span><strong id="st-uptime">—</strong></div>
-        <div class="stat"><span class="stat-label">API auth</span><strong id="st-auth">—</strong></div>
-        <div class="stat"><span class="stat-label">Thread cache</span><strong id="st-cache">—</strong></div>
-        <div class="stat"><span class="stat-label">Responses stored</span><strong id="st-responses">—</strong></div>
-        <div class="stat"><span class="stat-label">Requests</span><strong id="st-requests">—</strong></div>
-        <div class="stat"><span class="stat-label">API keys</span><strong id="st-keys">—</strong></div>
-      </section>
-
-      <section class="card" style="margin-top: 18px;">
-        <div class="toolbar">
-          <button id="refresh-btn" class="btn primary" type="button">Refresh</button>
-          <label class="check"><input id="auto-refresh" type="checkbox"> Auto-refresh every 5s</label>
-          <span id="last-updated" class="muted" aria-live="polite"></span>
-        </div>
-      </section>
-
-      <section class="card" style="margin-top: 18px;">
-        <div class="card-head">
-          <h2>Accounts</h2>
-          <button id="quota-btn" class="btn small" type="button">Refresh quotas</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Account</th><th>Enabled</th><th>Connected</th><th>Uses</th>
-                <th>Quota</th><th>Last used</th><th>Status</th>
-              </tr>
-            </thead>
-            <tbody id="accounts-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="card" style="margin-top: 18px;">
-        <div class="card-head">
-          <h2>Recent requests</h2>
-          <label class="check" for="requests-limit">
-            Limit
-            <select id="requests-limit">
-              <option value="25">25</option>
-              <option value="50" selected>50</option>
-              <option value="100">100</option>
-              <option value="200">200</option>
-            </select>
-          </label>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>Duration</th>
-                <th>Endpoint / model</th><th>Tokens</th><th>Cached</th><th>Account</th>
-              </tr>
-            </thead>
-            <tbody id="requests-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="card" style="margin-top: 18px;">
-        <div class="card-head">
-          <h2>API keys</h2>
-        </div>
-        <form id="key-form" class="key-form" autocomplete="off">
-          <input id="key-name" type="text" maxlength="80" placeholder="Key name (optional), e.g. laptop">
-          <button id="key-create-btn" class="btn primary" type="submit">Create key</button>
-        </form>
-        <div id="new-key" class="secret-box" hidden>
-          <div><span class="muted">New key (shown only once):</span> <code id="new-key-value"></code></div>
-          <button id="copy-key-btn" class="btn small" type="button">Copy</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th><th>Prefix</th><th>Created</th><th>Last used</th><th>Status</th><th></th>
-              </tr>
-            </thead>
-            <tbody id="keys-body"></tbody>
-          </table>
-        </div>
-        <p id="keys-note" class="muted" style="margin: 12px 0 0;" hidden></p>
-      </section>
+        <button id="set-password-btn" style="margin-top:18px">Change password</button>
+      </div>
     </div>
   </main>
+</section>
+<div id="toast"></div>
 
-  <script>
-    (() => {
-      "use strict";
-      const $ = (id) => document.getElementById(id);
-      const STORAGE_KEY = "muse-app-admin-key";
-      const state = { key: "", timer: null };
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let toastTimer;
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2600); }
+async function api(path, opts={}){
+  const res = await fetch(path, { headers:{"Content-Type":"application/json"}, ...opts });
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw Object.assign(new Error(data?.error?.message || res.statusText), {code:data?.error?.code, status:res.status});
+  return data;
+}
+function showAuth(which){
+  $("app").classList.add("hidden"); $("auth").classList.remove("hidden");
+  $("login-view").classList.toggle("hidden", which!=="login");
+  $("change-view").classList.toggle("hidden", which!=="change");
+}
+async function enterApp(){
+  const me = await api("/admin/me");
+  if(me.mustChangePassword) return showAuth("change");
+  $("who").textContent = me.username;
+  $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
+  loadOverview();
+}
+$("login-btn").onclick = async () => {
+  $("login-error").classList.add("hidden");
+  try{
+    const r = await api("/admin/login", {method:"POST", body:JSON.stringify({username:$("username").value, password:$("password").value})});
+    if(r.mustChangePassword){ $("current-password").value = $("password").value; showAuth("change"); }
+    else enterApp();
+  }catch(e){ const el=$("login-error"); el.textContent=e.message; el.classList.remove("hidden"); }
+};
+$("password").addEventListener("keydown", (e)=>{ if(e.key==="Enter") $("login-btn").click(); });
+async function changePassword(current, next){
+  await api("/admin/change-password", {method:"POST", body:JSON.stringify({currentPassword:current, newPassword:next})});
+}
+$("change-btn").onclick = async () => {
+  const el=$("change-error"); el.classList.add("hidden");
+  if($("new-password").value !== $("confirm-password").value){
+    el.textContent="Passwords do not match."; el.classList.remove("hidden"); return;
+  }
+  try{ await changePassword($("current-password").value, $("new-password").value);
+    toast("Password updated"); enterApp();
+  }catch(e){ el.textContent=e.message; el.classList.remove("hidden"); }
+};
+$("logout-btn").onclick = async () => { await api("/admin/logout",{method:"POST"}).catch(()=>{}); showAuth("login"); };
 
-      function setBanner(message, kind = "ok") {
-        const el = $("banner");
-        if (!message) { el.hidden = true; el.textContent = ""; return; }
-        el.hidden = false;
-        el.className = `banner ${kind}`;
-        el.textContent = message;
-      }
-
-      function showLoginError(message) {
-        const el = $("login-error");
-        if (!message) { el.hidden = true; el.textContent = ""; return; }
-        el.hidden = false;
-        el.textContent = message;
-      }
-
-      function setConnected(on) {
-        $("login-card").hidden = on;
-        $("dashboard").hidden = !on;
-        $("disconnect-btn").hidden = !on;
-        const pill = $("conn-pill");
-        pill.textContent = on ? "Connected" : "Disconnected";
-        pill.className = `pill ${on ? "on" : "off"}`;
-      }
-
-      async function readError(res) {
-        try {
-          const data = await res.clone().json();
-          if (data?.error?.message) return data.error.message;
-          if (data?.message) return data.message;
-        } catch {}
-        return `Request failed (HTTP ${res.status})`;
-      }
-
-      async function request(path, options = {}) {
-        const headers = { Authorization: `Bearer ${state.key}`, ...(options.headers || {}) };
-        const init = { ...options, headers };
-        if (options.body !== undefined) {
-          headers["Content-Type"] = "application/json";
-        }
-        const res = await fetch(path, init);
-        if (!res.ok) {
-          const message = await readError(res);
-          const error = new Error(message);
-          error.status = res.status;
-          throw error;
-        }
-        const text = await res.text();
-        if (!text) return null;
-        try { return JSON.parse(text); } catch { return null; }
-      }
-
-      function fmtDuration(ms) {
-        const n = Number(ms);
-        if (!Number.isFinite(n) || n < 0) return "—";
-        const s = Math.floor(n / 1000);
-        const d = Math.floor(s / 86400);
-        const h = Math.floor((s % 86400) / 3600);
-        const m = Math.floor((s % 3600) / 60);
-        const sec = s % 60;
-        if (d) return `${d}d ${h}h`;
-        if (h) return `${h}h ${m}m`;
-        if (m) return `${m}m ${sec}s`;
-        return `${sec}s`;
-      }
-
-      function fmtTime(value) {
-        if (!value) return "—";
-        const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
-      }
-
-      function fmtNum(value) {
-        return value === null || value === undefined ? "—" : String(value);
-      }
-
-      function addCell(row, value, className) {
-        const td = document.createElement("td");
-        if (className) td.className = className;
-        if (value instanceof Node) td.appendChild(value);
-        else td.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
-        row.appendChild(td);
-        return td;
-      }
-
-      function tag(text, kind = "muted") {
-        const span = document.createElement("span");
-        span.className = `tag ${kind}`;
-        span.textContent = text;
-        return span;
-      }
-
-      function emptyRow(body, columns, message) {
-        body.textContent = "";
-        const row = document.createElement("tr");
-        const td = document.createElement("td");
-        td.colSpan = columns;
-        td.className = "empty";
-        td.textContent = message;
-        row.appendChild(td);
-        body.appendChild(row);
-      }
-
-      function renderOverview(status) {
-        $("st-version").textContent = status.version ?? "—";
-        $("st-uptime").textContent = fmtDuration(status.uptimeMs);
-        $("st-auth").textContent = status.authRequired ? "Required" : "Open";
-        const cache = status.threadCache ?? {};
-        $("st-cache").textContent = `${cache.enabled ? "on" : "off"} · ${cache.size ?? 0}`;
-        $("st-responses").textContent = String(status.responses?.stored ?? 0);
-        $("st-requests").textContent = `${status.requests?.total ?? 0} total · ${status.requests?.buffered ?? 0} buffered`;
-        $("st-keys").textContent = `${status.keys?.count ?? 0} file · ${status.keys?.envKeys ?? 0} env`;
-      }
-
-      function renderAccounts(accounts) {
-        const body = $("accounts-body");
-        if (!accounts.length) return emptyRow(body, 7, "No accounts configured yet. Add an account file or log in first.");
-        body.textContent = "";
-        for (const account of accounts) {
-          const row = document.createElement("tr");
-          const name = document.createElement("span");
-          name.textContent = account.label && account.label !== account.id
-            ? `${account.label} (${account.id})`
-            : String(account.id ?? "—");
-          addCell(row, name);
-          addCell(row, tag(account.enabled === false ? "disabled" : "enabled", account.enabled === false ? "muted" : "ok"));
-          addCell(row, tag(account.connected ? "connected" : "idle", account.connected ? "ok" : "muted"));
-          addCell(row, fmtNum(account.useCount));
-          const q = account.quota;
-          const quotaText = q
-            ? `${fmtNum(q.remainingPercent)}% left · ${fmtNum(q.usedPercent)}% used${q.plan ? ` · ${q.plan}` : ""}`
-            : "—";
-          addCell(row, quotaText);
-          addCell(row, fmtTime(account.lastUsed));
-          const statusParts = [];
-          if (account.coolingDown) statusParts.push(tag("cooling down", "warn"));
-          if (account.error) statusParts.push(tag("error", "err"));
-          if (!statusParts.length) statusParts.push(tag("ready", "ok"));
-          const statusCell = document.createElement("div");
-          statusCell.style.display = "flex";
-          statusCell.style.gap = "6px";
-          statusCell.style.flexWrap = "wrap";
-          for (const part of statusParts) statusCell.appendChild(part);
-          if (account.error) {
-            const err = document.createElement("div");
-            err.className = "muted";
-            err.style.marginTop = "6px";
-            err.textContent = account.error;
-            statusCell.appendChild(err);
-          }
-          addCell(row, statusCell);
-          body.appendChild(row);
-        }
-      }
-
-      function renderRequests(requests) {
-        const body = $("requests-body");
-        if (!requests.length) return emptyRow(body, 9, "No API requests recorded yet.");
-        body.textContent = "";
-        for (const entry of [...requests].reverse()) {
-          const row = document.createElement("tr");
-          addCell(row, fmtTime(entry.at));
-          addCell(row, String(entry.method ?? "—").toUpperCase());
-          const path = document.createElement("code");
-          path.textContent = entry.path ?? "—";
-          addCell(row, path);
-          const code = Number(entry.status);
-          const kind = code >= 500 ? "err" : code >= 400 ? "warn" : "ok";
-          addCell(row, tag(String(entry.status ?? "—"), kind));
-          addCell(row, Number.isFinite(Number(entry.ms)) ? `${entry.ms} ms` : "—");
-          const endpoint = [entry.endpoint, entry.model].filter(Boolean).join(" · ") || "—";
-          addCell(row, endpoint);
-          const tokens = entry.promptTokens || entry.completionTokens
-            ? `${entry.promptTokens ?? 0} in / ${entry.completionTokens ?? 0} out`
-            : "—";
-          addCell(row, tokens);
-          addCell(row, entry.cached === true ? tag("cached", "ok") : "—");
-          addCell(row, entry.account ?? "—");
-          body.appendChild(row);
-        }
-      }
-
-      function renderKeys(keys, available) {
-        const body = $("keys-body");
-        const note = $("keys-note");
-        if (!available) {
-          note.hidden = false;
-          note.textContent = "Key management is not configured on this server.";
-          return emptyRow(body, 6, "Key store unavailable.");
-        }
-        note.hidden = true;
-        if (!keys.length) return emptyRow(body, 6, "No stored API keys yet.");
-        body.textContent = "";
-        for (const key of keys) {
-          const row = document.createElement("tr");
-          addCell(row, key.name || "(unnamed)");
-          const prefix = document.createElement("code");
-          prefix.textContent = `${key.prefix ?? "—"}…`;
-          addCell(row, prefix);
-          addCell(row, fmtTime(key.createdAt));
-          addCell(row, fmtTime(key.lastUsedAt));
-          addCell(row, tag(key.enabled === false ? "disabled" : "active", key.enabled === false ? "muted" : "ok"));
-          const action = document.createElement("button");
-          action.type = "button";
-          action.className = "btn danger";
-          action.textContent = "Revoke";
-          action.addEventListener("click", async () => {
-            if (!window.confirm(`Revoke API key ${key.name || key.id}? Requests using it will fail.`)) return;
-            action.disabled = true;
-            try {
-              await request(`/admin/keys/${encodeURIComponent(key.id)}`, { method: "DELETE" });
-              setBanner(`Revoked key ${key.name || key.id}.`, "ok");
-              await refreshAll({ quiet: true });
-            } catch (error) {
-              setBanner(error.message, "error");
-              action.disabled = false;
-            }
-          });
-          addCell(row, action);
-          body.appendChild(row);
-        }
-      }
-
-      async function refreshAll({ quiet = false } = {}) {
-        if (!state.key) return;
-        const refreshBtn = $("refresh-btn");
-        if (!quiet) refreshBtn.disabled = true;
-        try {
-          const limit = encodeURIComponent($("requests-limit").value);
-          const [status, accounts, keys, requests] = await Promise.all([
-            request("/admin/status"),
-            request("/admin/accounts"),
-            request("/admin/keys"),
-            request(`/admin/requests?limit=${limit}`),
-          ]);
-          renderOverview(status);
-          renderAccounts(accounts?.data ?? []);
-          renderKeys(keys?.data ?? [], Boolean(status.keys?.fileBacked));
-          renderRequests(requests?.data ?? []);
-          $("last-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
-          if (!quiet) setBanner("", "ok");
-        } catch (error) {
-          setBanner(error.message, "error");
-          if (error.status === 401 || error.status === 403) {
-            stopAutoRefresh();
-          }
-        } finally {
-          refreshBtn.disabled = false;
-        }
-      }
-
-      function stopAutoRefresh() {
-        if (state.timer) { window.clearInterval(state.timer); state.timer = null; }
-      }
-
-      function startAutoRefresh() {
-        stopAutoRefresh();
-        if (!$("auto-refresh").checked) return;
-        state.timer = window.setInterval(() => {
-          if (!state.key || document.hidden) return;
-          refreshAll({ quiet: true });
-        }, 5000);
-      }
-
-      async function connect(rawKey) {
-        const key = rawKey.trim();
-        if (!key) throw new Error("Enter the admin key.");
-        const res = await fetch("/admin/status", { headers: { Authorization: `Bearer ${key}` } });
-        if (!res.ok) throw new Error(await readError(res));
-        const status = await res.json();
-        state.key = key;
-        try { sessionStorage.setItem(STORAGE_KEY, key); } catch {}
-        showLoginError("");
-        setConnected(true);
-        renderOverview(status);
-        await refreshAll({ quiet: true });
-        startAutoRefresh();
-      }
-
-      function disconnect() {
-        stopAutoRefresh();
-        state.key = "";
-        try { sessionStorage.removeItem(STORAGE_KEY); } catch {}
-        $("admin-key").value = "";
-        $("new-key").hidden = true;
-        $("new-key-value").textContent = "";
-        setBanner("", "ok");
-        showLoginError("");
-        setConnected(false);
-      }
-
-      $("login-form").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        showLoginError("");
-        $("connect-btn").disabled = true;
-        try {
-          await connect($("admin-key").value);
-        } catch (error) {
-          showLoginError(error.message);
-        } finally {
-          $("connect-btn").disabled = false;
-        }
-      });
-
-      $("disconnect-btn").addEventListener("click", disconnect);
-      $("refresh-btn").addEventListener("click", () => refreshAll());
-      $("auto-refresh").addEventListener("change", startAutoRefresh);
-      $("requests-limit").addEventListener("change", () => refreshAll());
-
-      $("quota-btn").addEventListener("click", async () => {
-        const button = $("quota-btn");
-        button.disabled = true;
-        try {
-          const result = await request("/admin/accounts/quota", { method: "POST" });
-          const data = result?.data ?? [];
-          const ok = data.filter((item) => item.ok).length;
-          const failed = data.length - ok;
-          const message = data.length
-            ? `Quota refreshed: ${ok} ok${failed ? `, ${failed} failed` : ""}.`
-            : "No accounts configured.";
-          setBanner(message, failed ? "warn" : "ok");
-          await refreshAll({ quiet: true });
-        } catch (error) {
-          setBanner(error.message, "error");
-        } finally {
-          button.disabled = false;
-        }
-      });
-
-      $("key-form").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const button = $("key-create-btn");
-        button.disabled = true;
-        try {
-          const name = $("key-name").value.trim();
-          const created = await request("/admin/keys", {
-            method: "POST",
-            body: JSON.stringify({ name }),
-          });
-          $("new-key-value").textContent = created.key;
-          $("new-key").hidden = false;
-          $("key-name").value = "";
-          setBanner(`Created API key ${created.name || created.id}. Store it now; only the hash is kept.`, "ok");
-          await refreshAll({ quiet: true });
-        } catch (error) {
-          setBanner(error.message, "error");
-        } finally {
-          button.disabled = false;
-        }
-      });
-
-      $("copy-key-btn").addEventListener("click", async () => {
-        const value = $("new-key-value").textContent;
-        if (!value) return;
-        try {
-          await navigator.clipboard.writeText(value);
-          setBanner("API key copied to clipboard.", "ok");
-        } catch {
-          const range = document.createRange();
-          range.selectNodeContents($("new-key-value"));
-          const selection = window.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-          setBanner("Clipboard is unavailable here; the key is selected for manual copy.", "warn");
-        }
-      });
-
-      window.addEventListener("beforeunload", stopAutoRefresh);
-
-      (async () => {
-        let saved = "";
-        try { saved = sessionStorage.getItem(STORAGE_KEY) || ""; } catch {}
-        if (!saved) return;
-        $("admin-key").value = saved;
-        try {
-          await connect(saved);
-        } catch (error) {
-          disconnect();
-          showLoginError(error.message);
-        }
-      })();
-    })();
-  </script>
+const loaders = {overview:loadOverview, sessions:loadSessions, keys:loadKeys,
+  accounts:loadAccounts, requests:loadRequests, settings:loadSettings};
+$("nav").addEventListener("click", (e)=>{
+  const btn = e.target.closest("button[data-view]"); if(!btn) return;
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("active", b===btn));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!=="view-"+btn.dataset.view));
+  loaders[btn.dataset.view]?.().catch(err=>toast(err.message));
+});
+function table(cols, rows){
+  if(!rows.length) return '<div class="empty">Nothing here yet.</div>';
+  return "<table><thead><tr>"+cols.map(c=>"<th>"+esc(c)+"</th>").join("")+"</tr></thead><tbody>"+rows.join("")+"</tbody></table>";
+}
+const fmtTime = (v) => v ? new Date(v).toLocaleString() : "—";
+async function loadOverview(){
+  const s = await api("/admin/status");
+  $("overview-sub").textContent = "muse-app " + s.version + " · up " + Math.round(s.uptimeMs/60000) + " min";
+  const cards = [
+    ["Requests", s.requests.total, s.requests.buffered + " buffered"],
+    ["Cached sessions", s.threadCache.size, s.threadCache.enabled ? "thread cache on" : "thread cache off"],
+    ["API keys", s.keys.count, s.authRequired ? "auth required" : "auth open"],
+    ["Accounts", s.accounts.length, s.accounts.map(a=>a.label||a.id).join(", ") || "single account"],
+  ];
+  $("stats").innerHTML = cards.map(([k,v,d])=>
+    `<div class="card stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join("");
+  renderAccounts($("overview-accounts"), s.accounts);
+}
+function renderAccounts(el, accounts){
+  el.innerHTML = table(["Account","Status","Quota"], (accounts||[]).map(a=>
+    `<tr><td>${esc(a.label||a.id)}</td><td>${a.healthy===false?'<span class="pill bad">unhealthy</span>':'<span class="pill">ok</span>'}</td>`+
+    `<td>${esc(a.quota?.summary || a.quotaText || "—")}</td></tr>`));
+}
+$("quota-btn").onclick = async () => {
+  try{ const r = await api("/admin/accounts/quota",{method:"POST"}); renderAccounts($("overview-accounts"), r.data); toast("Quota refreshed"); }
+  catch(e){ toast(e.message); }
+};
+async function loadSessions(){
+  const r = await api("/admin/sessions");
+  $("sessions-table").innerHTML = table(["Session","Owner pid","Created",""], r.data.map(s=>
+    `<tr><td class="mono">${esc(s.id)}</td><td>${esc(s.pid ?? "—")}</td><td>${esc(fmtTime(s.createdAt))}</td>`+
+    `<td style="text-align:right"><button class="danger" data-del-session="${esc(s.id)}">Delete chat</button></td></tr>`));
+}
+$("sessions-table").addEventListener("click", async (e)=>{
+  const id = e.target.dataset?.delSession; if(!id) return;
+  if(!confirm("Delete this Muse side chat?")) return;
+  const r = await api("/admin/sessions/"+encodeURIComponent(id), {method:"DELETE"});
+  toast(r.deleted ? "Chat deleted" : "Ledger row removed (chat already gone)"); loadSessions();
+});
+async function loadKeys(){
+  const r = await api("/admin/keys");
+  $("keys-table").innerHTML = table(["Name","Prefix","Created","Last used",""], r.data.map(k=>
+    `<tr><td>${esc(k.name||"—")}</td><td class="mono">${esc(k.prefix)}…</td><td>${esc(fmtTime(k.createdAt))}</td>`+
+    `<td>${esc(fmtTime(k.lastUsedAt))}</td><td style="text-align:right"><button class="danger" data-del-key="${esc(k.id)}">Revoke</button></td></tr>`));
+}
+$("key-create").onclick = async () => {
+  const created = await api("/admin/keys", {method:"POST", body:JSON.stringify({name:$("key-name").value})});
+  $("key-name").value="";
+  $("key-secret").innerHTML = `<div class="secret">Copy this key now, it will not be shown again:<br><span class="mono">${esc(created.key)}</span></div>`;
+  loadKeys();
+};
+$("keys-table").addEventListener("click", async (e)=>{
+  const id = e.target.dataset?.delKey; if(!id) return;
+  if(!confirm("Revoke this API key?")) return;
+  await api("/admin/keys/"+encodeURIComponent(id), {method:"DELETE"}); toast("Key revoked"); loadKeys();
+});
+async function loadAccounts(){
+  const r = await api("/admin/accounts"); renderAccounts($("accounts-table"), r.data);
+}
+async function loadRequests(){
+  const r = await api("/admin/requests?limit=50");
+  $("requests-table").innerHTML = table(["Time","Method","Path","Status","Account","Key"], r.data.map(x=>
+    `<tr><td>${esc(fmtTime(x.at||x.time))}</td><td>${esc(x.method)}</td><td class="mono">${esc(x.path)}</td>`+
+    `<td>${x.status<400?'<span class="pill">'+esc(x.status)+"</span>":'<span class="pill bad">'+esc(x.status)+"</span>"}</td>`+
+    `<td>${esc(x.account||"—")}</td><td>${esc(x.apiKeyName||x.key||"—")}</td></tr>`));
+}
+const SETTING_FIELDS = [
+  ["keepThreads","bool","Keep side chats","Do not delete Muse side chats after use (not recommended)"],
+  ["threadCache","bool","Thread cache","Reuse side chats for follow-up turns"],
+  ["threadCacheMax","num","Thread cache size","Max cached sessions"],
+  ["threadTtlMs","num","Session TTL (ms)","Idle side chats are deleted after this"],
+  ["replyTimeoutSeconds","num","Reply timeout (s)","Max wait for a Muse reply"],
+  ["maxPromptChars","num","Max prompt chars","Prompt truncation limit"],
+  ["statusDelayMs","num","Status delay (ms)","Quiet period before status streaming"],
+  ["oneshotTtlMs","num","One-shot TTL (ms)","Auxiliary chat lifetime"],
+];
+async function loadSettings(){
+  const {settings} = await api("/admin/settings");
+  $("settings-card").innerHTML = SETTING_FIELDS.map(([key,type,title,desc])=>{
+    if(type==="bool") return `<div class="switch"><div><div class="t">${title}</div><div class="d">${desc}</div></div>`+
+      `<input type="checkbox" data-setting="${key}" ${settings[key] ? "checked":""}></div>`;
+    return `<label>${title} — ${desc}</label><input type="number" data-setting="${key}" value="${esc(settings[key] ?? "")}" placeholder="default">`;
+  }).join("") + '<button id="settings-save" style="margin-top:20px">Save settings</button>';
+  $("settings-save").onclick = async () => {
+    const patch = {};
+    document.querySelectorAll("[data-setting]").forEach(el=>{
+      patch[el.dataset.setting] = el.type==="checkbox" ? el.checked : (el.value==="" ? null : Number(el.value));
+    });
+    await api("/admin/settings", {method:"PUT", body:JSON.stringify({settings:patch})});
+    toast("Settings saved");
+  };
+}
+$("set-password-btn").onclick = async () => {
+  try{ await changePassword($("set-current").value, $("set-new").value);
+    $("set-current").value=$("set-new").value=""; toast("Password updated");
+  }catch(e){ toast(e.message); }
+};
+enterApp().catch(()=>showAuth("login"));
+</script>
 </body>
 </html>
