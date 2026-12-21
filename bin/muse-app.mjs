@@ -8,7 +8,7 @@ import { accessTokenFor, fetchVms } from "../src/auth.mjs";
 import { AccountPool, loadAccounts } from "../src/accounts.mjs";
 import { clearSavedCookie, findCookie, MuseAuthError, parseCookieInput, saveCookie } from "../src/cookies.mjs";
 import { readBrowserCookie } from "../src/browser-cookies.mjs";
-import { DATA_DIR, DEFAULT_MODEL, VERSION } from "../src/config.mjs";
+import { DATA_DIR, DEFAULT_MODEL, MODEL_NAME, VERSION } from "../src/config.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "../src/core.mjs";
 import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/link.mjs";
@@ -236,7 +236,14 @@ async function cmdQuota(flags) {
 function cmdModels(flags) {
   const models = [DEFAULT_MODEL];
   if (flags.json) {
-    process.stdout.write(JSON.stringify({ object: "list", data: models.map((id) => ({ id, object: "model", owned_by: "muse" })) }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify({
+      object: "list",
+      data: models.map((id) => ({
+        id, object: "model", owned_by: "muse",
+        name: id === DEFAULT_MODEL ? MODEL_NAME : id,
+        display_name: id === DEFAULT_MODEL ? MODEL_NAME : id,
+      })),
+    }, null, 2) + "\n");
   } else {
     for (const id of models) process.stdout.write(`${id}\n`);
   }

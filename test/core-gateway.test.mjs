@@ -146,6 +146,12 @@ test("Gateway serves OpenAI models, chat completions, streaming and errors", asy
     const models = await (await fetch(`${base}/v1/models`)).json();
     assert.equal(models.object, "list");
     assert.deepEqual(models.data.map((m) => m.id), ["muse-spark-1.3"]);
+    assert.equal(models.data[0].name, "Muse Spark 1.3");
+    assert.equal(models.data[0].display_name, "Muse Spark 1.3");
+    const oneModel = await (await fetch(`${base}/v1/models/muse-spark-1.3`)).json();
+    assert.equal(oneModel.id, "muse-spark-1.3");
+    assert.equal(oneModel.name, "Muse Spark 1.3");
+    assert.equal(oneModel.display_name, "Muse Spark 1.3");
     const health = await (await fetch(`${base}/healthz`)).json();
     assert.equal(health.ok, true);
 

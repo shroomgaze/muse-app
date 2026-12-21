@@ -2,7 +2,7 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { boolEnv, DEFAULT_MODEL, numEnv, VERSION } from "./config.mjs";
+import { boolEnv, DEFAULT_MODEL, MODEL_NAME, numEnv, VERSION } from "./config.mjs";
 import { MuseAuthError } from "./cookies.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "./core.mjs";
 import { MuseGatewayError } from "./link.mjs";
@@ -49,6 +49,18 @@ function openaiError(res, status, message, { type = "invalid_request_error", cod
 
 function makeId(prefix) {
   return `${prefix}${randomUUID().replace(/-/g, "")}`;
+}
+
+function modelObject(id) {
+  const displayName = id === DEFAULT_MODEL ? MODEL_NAME : id;
+  return {
+    id,
+    object: "model",
+    created: CREATED,
+    owned_by: "muse",
+    name: displayName,
+    display_name: displayName,
+  };
 }
 
 async function readBody(req) {
@@ -232,14 +244,14 @@ export function startGateway(options = {}) {
         }
       }
       if (req.method === "GET" && url.pathname === "/v1/models") {
-        const models = [DEFAULT_MODEL].map((id) => ({
-          id, object: "model", created: CREATED, owned_by: "muse",
-        }));
-        return sendJson(200, { object: "list", data: models });
+        return sendJson(200, {
+          object: "list",
+          data: [modelObject(DEFAULT_MODEL)],
+        });
       }
       if (req.method === "GET" && url.pathname.startsWith("/v1/models/")) {
         const id = decodeURIComponent(url.pathname.slice("/v1/models/".length));
-        return sendJson(200, { id, object: "model", created: CREATED, owned_by: "muse" });
+        return sendJson(200, modelObject(id));
       }
 
       if (req.method === "POST" && url.pathname === "/v1/chat/completions") {

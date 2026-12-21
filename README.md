@@ -24,7 +24,8 @@ Your Muse cloud agent
 
 ## Model
 
-One model ID is exposed: `muse-spark-1.3` (Muse Spark 1.3), served by your personal Muse web agent.
+One model ID is exposed: `muse-spark-1.3`, with display name **Muse Spark 1.3** (`name` and `display_name` in
+`GET /v1/models` and `GET /v1/models/:id`), served by your personal Muse web agent.
 The gateway accepts the `model` field for client compatibility and echoes it back, but all requests run on the
 same upstream agent.
 
