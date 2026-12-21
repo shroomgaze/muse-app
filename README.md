@@ -322,7 +322,7 @@ Stored keys live in `DATA_DIR/keys.json` as SHA-256 hashes with mode `0600`. Env
 
 ## Configuration
 
-All frontends (gateway, CLI, Pi and OpenCode extensions) share one state
+All frontends (gateway, CLI, Pi, OpenCode, and Antigravity extensions) share one state
 directory (`~/.config/muse-app`) and one optional config file,
 `DATA_DIR/config.json`, with camelCase keys mirroring the variables below
 (`threadTtlMs`, `threadCacheMax`, `oneshotTtlMs`, `statusDelayMs`,
@@ -379,7 +379,7 @@ MUSE_APP_LIVE=1 node scripts/live-check.mjs
 
 ## Roadmap
 
-One shared core with native frontends for coding-agent harnesses (Pi, OpenCode) plus this gateway for every other client. See [docs/ROADMAP.md](docs/ROADMAP.md). Unofficial project; see [DISCLAIMER.md](DISCLAIMER.md).
+One shared core with native frontends for coding-agent harnesses (Pi and OpenCode in-process providers, an Antigravity plugin over the `muse-app mcp` MCP server) plus this gateway for every other client. See [docs/ROADMAP.md](docs/ROADMAP.md). Unofficial project; see [DISCLAIMER.md](DISCLAIMER.md).
 
 ## License
 

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "muse": {
+      "command": "npx",
+      "args": ["-y", "muse-app", "mcp"]
+    }
+  }
+}
