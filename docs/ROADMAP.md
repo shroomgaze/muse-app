@@ -52,8 +52,8 @@ map one harness session to one Muse side chat.
 
 ## Phases
 
-1. Contract fixtures: shared offline tests for the wire protocol and
-   envelope cases, run by every frontend.
+1. ✅ Contract fixtures: shared offline tests for the wire protocol and
+   envelope cases, run by every frontend (`fixtures/contract/`).
 2. Extract transport (auth, link, encryption, quota) into the core.
 3. Extract protocol (prompt building, reply parsing, schema validation,
    repair loop, parallel-tool rules) into the core.
@@ -68,7 +68,9 @@ map one harness session to one Muse side chat.
 
 ## Status
 
-The gateway and CLI are usable today. The native Pi provider exists as
-a sibling project and is being folded in as `extensions/pi`. Package
-names above are reserved targets; until they are published, install
-from source.
+The gateway and CLI are usable today. Phase 1 is done: the envelope and
+prompt-serialization contract lives in `fixtures/contract/` and runs in
+`npm test`. Next is phase 2, extracting transport into the core. The
+native Pi provider exists as a sibling project and is being folded in as
+`extensions/pi`. Package names above are reserved targets; until they
+are published, install from source.
