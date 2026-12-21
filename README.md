@@ -44,9 +44,10 @@ Your Muse cloud agent
   - Env keys and file-backed keys (SHA-256 hashes only, `0600`)
   - Admin endpoints for status, request log, accounts, quota refresh, and key create/list/revoke
 - **Standalone CLI**
+  - Global commands `muse-app` and `muse-app`
   - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`, `keys`
-  - `ask` supports `--schema`, `--json`, `--system`, `-f/--file`, `-i/--image`, `--timeout`
-  - `ask --tools readonly` enables sandboxed local read-only tools (`read`, `ls`, `find`, `grep`)
+  - `ask` streams plain-text output by default; supports `-m/--model`, `-s/--system`, `--system-file`, `--schema`, `--json`, `-o/--output`, `--stream`/`--no-stream`, `-f/--file`, `-i/--image`, `--timeout`
+  - `ask --tools readonly` enables sandboxed local read-only tools (`read`, `ls`, `find`, `grep`) with `--cwd`, `--max-turns`, and `--verbose`
 - **Direct protocol implementation**
   - Noise `XX_25519_AESGCM_SHA256`, protobuf envelopes, chunked transport frame reassembly, WebSocket upgrade/framing, wake/retry, NDJSON chat subscription, and gateway requests are implemented from scratch in `src/`.
 
@@ -56,9 +57,13 @@ From a checkout:
 
 ```bash
 npm link
-# or run directly:
+# installs the global commands `muse-app` and `muse-app`
+muse-app --version
+# or run without linking:
 node bin/muse-app.mjs --version
 ```
+
+After the package is published, install it globally with `npm install -g muse-app`.
 
 Save your Muse cookie (validated before saving, stored with mode `0600`):
 
@@ -81,11 +86,14 @@ Accepted cookie formats:
 
 ```bash
 muse-app ask "Reply with exactly: OK"
+muse-app ask -m muse-chat -s "Be concise." "Explain Noise XX in two sentences"
+muse-app ask --system-file prompts/reviewer.txt "Review this module"
 muse-app ask "Return JSON with color blue" \
   --schema '{"type":"object","properties":{"color":{"type":"string"}},"required":["color"]}'
-muse-app ask "Read package.json and tell me the package name" --tools readonly
+muse-app ask --tools readonly --cwd . --verbose "Read package.json and tell me the package name"
 muse-app ask "Describe this screenshot" -i ./shot.png
 muse-app ask "Summarize this file" -f ./notes.md --json
+muse-app ask --no-stream -o review.md "Write a short review"
 muse-app quota
 muse-app whoami
 muse-app models

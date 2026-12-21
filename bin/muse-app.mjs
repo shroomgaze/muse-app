@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, extname, resolve } from "node:path";
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { accessTokenFor, fetchVms } from "../src/auth.mjs";
@@ -29,15 +29,20 @@ Usage:
   muse-app keys revoke <id>
 
 ask options:
-  --model <id>            Model alias (default ${DEFAULT_MODEL})
-  --system <text>         System instructions
+  -m, --model <id>        Model alias (default ${DEFAULT_MODEL})
+  -s, --system <text>     System instructions
+  --system-file <path>    Read system instructions from a file
   --schema <file|json>    Request a JSON output matching a JSON Schema
   --json                  Print structured JSON result
   --tools readonly        Enable read-only local tools (read/ls/find/grep)
-  --max-rounds <n>        Max tool rounds with --tools readonly (default 8)
+  --cwd <dir>             Workspace root for --tools readonly (default .)
+  --max-turns <n>         Max tool rounds with --tools readonly (default 8)
+  --stream / --no-stream  Stream plain-text output (default: stream)
+  -o, --output <path>     Write the result to a file instead of stdout
   -f, --file <path>       Include a local text file in the prompt
   -i, --image <path>      Attach a local image
   --timeout <seconds>     Reply timeout (default ${process.env.MUSE_APP_REPLY_TIMEOUT || 240})
+  --verbose               Print tool progress to stderr
   -h, --help              Show this help
 
 Environment:
@@ -60,7 +65,15 @@ function fail(message, code = 1) {
 function parseArgs(argv) {
   const flags = {};
   const positional = [];
-  const aliases = { "-f": "file", "--file": "file", "-i": "image", "--image": "image", "-h": "help", "--help": "help" };
+  const aliases = {
+    "-m": "model", "--model": "model",
+    "-s": "system", "--system": "system",
+    "-o": "output", "--output": "output",
+    "-f": "file", "--file": "file",
+    "-i": "image", "--image": "image",
+    "--max-turns": "max-rounds",
+    "-h": "help", "--help": "help",
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--") { positional.push(...argv.slice(i + 1)); break; }
@@ -75,7 +88,7 @@ function parseArgs(argv) {
         key = aliases[arg] ? `--${aliases[arg]}` : arg;
       }
       const name = key.replace(/^--?/, "");
-      if (["json", "no-stream", "help", "version", "stream"].includes(name)) {
+      if (["json", "no-stream", "help", "version", "stream", "verbose"].includes(name)) {
         flags[name] = true;
         continue;
       }
@@ -185,7 +198,12 @@ async function buildMessages(flags, positional) {
     userText = `[File: ${basename(path)}]\n${readFileSync(path, "utf8")}\n[/File]\n\n${userText}`.trim();
   }
   const messages = [];
-  if (flags.system) messages.push({ role: "system", content: String(flags.system) });
+  let system = flags.system;
+  if (flags["system-file"]) {
+    try { system = readFileSync(resolve(String(flags["system-file"])), "utf8"); }
+    catch (e) { throw new Error(`Could not read --system-file: ${e.message}`); }
+  }
+  if (system) messages.push({ role: "system", content: String(system) });
   if (images.length) {
     const parts = [{ type: "text", text: userText || "Describe the attached image(s)." }];
     for (const image of images) {
@@ -225,13 +243,23 @@ async function cmdAsk(flags, positional) {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("--timeout must be a positive number of seconds");
 
   const gateway = await connectGateway(cookie);
+  const stream = !flags.json && !flags["no-stream"] && !flags.schema && !toolsMode && !flags.output;
   let finalText;
+  let streamedText = "";
   let usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
   let structured;
   let toolCalls;
+  const onTextDelta = stream
+    ? (delta) => {
+        if (!delta) return;
+        streamedText += delta;
+        process.stdout.write(delta);
+      }
+    : undefined;
   try {
     if (toolsMode === "readonly") {
-      const local = createReadonlyTools(process.cwd());
+      const workspace = resolve(String(flags.cwd ?? process.cwd()));
+      const local = createReadonlyTools(workspace);
       const maxRounds = Math.max(1, Number(flags["max-rounds"] ?? 8));
       let rounds = 0;
       for (;;) {
@@ -249,15 +277,17 @@ async function cmdAsk(flags, positional) {
           const name = call.function.name;
           let args;
           try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
+          if (flags.verbose) process.stderr.write(`[tool ${rounds}] ${name} ${JSON.stringify(args)}\n`);
           let content;
           try { content = await local.execute(name, args); }
           catch (e) { content = `[ERROR] ${e?.message ?? e}`; }
+          if (flags.verbose) process.stderr.write(`[tool ${rounds}] ${name} -> ${String(content).length} chars\n`);
           messages.push({ role: "tool", tool_call_id: call.id, name, content });
         }
       }
     } else {
       const result = await completeChat({
-        gateway, timeoutMs,
+        gateway, timeoutMs, onTextDelta,
         request: { model, messages, response_format: responseFormat },
       });
       usage = result.usage;
@@ -270,6 +300,7 @@ async function cmdAsk(flags, positional) {
     gateway.close("cli done");
   }
 
+  let outputText;
   if (flags.json) {
     const out = {
       model,
@@ -279,9 +310,28 @@ async function cmdAsk(flags, positional) {
     };
     if (structured !== undefined) out.structured = structured;
     if (toolCalls?.length) out.tool_calls = toolCalls;
-    process.stdout.write(JSON.stringify(out, null, 2) + "\n");
-  } else if (finalText !== undefined) {
-    process.stdout.write(String(finalText).endsWith("\n") ? String(finalText) : String(finalText) + "\n");
+    outputText = JSON.stringify(out, null, 2) + "\n";
+  } else {
+    const text = finalText !== undefined ? String(finalText) : "";
+    if (stream && streamedText) {
+      if (text.startsWith(streamedText)) {
+        const rest = text.slice(streamedText.length);
+        if (rest) process.stdout.write(rest);
+      }
+      if (!streamedText.endsWith("\n")) process.stdout.write("\n");
+      outputText = "";
+    } else {
+      outputText = text.endsWith("\n") ? text : text + "\n";
+    }
+  }
+  if (flags.output) {
+    const target = resolve(String(flags.output));
+    mkdirSync(dirname(target), { recursive: true });
+    const tmp = `${target}.tmp.${process.pid}`;
+    writeFileSync(tmp, outputText, { mode: 0o644 });
+    renameSync(tmp, target);
+  } else if (outputText) {
+    process.stdout.write(outputText);
   }
 }
 
