@@ -1,24 +1,59 @@
-# muse-app
+<p align="center">
+  <img src="docs/assets/header.webp" alt="muse-app mascot" width="420">
+</p>
 
-OpenAI-compatible HTTP API and standalone CLI for your personal **muse.ai web agent**.
+<h1 align="center">muse-app</h1>
 
-- Zero runtime dependencies
-- Node.js `>= 22`, pure ESM
-- No browser automation, no Python sidecar
-- Standalone: HTTP server + CLI in one package
+<p align="center">
+  <strong>Your Muse web agent, everywhere.</strong><br>
+  OpenAI-compatible gateway, standalone CLI, and native coding-agent frontends<br>
+  for your personal <a href="https://muse.ai">muse.ai</a> account.
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/dm/muse-app" alt="npm downloads"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen" alt="Node >= 22">
+  <img src="https://img.shields.io/badge/dependencies-0-blue" alt="Zero dependencies">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
+
+## Quick start
+
+```bash
+npm install -g muse-app
+muse-app login
+muse-app ask "Say hello in one sentence"
+```
+
+Run the gateway for any OpenAI-compatible client:
+
+```bash
+muse-app serve
+# OpenAI base URL: http://127.0.0.1:18765/v1
+# model: muse-spark-1.3
+```
+
+## Why
+
+- **No chat pile-up.** Every side chat created on your Muse account is recorded in a persistent ledger and deleted when its session ends or expires. Auxiliary one-shot calls (titles, memory, evaluation) are ephemeral and deleted immediately.
+- **Zero runtime dependencies.** Node.js `>= 22`, pure ESM, no browser automation, no sidecar. The wire protocol (Noise XX, protobuf envelopes, WebSocket transport) is implemented from scratch in `src/`.
+- **Real tool calling.** Prompt-emulated, JSON-Schema-validated, with bounded repair. Malformed tool envelopes never leak to the user as raw text.
+- **Quiet by default.** Fast turns produce no thinking block; progress appears only when a turn actually runs long, and can be turned off.
+- **One core, every harness.** Native frontends for coding agents plus this gateway for everything else. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```
-OpenAI client / CLI
-        │
-        ▼
+OpenAI client / CLI / coding agent
+        |               
+        v
 muse-app (Node.js)
-  ├─ cookie → auth token
-  ├─ VM lookup → VM token
-  ├─ WSS Noise channel (Authorization: Bearer header)
-  ├─ Noise XX + protobuf transport (implemented in this package)
-  └─ chat stream, subscription, history, session delete
-        │
-        ▼
+  |- cookie -> auth token
+  |- VM lookup -> VM token
+  |- WSS Noise channel (Authorization: Bearer header)
+  |- Noise XX + protobuf transport (implemented in this package)
+  `- chat stream, subscription, history, session delete
+        |
+        v
 Your Muse cloud agent
 ```
 
@@ -72,19 +107,26 @@ same upstream agent.
 - **Direct protocol implementation**
   - Noise `XX_25519_AESGCM_SHA256`, protobuf envelopes, chunked transport frame reassembly, WebSocket upgrade/framing, wake/retry, NDJSON chat subscription, and gateway requests are implemented from scratch in `src/`.
 
-## Install and run
+## Install
+
+```bash
+npm install -g muse-app
+```
+
+Or run it without installing:
+
+```bash
+npx muse-app ask "Say hello"
+```
 
 From a checkout:
 
 ```bash
+git clone https://github.com/shroomgaze/muse-app.git
+cd muse-app
 npm link
-# installs the global command `muse-app`
 muse-app --version
-# or run without linking:
-node bin/muse-app.mjs --version
 ```
-
-After the package is published, install it globally with `npm install -g muse-app`.
 
 ## Login
 
