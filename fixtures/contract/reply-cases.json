@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "description": "Shared reply-envelope contract cases. Every frontend (gateway, Pi, OpenCode) must classify these inputs identically. expect.kind is final|tools|invalid; invalid cases assert error substrings, not exact wording.",
+  "tools": {
+    "get_color": {
+      "type": "function",
+      "function": {
+        "name": "get_color",
+        "parameters": {
+          "type": "object",
+          "properties": { "user": { "type": "string", "minLength": 1 } },
+          "required": ["user"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "search": {
+      "type": "function",
+      "function": {
+        "name": "search",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "q": { "type": "string" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 10 }
+          },
+          "required": ["q"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "bash": {
+      "type": "function",
+      "function": {
+        "name": "bash",
+        "parameters": {
+          "type": "object",
+          "properties": { "command": { "type": "string" } },
+          "required": ["command"],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "final envelope",
+      "input": "{\"type\":\"final\",\"text\":\"hello\"}",
+      "signal": "final",
+      "expect": { "kind": "final", "text": "hello" }
+    },
+    {
+      "name": "final envelope after short preamble",
+      "input": "Checking provider slot\n{\"type\":\"final\",\"text\":\"unwrapped\"}",
+      "expect": { "kind": "final", "text": "unwrapped" }
+    },
+    {
+      "name": "final envelope with raw newline in text is salvaged",
+      "input": "{\"type\":\"final\",\"text\":\"line one\nline two\"}",
+      "expect": { "kind": "final", "text": "line one\nline two" }
+    },
+    {
+      "name": "plain prose is a final answer",
+      "input": "just a normal answer",
+      "signal": null,
+      "expect": { "kind": "final", "text": "just a normal answer" }
+    },
+    {
+      "name": "quoted envelope inside prose stays plain text",
+      "tools": ["get_color"],
+      "input": "The tool envelope looks like {\"type\":\"tool_call\",\"name\":\"get_color\",\"arguments\":{\"user\":\"me\"}} in prose.",
+      "expect": {
+        "kind": "final",
+        "text": "The tool envelope looks like {\"type\":\"tool_call\",\"name\":\"get_color\",\"arguments\":{\"user\":\"me\"}} in prose."
+      }
+    },
+    {
+      "name": "fenced envelope stays plain text",
+      "tools": ["get_color"],
+      "input": "```json\n{\"type\":\"tool_call\",\"name\":\"get_color\",\"arguments\":{\"user\":\"me\"}}\n```",
+      "expect": {
+        "kind": "final",
+        "text": "```json\n{\"type\":\"tool_call\",\"name\":\"get_color\",\"arguments\":{\"user\":\"me\"}}\n```"
+      }
+    },
+    {
+      "name": "single tool call",
+      "tools": ["get_color"],
+      "input": "{\"type\":\"tool_call\",\"name\":\"get_color\",\"arguments\":{\"user\":\"me\"}}",
+      "signal": "tool_call",
+      "expect": { "kind": "tools", "calls": [{ "name": "get_color", "arguments": { "user": "me" } }] }
+    },
+    {
+      "name": "tool call after short preamble",
+      "tools": ["search"],
+      "input": "Checking files\n{\"type\":\"tool_call\",\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}",
+      "expect": { "kind": "tools", "calls": [{ "name": "search", "arguments": { "q": "x" } }] }
+    },
+    {
+      "name": "parallel tool batch",
+      "tools": ["get_color", "search"],
+      "input": "{\"type\":\"tool_calls\",\"calls\":[{\"name\":\"get_color\",\"arguments\":{\"user\":\"me\"}},{\"name\":\"search\",\"arguments\":{\"q\":\"x\",\"limit\":3}}]}",
+      "signal": "tool_calls",
+      "expect": {
+        "kind": "tools",
+        "calls": [
+          { "name": "get_color", "arguments": { "user": "me" } },
+          { "name": "search", "arguments": { "q": "x", "limit": 3 } }
+        ]
+      }
+    },
+    {
+      "name": "malformed tool envelope never leaks as final text",
+      "tools": ["bash"],
+      "input": "{\"type\":\"tool_calls\",\"calls\":[{\"name\":\"bash\",\"arguments\":{\"command\":\"ls\ncat package.json\"}}]}",
+      "expect": { "kind": "invalid", "errorsContain": ["protocol envelope"] }
+    },
+    {
+      "name": "two envelopes are ambiguous",
+      "input": "{\"type\":\"final\",\"text\":\"one\"}\n{\"type\":\"final\",\"text\":\"two\"}",
+      "expect": { "kind": "invalid", "errorsContain": ["exactly one"] }
+    },
+    {
+      "name": "trailing content after envelope is invalid",
+      "input": "{\"type\":\"final\",\"text\":\"hello\"} done",
+      "expect": { "kind": "invalid", "errorsContain": ["protocol envelope"] }
+    },
+    {
+      "name": "final text must be a string",
+      "input": "{\"type\":\"final\",\"text\":42}",
+      "expect": { "kind": "invalid", "errorsContain": ["\"text\""] }
+    },
+    {
+      "name": "unknown tool is invalid",
+      "tools": ["get_color"],
+      "input": "{\"type\":\"tool_call\",\"name\":\"nope\",\"arguments\":{}}",
+      "expect": { "kind": "invalid", "errorsContain": ["unknown tool"] }
+    },
+    {
+      "name": "schema-invalid arguments are invalid",
+      "tools": ["get_color"],
+      "input": "{\"type\":\"tool_call\",\"name\":\"get_color\",\"arguments\":{}}",
+      "expect": { "kind": "invalid", "errorsContain": ["user: is required"] }
+    },
+    {
+      "name": "tool call with no declared tools is invalid",
+      "input": "{\"type\":\"tool_call\",\"name\":\"get_color\",\"arguments\":{\"user\":\"me\"}}",
+      "expect": { "kind": "invalid", "errorsContain": ["declared no tools"] }
+    },
+    {
+      "name": "empty batch is invalid",
+      "tools": ["search"],
+      "input": "{\"type\":\"tool_calls\",\"calls\":[]}",
+      "expect": { "kind": "invalid", "errorsContain": ["must not be empty"] }
+    },
+    {
+      "name": "batch over maxBatch is invalid",
+      "tools": ["search"],
+      "options": { "maxBatch": 1 },
+      "input": "{\"type\":\"tool_calls\",\"calls\":[{\"name\":\"search\",\"arguments\":{\"q\":\"a\"}},{\"name\":\"search\",\"arguments\":{\"q\":\"b\"}}]}",
+      "expect": { "kind": "invalid", "errorsContain": ["at most 1"] }
+    },
+    {
+      "name": "batch with parallel disabled is invalid",
+      "tools": ["search"],
+      "options": { "parallel": false },
+      "input": "{\"type\":\"tool_calls\",\"calls\":[{\"name\":\"search\",\"arguments\":{\"q\":\"a\"}},{\"name\":\"search\",\"arguments\":{\"q\":\"b\"}}]}",
+      "expect": { "kind": "invalid", "errorsContain": ["parallel"] }
+    },
+    {
+      "name": "final answer under tool_choice required is invalid",
+      "tools": ["get_color"],
+      "options": { "toolChoice": "required" },
+      "input": "{\"type\":\"final\",\"text\":\"no tool\"}",
+      "expect": { "kind": "invalid", "errorsContain": ["tool_choice"] }
+    },
+    {
+      "name": "prose under tool_choice required is invalid",
+      "tools": ["get_color"],
+      "options": { "toolChoice": "required" },
+      "input": "no tool here",
+      "expect": { "kind": "invalid", "errorsContain": ["tool_choice"] }
+    },
+    {
+      "name": "wrong tool under forced tool_choice is invalid",
+      "tools": ["get_color", "search"],
+      "options": { "toolChoice": { "type": "function", "function": { "name": "search" } } },
+      "input": "{\"type\":\"tool_call\",\"name\":\"get_color\",\"arguments\":{\"user\":\"me\"}}",
+      "expect": { "kind": "invalid", "errorsContain": ["tool_choice requires search"] }
+    },
+    {
+      "name": "prose under requireJson is invalid",
+      "options": { "requireJson": true },
+      "input": "plain text",
+      "expect": { "kind": "invalid", "errorsContain": ["not a protocol envelope"] }
+    }
+  ]
+}

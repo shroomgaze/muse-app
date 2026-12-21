@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "description": "Shared prompt-serialization contract cases: OpenAI-style messages in, Muse transcript plus inline attachments out. Every frontend must produce the same transcript for the same history.",
+  "cases": [
+    {
+      "name": "system, user, assistant tool call and tool result",
+      "messages": [
+        { "role": "system", "content": "be brief" },
+        { "role": "user", "content": "look" },
+        {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            { "id": "c1", "type": "function", "function": { "name": "search", "arguments": "{\"q\":\"x\"}" } }
+          ]
+        },
+        { "role": "tool", "tool_call_id": "c1", "content": "result text" }
+      ],
+      "expect": {
+        "transcript": "[SYSTEM INSTRUCTIONS]\nbe brief\n\n[USER]\nlook\n\n[ASSISTANT]\n{\"type\":\"tool_call\",\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}\n\n[TOOL_RESULT search]\nresult text",
+        "attachments": []
+      }
+    },
+    {
+      "name": "developer role maps to system instructions",
+      "messages": [
+        { "role": "developer", "content": "stay in character" },
+        { "role": "user", "content": "hi" }
+      ],
+      "expect": {
+        "transcript": "[SYSTEM INSTRUCTIONS]\nstay in character\n\n[USER]\nhi",
+        "attachments": []
+      }
+    },
+    {
+      "name": "assistant batch history normalizes to one tool_calls envelope",
+      "messages": [
+        { "role": "user", "content": "go" },
+        {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            { "id": "c1", "type": "function", "function": { "name": "search", "arguments": "{\"q\":\"a\"}" } },
+            { "id": "c2", "type": "function", "function": { "name": "search", "arguments": "{\"q\":\"b\"}" } }
+          ]
+        },
+        { "role": "tool", "tool_call_id": "c1", "content": "first" },
+        { "role": "tool", "tool_call_id": "c2", "content": "second" }
+      ],
+      "expect": {
+        "transcript": "[USER]\ngo\n\n[ASSISTANT]\n{\"type\":\"tool_calls\",\"calls\":[{\"name\":\"search\",\"arguments\":{\"q\":\"a\"}},{\"name\":\"search\",\"arguments\":{\"q\":\"b\"}}]}\n\n[TOOL_RESULT search]\nfirst\n\n[TOOL_RESULT search]\nsecond",
+        "attachments": []
+      }
+    },
+    {
+      "name": "inline image becomes an attachment, remote image is omitted with a note",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            { "type": "text", "text": "look" },
+            { "type": "image_url", "image_url": { "url": "data:image/png;base64,AAAA" } },
+            { "type": "image_url", "image_url": { "url": "https://example.com/a.png" } }
+          ]
+        }
+      ],
+      "expect": {
+        "transcript": "[USER]\nlook\n[image attached: image-1.png]\n[image URL omitted by muse-app; send a data URL or base64 image]",
+        "attachments": [
+          { "mime_type": "image/png", "data_base64": "AAAA", "filename": "image-1.png" }
+        ]
+      }
+    }
+  ]
+}
