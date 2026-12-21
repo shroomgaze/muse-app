@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { getSettings, openDb } from "./db.mjs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,14 +66,19 @@ export const boolEnv = (name, fallback = false) => {
   return !["0", "false", "off", "no"].includes(raw.trim().toLowerCase());
 };
 
-/** Unified config file shared by every frontend: DATA_DIR/config.json.
- * Environment variables win over the file; the file wins over defaults. */
+/** Unified settings shared by every frontend, stored in SQLite
+ * (DATA_DIR/muse-app.db, editable in the admin dashboard).
+ * Environment variables win over settings; settings win over defaults.
+ * Passing a file path reads legacy JSON instead (tests/migration). */
 export const CONFIG_FILE = join(DATA_DIR, "config.json");
-export function loadUnifiedConfig(file = CONFIG_FILE) {
-  try {
-    const data = JSON.parse(readFileSync(file, "utf8"));
-    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
-  } catch { return {}; }
+export function loadUnifiedConfig(file) {
+  if (file) {
+    try {
+      const data = JSON.parse(readFileSync(file, "utf8"));
+      return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+    } catch { return {}; }
+  }
+  try { return getSettings(openDb(DATA_DIR)); } catch { return {}; }
 }
 
 export function configNum(envName, key, fallback) {

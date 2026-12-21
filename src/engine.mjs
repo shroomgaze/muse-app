@@ -8,7 +8,8 @@ import { findCookie } from "./cookies.mjs";
 import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGateway } from "./core/link.mjs";
 import { migrateLegacyState } from "./migrate.mjs";
-import { SessionLedger } from "./core/session-ledger.mjs";
+import { DbSessionLedger } from "./db-ledger.mjs";
+import { openDb } from "./db.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 
@@ -49,7 +50,7 @@ export function createEngine(options = {}) {
         ttlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
       })
     : null;
-  const ledger = new SessionLedger({ file: join(options.dataDir ?? DATA_DIR, "sessions.json") });
+  const ledger = new DbSessionLedger({ db: openDb(options.dataDir ?? DATA_DIR) });
   const sessions = new SessionManager({
     threadCache,
     ledger,

@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { getSettings, openDb, setSettings } from "../src/db.mjs";
+import { DbSessionLedger } from "../src/db-ledger.mjs";
+import { KeyStore } from "../src/keystore.mjs";
+
+test("SQLite store migrates legacy JSON and serves settings, sessions, keys", () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-db-"));
+  writeFileSync(join(dir, "config.json"), JSON.stringify({ threadCacheMax: 9 }));
+  writeFileSync(join(dir, "sessions.json"), JSON.stringify({ sessions: [{ id: "old-chat", pid: 999999, createdAt: 1 }] }));
+  const db = openDb(dir);
+  assert.deepEqual(getSettings(db), { threadCacheMax: 9 });
+  setSettings({ threadCacheMax: 12, keepThreads: false }, db);
+  assert.deepEqual(getSettings(db), { threadCacheMax: 12, keepThreads: false });
+  setSettings({ keepThreads: null }, db);
+  assert.deepEqual(getSettings(db), { threadCacheMax: 12 });
+
+  const ledger = new DbSessionLedger({ db });
+  assert.equal(ledger.list()[0].id, "old-chat");
+  assert.equal(ledger.stale(1000).length, 1, "dead-owner row is stale");
+  ledger.add("new-chat");
+  ledger.add("new-chat");
+  assert.equal(ledger.list().length, 2);
+  ledger.remove("old-chat");
+  assert.deepEqual(ledger.list().map((r) => r.id), ["new-chat"]);
+
+  const keys = new KeyStore({ db });
+  const created = keys.create("laptop");
+  assert.equal(keys.verify(created.key).name, "laptop");
+  assert.equal(new KeyStore({ db }).verify(created.key).id, created.id, "keys persist in DB");
+  assert.equal(keys.revoke(created.id), true);
+  assert.equal(keys.verify(created.key), undefined);
+});

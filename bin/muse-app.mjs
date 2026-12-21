@@ -18,7 +18,7 @@ import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/core/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
 import { KeyStore } from "../src/keystore.mjs";
-import { SessionLedger } from "../src/core/session-ledger.mjs";
+import { DbSessionLedger } from "../src/db-ledger.mjs";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
@@ -338,7 +338,7 @@ async function cmdAsk(flags, positional) {
         process.stdout.write(delta);
       }
     : undefined;
-  const sessionLedger = new SessionLedger({ file: join(DATA_DIR, "sessions.json") });
+  const sessionLedger = new DbSessionLedger();
   const onSession = (id) => { if (shouldDeleteThreads()) sessionLedger.add(id); };
   const deleteAndForget = async (id) => {
     if (!shouldDeleteThreads()) return;
@@ -463,7 +463,7 @@ async function cmdServe(flags) {
     accounts: accounts ?? undefined,
     getGateway,
     threadCache,
-    sessionLedger: new SessionLedger({ file: join(DATA_DIR, "sessions.json") }),
+    sessionLedger: new DbSessionLedger(),
     log: debug,
   });
   process.stdout.write(`muse-app ${VERSION} listening on ${serverInfo.url} (OpenAI-compatible base: ${serverInfo.url}/v1)\n`);
@@ -471,7 +471,7 @@ async function cmdServe(flags) {
   if (!apiKey && keyStore.size === 0 && !process.env.MUSE_APP_API_KEYS) {
     process.stderr.write("Note: no API key is configured; clients may send any or no key. Use `muse-app keys create` or MUSE_APP_API_KEY to require one.\n");
   }
-  if (adminKey) process.stderr.write("Admin API enabled at /admin/* (Bearer MUSE_APP_ADMIN_KEY).\n");
+  process.stdout.write(`Admin dashboard: ${serverInfo.url}/admin (default login admin / admin; you will be asked to change the password after first login)\n`);
   const shutdown = async () => {
     serverInfo.server.close();
     try { await serverInfo.dispose(); } catch { /* ignore */ }
