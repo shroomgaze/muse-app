@@ -1,0 +1,334 @@
+// Muse gateway transport over Noise XX + WebSocket, using the header bearer
+// upgrade path and direct daemon routes (no /link-control registration).
+import { randomUUID } from "node:crypto";
+import { accessTokenFor, fetchVms, MuseHttpError, wakeVm } from "./auth.mjs";
+import { NOISE_HOST } from "./config.mjs";
+import { MuseAuthError } from "./cookies.mjs";
+import { NoiseChannel, NoiseXXInitiator } from "./noise.mjs";
+import { WsConnection } from "./ws.mjs";
+
+const HANDSHAKE_TIMEOUT = 20_000;
+const CONNECT_TIMEOUT_MS = 90_000;
+const WAKE_POLL_MS = 1_500;
+const REQUEST_TIMEOUT_MS = Number(process.env.MUSE_APP_REQUEST_TIMEOUT_MS || 90_000);
+const MAX_INLINE_REQUEST = 64 * 1024;
+const REQUEST_CHUNK = 16 * 1024;
+const APP_ID = "musegadget";
+const USER_AGENT = "MuseApp2API/0.1";
+
+export class MuseGatewayError extends Error {
+  constructor(message, kind = "muse") {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+export function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+    const onAbort = () => { clearTimeout(timer); reject(Object.assign(new Error("aborted"), { name: "AbortError" })); };
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+export class MuseGateway {
+  constructor({ ws, channel, vmId, deviceId }) {
+    this.ws = ws;
+    this.channel = channel;
+    this.vmId = vmId;
+    this.deviceId = deviceId ?? randomUUID();
+    this.streams = new Map();
+    this.closedError = undefined;
+    ws.onmessage = (data) => this.#onMessage(data);
+    ws.onclose = (reason) => this._fail(new MuseGatewayError(`Muse connection closed: ${reason}`));
+  }
+
+  static async connect({ cookie, deviceId, signal, log } = {}) {
+    const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+    const access = await accessTokenFor(cookie, { signal });
+    let wakeCount = 0;
+    let lastError;
+    for (;;) {
+      if (signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      let vms = null;
+      try {
+        vms = await fetchVms(access, { signal });
+      } catch (e) {
+        if (e?.name === "MuseAuthError" || e?.status === 401 || e?.status === 403) throw e;
+        lastError = e;
+      }
+      if (vms && !vms.length) {
+        throw new MuseGatewayError("This Muse account has no VM yet. Open muse.ai once, then retry.", "auth");
+      }
+      const vm = vms ? (vms.find((v) => v.isDefault) ?? vms[0]) : null;
+      if (vm && vm.state !== "SUSPENDED") {
+        try {
+          const { ws, channel } = await MuseGateway.#openTransport(vm, { signal });
+          log?.("link-open", { vmId: vm.vmId });
+          return new MuseGateway({ ws, channel, vmId: vm.vmId, deviceId });
+        } catch (e) {
+          if (e?.name === "AbortError") throw e;
+          if (e?.status === 401 || e?.status === 403) throw new MuseAuthError("Muse rejected this computer's VM token.");
+          lastError = e;
+          if (e?.status !== 502 && e?.status !== 503 && e?.status !== 504 && !/HTTP 50[234]/.test(e?.message ?? "")) {
+            if (Date.now() + WAKE_POLL_MS >= deadline) throw new MuseGatewayError(`Could not connect to Muse: ${e?.message ?? e}`);
+          }
+        }
+      } else if (vm) {
+        lastError = new MuseGatewayError("Muse VM is suspended.");
+      }
+      if (vm) {
+        try { await wakeVm(cookie, access, vm.vmId, wakeCount++, { signal }); log?.("wake", { vmId: vm.vmId, wakeCount }); }
+        catch (e) { if (e?.name === "AbortError" || e?.status === 401 || e?.status === 403) throw e; log?.("wake-failed", e?.message); }
+      }
+      if (Date.now() + WAKE_POLL_MS >= deadline) {
+        throw new MuseGatewayError(`Muse is not reachable right now${lastError ? ` (${lastError.message})` : ""}. Try again in a moment.`);
+      }
+      await sleep(WAKE_POLL_MS, signal);
+    }
+  }
+
+  static async #openTransport(vm, { signal } = {}) {
+    const url = `wss://${NOISE_HOST}/v1/noise?vm_id=${encodeURIComponent(vm.vmId || vm.vmName)}`;
+    const ws = await WsConnection.connect(url, {
+      Authorization: `Bearer ${vm.vmToken}`,
+      "User-Agent": USER_AGENT,
+    }, HANDSHAKE_TIMEOUT);
+    const channel = await new Promise((resolve, reject) => {
+      const initiator = new NoiseXXInitiator();
+      let settled = false;
+      let channel;
+      const timer = setTimeout(() => fail(new Error("Muse connection handshake timed out")), HANDSHAKE_TIMEOUT);
+      const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+        ws.close("handshake failed");
+      };
+      const onAbort = () => fail(Object.assign(new Error("aborted"), { name: "AbortError" }));
+      signal?.addEventListener("abort", onAbort, { once: true });
+      ws.onclose = (reason) => fail(new Error(`Muse connection ended during handshake: ${reason}`));
+      ws.onmessage = (data) => {
+        if (settled) return;
+        try {
+          initiator.readMessage2(data);
+          ws.send(initiator.writeMessage3());
+          const [sendCipher, recvCipher] = initiator.split();
+          channel = new NoiseChannel(sendCipher, recvCipher);
+          settled = true;
+          cleanup();
+          resolve(channel);
+        } catch (e) {
+          fail(e);
+        }
+      };
+      ws.send(initiator.writeMessage1());
+    });
+    return { ws, channel };
+  }
+
+  #onMessage(data) {
+    try {
+      const frame = this.channel.decryptFrame(data);
+      if (frame) this._dispatch(frame);
+    } catch (e) {
+      this._fail(new MuseGatewayError(`Muse channel error: ${e?.message ?? e}`));
+    }
+  }
+
+  _dispatch(frame) {
+    const entry = this.streams.get(frame.streamId);
+    if (entry) entry.handler(frame);
+  }
+
+  _fail(error) {
+    if (this.closedError) return;
+    this.closedError = error;
+    for (const [id, entry] of [...this.streams]) {
+      this.streams.delete(id);
+      clearTimeout(entry.timer);
+      entry.reject?.(error);
+    }
+  }
+
+  get closed() { return Boolean(this.closedError); }
+
+  close(reason = "closed") {
+    if (this.closedError) return;
+    this.closedError = new MuseGatewayError(reason);
+    for (const [id, entry] of [...this.streams]) {
+      this.streams.delete(id);
+      clearTimeout(entry.timer);
+      entry.reject?.(this.closedError);
+    }
+    try { this.ws.close(reason); } catch { /* ignore */ }
+  }
+
+  #sendFrames(frames) {
+    if (this.closedError) throw this.closedError;
+    for (const frame of frames) this.ws.send(frame);
+  }
+
+  #open(verb, path, body, headers, entry) {
+    const allHeaders = [
+      ...headers,
+      { key: "x-request-id", value: randomUUID() },
+      { key: "x-app-id", value: APP_ID },
+    ];
+    const inline = body.length <= MAX_INLINE_REQUEST;
+    const { streamId, frames } = this.channel.request(verb, path, inline ? body : Buffer.alloc(0), allHeaders, inline);
+    this.streams.set(streamId, entry);
+    this.#sendFrames(frames);
+    if (!inline) {
+      for (let offset = 0; offset < body.length; offset += REQUEST_CHUNK) {
+        const end = offset + REQUEST_CHUNK >= body.length;
+        this.#sendFrames(this.channel.bodyChunk(streamId, body.subarray(offset, offset + REQUEST_CHUNK), end));
+      }
+    }
+    return streamId;
+  }
+
+  request(verb, path, json, signal, timeoutMs = REQUEST_TIMEOUT_MS) {
+    return new Promise((resolve, reject) => {
+      if (this.closedError) return reject(this.closedError);
+      let streamId = 0;
+      let status = 0;
+      const chunks = [];
+      let finished = false;
+      const entry = { handler: undefined, timer: undefined, reject: undefined };
+      const finish = (err, value) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(entry.timer);
+        signal?.removeEventListener("abort", onAbort);
+        if (streamId) this.streams.delete(streamId);
+        if (err) reject(err); else resolve(value);
+      };
+      entry.reject = (err) => finish(err);
+      entry.handler = (frame) => {
+        if (frame.kind === "reset") return finish(new MuseGatewayError(`Muse ${path} stream reset: ${frame.reason}`));
+        if (frame.kind === "response") status = frame.status;
+        if (frame.data?.length) chunks.push(Buffer.from(frame.data));
+        if (frame.end) finish(null, { status, body: Buffer.concat(chunks) });
+      };
+      const onAbort = () => {
+        if (streamId && !this.closedError) {
+          try { this.#sendFrames(this.channel.reset(streamId, "cancelled")); } catch { /* ignore */ }
+        }
+        finish(Object.assign(new Error("aborted"), { name: "AbortError" }));
+      };
+      entry.timer = setTimeout(() => {
+        if (streamId && !this.closedError) {
+          try { this.#sendFrames(this.channel.reset(streamId, "timeout")); } catch { /* ignore */ }
+        }
+        finish(new MuseGatewayError(`Muse ${path} timed out`));
+      }, timeoutMs);
+      const headers = json === undefined ? [] : [{ key: "Content-Type", value: "application/json" }];
+      const body = json === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(json), "utf8");
+      try {
+        streamId = this.#open(verb, path, body, headers, entry);
+      } catch (e) {
+        return finish(e);
+      }
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  async requestJson(verb, path, json, signal, timeoutMs) {
+    const res = await this.request(verb, path, json, signal, timeoutMs);
+    const text = res.body.toString("utf8");
+    if (res.status < 200 || res.status >= 300) {
+      throw new MuseHttpError(res.status, `Muse ${path} failed: HTTP ${res.status}${text ? ` (${text.slice(0, 160)})` : ""}`);
+    }
+    if (!text) return {};
+    try { return JSON.parse(text); } catch { throw new MuseGatewayError(`Muse ${path} returned non-JSON: ${text.slice(0, 120)}`); }
+  }
+
+  async sendChat({ text, items, sessionId, deviceId, signal }) {
+    const body = {
+      items: items ?? [{ type: "text", text }],
+      output_modality: "text",
+      device_id: deviceId ?? this.deviceId,
+      session_id: sessionId,
+    };
+    const raw = await this.requestJson("POST", "/chat/stream", body, signal);
+    const ack = raw?.response ?? raw;
+    if (!ack?.message_id) throw new MuseGatewayError(`Muse did not acknowledge the message: ${JSON.stringify(raw).slice(0, 160)}`);
+    return { messageId: ack.message_id, sessionId: ack.session_id ?? sessionId };
+  }
+
+  async history(sessionId, limit = 20, signal) {
+    const q = `limit=${limit}` + (sessionId ? `&session_id=${encodeURIComponent(sessionId)}` : "");
+    const raw = await this.requestJson("GET", `/chat/history?${q}`, undefined, signal);
+    const data = raw?.result ?? raw;
+    return Array.isArray(data?.chat_events) ? data.chat_events : [];
+  }
+
+  async maxSeq(sessionId, signal) {
+    const events = await this.history(sessionId, 1, signal);
+    return events.reduce((max, ev) => Math.max(max, Number(ev?.seq ?? 0)), 0);
+  }
+
+  async deleteSession(sessionId, signal) {
+    if (!sessionId) return false;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const res = await this.request("POST", "/api/session/delete", { method: "/api/session/delete", session_id: sessionId }, signal, 30_000);
+        if (res.status >= 200 && res.status < 300) return true;
+        if (res.status === 409) { await sleep(1_500, signal); continue; }
+        return false;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+}
+
+export function eventText(ev) {
+  const p = ev?.payload && typeof ev.payload === "object" ? ev.payload : {};
+  const text = ev?.display_text || p.display_text || (typeof p.content === "string" ? p.content : "") || (typeof ev?.content === "string" ? ev.content : "");
+  return typeof text === "string" ? text : "";
+}
+
+export function isGenuineReply(ev, baseline) {
+  if (ev?.event_name !== "message.assistant") return false;
+  if (Number(ev?.seq ?? 0) <= baseline) return false;
+  const p = ev?.payload && typeof ev.payload === "object" ? ev.payload : {};
+  const meta = p.metadata && typeof p.metadata === "object" ? p.metadata : {};
+  if (meta.message_kind === "commentary" || meta.recipient === "commentary") return false;
+  const target = ev?.reply_to_message_id || p.reply_to_message_id || null;
+  const mid = p.message_id || ev?.message_id;
+  if (target && target === mid) return false; // self-referential proactive push
+  if (!(p.display_text || p.content)) return false;
+  if (!p.status) return false; // reply still being written
+  return true;
+}
+
+export async function waitForReply(gateway, sessionId, baseline, { signal, timeoutMs = 240_000, pollMs = 800 } = {}) {
+  const started = Date.now();
+  for (;;) {
+    if (signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    try {
+      const events = await gateway.history(sessionId, 20, signal);
+      const replies = events
+        .filter((ev) => isGenuineReply(ev, baseline))
+        .sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0));
+      if (replies.length) {
+        const last = replies[replies.length - 1];
+        return { text: eventText(last), event: last, seq: Number(last.seq ?? 0) };
+      }
+    } catch (e) {
+      if (e?.name === "AbortError") throw e;
+      if (!(e instanceof MuseHttpError)) throw e;
+      if (e.status !== 404 && e.status !== 409) throw e;
+    }
+    if (Date.now() - started > timeoutMs) {
+      throw new MuseGatewayError(`Timed out waiting for Muse reply after ${Math.round(timeoutMs / 1000)}s.`, "timeout");
+    }
+    await sleep(pollMs, signal);
+  }
+}

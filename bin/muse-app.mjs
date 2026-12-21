@@ -1,0 +1,339 @@
+#!/usr/bin/env node
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, extname, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { stdin as input, stdout as output } from "node:process";
+import { accessTokenFor, fetchVms } from "../src/auth.mjs";
+import { clearSavedCookie, findCookie, MuseAuthError, parseCookieInput, saveCookie } from "../src/cookies.mjs";
+import { DATA_DIR, DEFAULT_MODEL, MODEL_ALIASES, VERSION } from "../src/config.mjs";
+import { completeChat, MuseReplyError, shouldDeleteThreads } from "../src/core.mjs";
+import { startGateway } from "../src/gateway.mjs";
+import { MuseGateway, MuseGatewayError, sleep } from "../src/link.mjs";
+import { createReadonlyTools } from "../src/local-tools.mjs";
+import { fetchQuota, formatQuota } from "../src/quota.mjs";
+
+const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
+
+Usage:
+  muse-app login [--cookie <value|path>]
+  muse-app logout
+  muse-app whoami [--json]
+  muse-app quota [--json]
+  muse-app models [--json]
+  muse-app ask [prompt] [options]
+  muse-app serve [--host HOST] [--port PORT] [--api-key KEY]
+
+ask options:
+  --model <id>            Model alias (default ${DEFAULT_MODEL})
+  --system <text>         System instructions
+  --schema <file|json>    Request a JSON output matching a JSON Schema
+  --json                  Print structured JSON result
+  --tools readonly        Enable read-only local tools (read/ls/find/grep)
+  --max-rounds <n>        Max tool rounds with --tools readonly (default 8)
+  -f, --file <path>       Include a local text file in the prompt
+  -i, --image <path>      Attach a local image
+  --timeout <seconds>     Reply timeout (default ${process.env.MUSE_APP_REPLY_TIMEOUT || 240})
+  -h, --help              Show this help
+
+Environment:
+  MUSE_COOKIE             Cookie value/path override
+  MUSE_APP_API_KEY        Require Bearer key on the gateway (optional)
+  MUSE_APP_HOST/PORT      Gateway bind address (default 127.0.0.1:18765)
+  MUSE_APP_DATA_DIR       State directory (default ~/.config/muse-app)
+  MUSE_APP_KEEP_THREADS=1 Keep created Muse side chats (default: delete them)
+`;
+
+function fail(message, code = 1) {
+  process.stderr.write(`muse-app: ${message}\n`);
+  process.exitCode = code;
+  return undefined;
+}
+
+function parseArgs(argv) {
+  const flags = {};
+  const positional = [];
+  const aliases = { "-f": "file", "--file": "file", "-i": "image", "--image": "image", "-h": "help", "--help": "help" };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--") { positional.push(...argv.slice(i + 1)); break; }
+    if (arg.startsWith("-") && arg.length > 1) {
+      let key;
+      let value;
+      if (arg.startsWith("--") && arg.includes("=")) {
+        const idx = arg.indexOf("=");
+        key = arg.slice(0, idx);
+        value = arg.slice(idx + 1);
+      } else {
+        key = aliases[arg] ? `--${aliases[arg]}` : arg;
+      }
+      const name = key.replace(/^--?/, "");
+      if (["json", "no-stream", "help", "version", "stream"].includes(name)) {
+        flags[name] = true;
+        continue;
+      }
+      if (value === undefined) {
+        if (i + 1 >= argv.length) throw new Error(`Missing value for ${arg}`);
+        value = argv[++i];
+      }
+      if (name === "file" || name === "image") {
+        flags[name] = flags[name] ? [...flags[name], value] : [value];
+      } else {
+        flags[name] = value;
+      }
+    } else {
+      positional.push(arg);
+    }
+  }
+  return { flags, positional };
+}
+
+function mimeFor(file) {
+  const ext = extname(file).toLowerCase();
+  const map = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+    ".gif": "image/gif", ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown",
+    ".json": "application/json", ".csv": "text/csv", ".html": "text/html", ".xml": "application/xml",
+  };
+  return map[ext] ?? "application/octet-stream";
+}
+
+async function promptLine(question) {
+  const rl = createInterface({ input, output: process.stderr });
+  try { return (await rl.question(question)).trim(); }
+  finally { rl.close(); }
+}
+
+async function readStdin() {
+  if (process.stdin.isTTY) return "";
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8").trim();
+}
+
+function connectGateway(cookie, signal) {
+  return MuseGateway.connect({ cookie, signal, log: process.env.MUSE_APP_DEBUG === "1" ? (tag, data) => process.stderr.write(`[muse-app] ${tag} ${JSON.stringify(data ?? "")}\n`) : undefined });
+}
+
+async function cmdLogin(flags) {
+  let inputCookie = flags.cookie;
+  if (!inputCookie && process.env.MUSE_COOKIE?.trim()) inputCookie = process.env.MUSE_COOKIE;
+  if (!inputCookie) {
+    if (process.stdin.isTTY) inputCookie = await promptLine("Paste Muse hatch_sess cookie (or cookie file path): ");
+    else inputCookie = await readStdin();
+  }
+  if (!inputCookie) return fail("No cookie provided. Use --cookie, MUSE_COOKIE, or pipe the cookie on stdin.");
+  const cookie = parseCookieInput(inputCookie);
+  await accessTokenFor(cookie, { force: true });
+  saveCookie(cookie);
+  process.stdout.write("Muse login validated and saved.\n");
+}
+
+function cmdLogout() {
+  const removed = clearSavedCookie();
+  process.stdout.write(removed ? "Muse login removed.\n" : "No saved Muse login found.\n");
+}
+
+async function cmdWhoami(flags) {
+  const cookie = findCookie();
+  const access = await accessTokenFor(cookie);
+  const vms = await fetchVms(access);
+  const vm = vms.find((v) => v.isDefault) ?? vms[0];
+  if (flags.json) {
+    process.stdout.write(JSON.stringify({ loggedIn: true, vm: vm ? { vmId: vm.vmId, state: vm.state, isDefault: vm.isDefault } : null, vms: vms.length }, null, 2) + "\n");
+  } else {
+    process.stdout.write(`Logged in to Muse.\nVM: ${vm?.vmId ?? "(none)"}\nState: ${vm?.state ?? "unknown"}${vm?.isDefault ? " (default)" : ""}\nVMs: ${vms.length}\n`);
+  }
+}
+
+async function cmdQuota(flags) {
+  const cookie = findCookie();
+  const access = await accessTokenFor(cookie);
+  const quota = await fetchQuota(access);
+  if (flags.json) process.stdout.write(JSON.stringify(quota, null, 2) + "\n");
+  else process.stdout.write(formatQuota(quota) + "\n");
+}
+
+function cmdModels(flags) {
+  const models = [...new Set([DEFAULT_MODEL, ...MODEL_ALIASES])];
+  if (flags.json) {
+    process.stdout.write(JSON.stringify({ object: "list", data: models.map((id) => ({ id, object: "model", owned_by: "muse" })) }, null, 2) + "\n");
+  } else {
+    for (const id of models) process.stdout.write(`${id}\n`);
+  }
+}
+
+async function buildMessages(flags, positional) {
+  let prompt = positional.join(" ").trim();
+  if (!prompt) prompt = await readStdin();
+  const files = flags.file ?? [];
+  const images = flags.image ?? [];
+  if (!prompt && !files.length && !images.length) throw new Error("No prompt provided. Pass a prompt, files, or pipe stdin.");
+  let userText = prompt;
+  for (const file of files) {
+    const path = resolve(file);
+    const stat = statSync(path);
+    if (!stat.isFile()) throw new Error(`${file} is not a file`);
+    if (stat.size > 512 * 1024) throw new Error(`${file} is larger than 512 KiB; include a smaller excerpt`);
+    userText = `[File: ${basename(path)}]\n${readFileSync(path, "utf8")}\n[/File]\n\n${userText}`.trim();
+  }
+  const messages = [];
+  if (flags.system) messages.push({ role: "system", content: String(flags.system) });
+  if (images.length) {
+    const parts = [{ type: "text", text: userText || "Describe the attached image(s)." }];
+    for (const image of images) {
+      const path = resolve(image);
+      const stat = statSync(path);
+      if (!stat.isFile()) throw new Error(`${image} is not a file`);
+      if (stat.size > 8 * 1024 * 1024) throw new Error(`${image} is larger than 8 MiB`);
+      const mime = mimeFor(path);
+      if (!mime.startsWith("image/")) throw new Error(`${image} is not an image`);
+      parts.push({ type: "image_url", image_url: { url: `data:${mime};base64,${readFileSync(path).toString("base64")}` } });
+    }
+    messages.push({ role: "user", content: parts });
+  } else {
+    messages.push({ role: "user", content: userText });
+  }
+  return messages;
+}
+
+async function cmdAsk(flags, positional) {
+  const cookie = findCookie();
+  const messages = await buildMessages(flags, positional);
+  let responseFormat;
+  if (flags.schema) {
+    const raw = String(flags.schema).trim();
+    let schema;
+    if (raw.startsWith("{")) {
+      try { schema = JSON.parse(raw); } catch (e) { throw new Error(`--schema JSON is invalid: ${e.message}`); }
+    } else {
+      try { schema = JSON.parse(readFileSync(resolve(raw), "utf8")); } catch (e) { throw new Error(`Could not read --schema ${raw}: ${e.message}`); }
+    }
+    responseFormat = { type: "json_schema", json_schema: { name: "response", schema } };
+  }
+  const model = flags.model ?? DEFAULT_MODEL;
+  const toolsMode = flags.tools ?? "";
+  if (toolsMode && toolsMode !== "readonly") throw new Error(`unsupported --tools value ${JSON.stringify(toolsMode)} (only "readonly" is supported)`);
+  const timeoutMs = Number(flags.timeout ?? process.env.MUSE_APP_REPLY_TIMEOUT ?? 240) * 1000;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("--timeout must be a positive number of seconds");
+
+  const gateway = await connectGateway(cookie);
+  let finalText;
+  let usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+  let structured;
+  let toolCalls;
+  try {
+    if (toolsMode === "readonly") {
+      const local = createReadonlyTools(process.cwd());
+      const maxRounds = Math.max(1, Number(flags["max-rounds"] ?? 8));
+      let rounds = 0;
+      for (;;) {
+        rounds++;
+        const result = await completeChat({
+          gateway, timeoutMs,
+          request: { model, messages, tools: local.definitions, tool_choice: "auto", parallel_tool_calls: true },
+        });
+        usage = result.usage;
+        if (shouldDeleteThreads()) await gateway.deleteSession(result.sessionId).catch(() => {});
+        if (!result.toolCalls) { finalText = result.text; break; }
+        if (rounds >= maxRounds) throw new Error(`stopped after ${maxRounds} tool rounds without a final answer`);
+        messages.push({ role: "assistant", content: result.text ?? null, tool_calls: result.toolCalls });
+        for (const call of result.toolCalls) {
+          const name = call.function.name;
+          let args;
+          try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
+          let content;
+          try { content = await local.execute(name, args); }
+          catch (e) { content = `[ERROR] ${e?.message ?? e}`; }
+          messages.push({ role: "tool", tool_call_id: call.id, name, content });
+        }
+      }
+    } else {
+      const result = await completeChat({
+        gateway, timeoutMs,
+        request: { model, messages, response_format: responseFormat },
+      });
+      usage = result.usage;
+      structured = result.structured;
+      toolCalls = result.toolCalls;
+      if (shouldDeleteThreads()) await gateway.deleteSession(result.sessionId).catch(() => {});
+      finalText = result.text ?? "";
+    }
+  } finally {
+    gateway.close("cli done");
+  }
+
+  if (flags.json) {
+    const out = {
+      model,
+      content: finalText,
+      finish_reason: toolCalls?.length ? "tool_calls" : "stop",
+      usage,
+    };
+    if (structured !== undefined) out.structured = structured;
+    if (toolCalls?.length) out.tool_calls = toolCalls;
+    process.stdout.write(JSON.stringify(out, null, 2) + "\n");
+  } else if (finalText !== undefined) {
+    process.stdout.write(String(finalText).endsWith("\n") ? String(finalText) : String(finalText) + "\n");
+  }
+}
+
+async function cmdServe(flags) {
+  const cookie = findCookie();
+  const host = flags.host ?? process.env.MUSE_APP_HOST ?? "127.0.0.1";
+  const port = Number(flags.port ?? process.env.MUSE_APP_PORT ?? 18765);
+  const apiKey = flags["api-key"] ?? process.env.MUSE_APP_API_KEY ?? "";
+  let gatewayPromise;
+  const getGateway = async () => {
+    if (gatewayPromise) {
+      const existing = await gatewayPromise.catch(() => undefined);
+      if (existing && !existing.closed) return existing;
+      gatewayPromise = undefined;
+    }
+    gatewayPromise = connectGateway(cookie).catch((e) => { gatewayPromise = undefined; throw e; });
+    return gatewayPromise;
+  };
+  const serverInfo = await startGateway({
+    host, port, apiKey, getGateway,
+    log: process.env.MUSE_APP_DEBUG === "1" ? (tag, data) => process.stderr.write(`[muse-app] ${tag} ${JSON.stringify(data)}\n`) : undefined,
+  });
+  process.stdout.write(`muse-app ${VERSION} listening on ${serverInfo.url} (OpenAI-compatible base: ${serverInfo.url}/v1)\n`);
+  if (!apiKey) process.stderr.write("Note: MUSE_APP_API_KEY is not set; local clients may send any API key.\n");
+  const shutdown = async () => {
+    serverInfo.server.close();
+    try { const gw = await gatewayPromise; gw?.close("shutdown"); } catch { /* ignore */ }
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+  await new Promise(() => {});
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  if (!argv.length || argv[0] === "-h" || argv[0] === "--help") { process.stdout.write(HELP); return; }
+  if (argv[0] === "--version" || argv[0] === "version") { process.stdout.write(`${VERSION}\n`); return; }
+  const [command, ...rest] = argv;
+  const { flags, positional } = parseArgs(rest);
+  if (flags.help) { process.stdout.write(HELP); return; }
+  if (flags.version) { process.stdout.write(`${VERSION}\n`); return; }
+  try {
+    switch (command) {
+      case "login": return await cmdLogin(flags);
+      case "logout": return cmdLogout();
+      case "whoami": return await cmdWhoami(flags);
+      case "quota": return await cmdQuota(flags);
+      case "models": return cmdModels(flags);
+      case "ask": return await cmdAsk(flags, positional);
+      case "serve": return await cmdServe(flags);
+      default: return fail(`Unknown command ${JSON.stringify(command)}. Run muse-app --help.`);
+    }
+  } catch (e) {
+    if (e?.name === "AbortError") return fail("Aborted", 130);
+    const message = e instanceof MuseAuthError || e instanceof MuseGatewayError || e instanceof MuseReplyError || e?.name === "MuseAuthError"
+      ? e.message
+      : e?.message ?? String(e);
+    return fail(message);
+  }
+}
+
+await main();
