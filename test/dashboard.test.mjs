@@ -44,7 +44,7 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /Sign in to the admin dashboard/);
       assert.match(body, /default password is/);
       assert.equal(body.includes("Username"), false, "password-only login");
-      assert.match(body, /Recent requests/);
+      assert.match(body, /Usage/); assert.match(body, /data:image\/webp/);
       assert.match(body, /API keys/);
       assert.equal(body.includes("super-secret-admin"), false);
       assert.equal(/https?:\/\//.test(body), false, "dashboard has no external resources");

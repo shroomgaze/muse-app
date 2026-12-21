@@ -292,9 +292,11 @@ The pool prefers accounts with healthy cached quota, deprioritizes tight and exh
 ### API keys, admin API, and browser dashboard
 
 State lives in SQLite (`DATA_DIR/muse-app.db`, built-in `node:sqlite`,
-zero dependencies): settings, the session ledger, API keys, and admin
-users/sessions. Legacy `config.json` / `sessions.json` / `keys.json`
-are imported once on first open and left in place. Environment
+zero dependencies): settings, Muse accounts, the session ledger, API
+keys, usage history, and admin users/sessions. Legacy `config.json` /
+`sessions.json` / `keys.json` / `accounts.json` are imported once and
+left in place; the detected browser cookie is seeded as the default
+account so it shows in the dashboard. Environment
 variables stay for bootstrap secrets (cookie, bind address, env API
 keys) and always win over database settings.
 
@@ -319,7 +321,10 @@ legacy Bearer alternative for scripts.
 | `POST /admin/change-password` | Change admin password |
 | `GET /admin/status` | Version, uptime, auth state, cache/session counts, key counts |
 | `GET /admin/requests?limit=50` | Recent request log |
-| `GET /admin/accounts` | Pool account status (no secrets) |
+| `GET /admin/accounts` | Accounts from the database with quota usage (no secrets) |
+| `POST /admin/accounts` | Add an account (`{"label":"Main","cookie":"hatch_sess=…"}`) |
+| `DELETE /admin/accounts/:id` | Remove an account |
+| `GET /admin/usage` | Usage totals, daily series, model/account/key breakdowns (14d) |
 | `POST /admin/accounts/quota` | Refresh cached quota for all accounts |
 | `GET /admin/sessions` | Session ledger rows from the database |
 | `DELETE /admin/sessions/:id` | Delete that Muse side chat |
