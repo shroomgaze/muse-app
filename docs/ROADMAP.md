@@ -66,16 +66,17 @@ map one harness session to one Muse side chat.
    (`extensions/opencode`) extensions plus the gateway are adapters over
    the session manager, via the in-process engine (`src/engine.mjs`) and
    the shared-core completion engine (`src/core/complete-chat.mjs`).
-6. Acceptance tests: fresh-session hello, auxiliary cleanup, idle
-   release and resume, parallel sessions, compaction resync.
+6. ✅ Acceptance tests: fresh-session hello, auxiliary cleanup, idle
+   release and resume, parallel sessions, compaction resync
+   (`test/acceptance.test.mjs`).
 7. Unified state and config with one-time migration from existing
    per-frontend locations.
 
 ## Status
 
-The gateway and CLI are usable today. Phases 1-5 are done: contract
+The gateway and CLI are usable today. Phases 1-6 are done: contract
 fixtures in `fixtures/contract/`; transport, protocol, session manager,
 and completion engine in `src/core/` with no imports outside the core;
 Pi and OpenCode extensions in `extensions/` over the in-process engine.
-Next is phase 6, acceptance tests. Package names above are reserved
+Next is phase 7, unified state and config. Package names above are reserved
 targets; until they are published, install from source.
