@@ -16,7 +16,7 @@ muse-app (Node.js)
   ├─ VM lookup → VM token
   ├─ WSS Noise channel (Authorization: Bearer header)
   ├─ Noise XX + protobuf transport (implemented in this package)
-  └─ chat stream, history, session delete
+  └─ chat stream, subscription, history, session delete
         │
         ▼
 Your Muse cloud agent
@@ -27,20 +27,28 @@ Your Muse cloud agent
 - **OpenAI-compatible gateway**
   - `GET /v1/models`
   - `POST /v1/chat/completions` (streaming SSE and non-streaming)
+  - `POST /v1/responses` (streaming and non-streaming, `previous_response_id`, text and function-call outputs)
   - `GET /healthz` and `GET /readyz`
   - Tool calling emulation (`tools`, `tool_choice`, `parallel_tool_calls`) with JSON Schema validation and bounded repair prompts
-  - Structured outputs (`response_format`: `json_object`, `json_schema`) with validation and bounded repair
+  - Structured outputs (`response_format` on Chat Completions, `text.format` on Responses) with validation and bounded repair
   - OpenAI-shaped errors and estimated token usage
+- **Streaming**
+  - Plain-text replies stream through Muse's `/chat/subscribe` channel as token deltas (SSE `chat.completion.chunk` or Responses events)
+  - Tool-call and structured-output modes are buffered, validated, and then emitted in the same SSE format
+- **Conversation/prefix cache**
+  - Enabled by default in single-account mode: exact message prefixes reuse the same Muse side chat and send only the appended messages
+  - Bounded in-memory LRU with TTL; evicted chats are deleted
+- **Multi-account pool**
+  - Load several Muse logins from a JSON file, route requests by cached quota/health, cool down failing accounts, and expose status through the admin API
+- **API keys and admin API**
+  - Env keys and file-backed keys (SHA-256 hashes only, `0600`)
+  - Admin endpoints for status, request log, accounts, quota refresh, and key create/list/revoke
 - **Standalone CLI**
-  - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`
+  - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`, `keys`
   - `ask` supports `--schema`, `--json`, `--system`, `-f/--file`, `-i/--image`, `--timeout`
   - `ask --tools readonly` enables sandboxed local read-only tools (`read`, `ls`, `find`, `grep`)
-- **Stateless OpenAI semantics**
-  - Each HTTP request is answered from its `messages` array only.
-  - A fresh Muse side chat is created per request and deleted afterwards (`MUSE_APP_KEEP_THREADS=1` keeps them).
-  - To continue a conversation, send prior turns in `messages`, as with OpenAI Chat Completions.
 - **Direct protocol implementation**
-  - Noise `XX_25519_AESGCM_SHA256`, protobuf envelopes, chunked transport frame reassembly, WebSocket upgrade/framing, wake/retry, and gateway requests are implemented from scratch in `src/`.
+  - Noise `XX_25519_AESGCM_SHA256`, protobuf envelopes, chunked transport frame reassembly, WebSocket upgrade/framing, wake/retry, NDJSON chat subscription, and gateway requests are implemented from scratch in `src/`.
 
 ## Install and run
 
@@ -81,6 +89,9 @@ muse-app ask "Summarize this file" -f ./notes.md --json
 muse-app quota
 muse-app whoami
 muse-app models
+muse-app keys list
+muse-app keys create laptop
+muse-app keys revoke key_xxxxxxxxxxxx
 ```
 
 ## Gateway
@@ -90,7 +101,7 @@ MUSE_APP_API_KEY=my-key muse-app serve --port 18765
 # OpenAI base URL: http://127.0.0.1:18765/v1
 ```
 
-If `MUSE_APP_API_KEY` is unset, requests are accepted with any or no API key. Set it to require `Authorization: Bearer <key>`.
+If no API key is configured (no env keys and no `keys.json`), requests are accepted with any or no API key. Once an env key or stored key exists, `/v1/*` requires `Authorization: Bearer <key>`.
 
 ```bash
 curl http://127.0.0.1:18765/v1/chat/completions \
@@ -102,25 +113,90 @@ curl -N http://127.0.0.1:18765/v1/chat/completions \
   -d '{"model":"muse-chat","stream":true,"messages":[{"role":"user","content":"Hello"}]}'
 ```
 
-### Tool calling
+### Chat Completions tools and structured output
 
 Send OpenAI `tools`. The gateway returns `tool_calls` with `finish_reason: "tool_calls"`. Execute them locally, then send back the assistant `tool_calls` message followed by `role: "tool"` messages. `tool_choice: "none"` disables tools; `"required"` or a named tool forces a tool call and returns an error (`tool_call_required`) if Muse refuses after repairs.
 
+`response_format` supports `{"type":"json_object"}` and `{"type":"json_schema", "json_schema": {"name": ..., "schema": ...}}`. Invalid replies trigger up to 2 repair prompts before an error is returned.
+
+### Responses API
+
+```bash
+curl http://127.0.0.1:18765/v1/responses \
+  -H "Content-Type: application/json" \
+  -d '{"model":"muse-chat","instructions":"Be brief.","input":"Say hello"}'
+```
+
+Supported request fields include `input` (string or item array), `instructions`, `tools` (`{type:"function", name, description, parameters}`), `tool_choice`, `text.format` (`text`, `json_object`, `json_schema`), `stream`, `store`, and `previous_response_id`.
+
+Responses are stored in memory for `previous_response_id` follow-ups when `store` is not `false` (default TTL 1 hour, max 100). They are not persisted across server restarts. Response output items are `message` (`output_text`) or `function_call`; streaming emits standard Responses SSE events (`response.created`, `response.output_text.delta`, `response.function_call_arguments.delta`, `response.completed`, and related events).
+
 ### Streaming
 
-SSE responses use the standard OpenAI `chat.completion.chunk` format, ending with `[DONE]`; `stream_options.include_usage` is supported. Replies are completed and validated before chunks are emitted, because tool calls and structured output require parsing the full reply.
+Chat Completions streaming uses `chat.completion.chunk` events ending with `data: [DONE]`; `stream_options.include_usage` is supported. Responses streaming uses typed `event:` + `data:` SSE frames.
+
+Plain-text replies stream incrementally from Muse's subscription deltas. Replies that involve tool calls or structured output are completed and validated first because their output must be parsed before it can be sent.
+
+### Prefix/thread cache
+
+For a single account, requests whose messages start with the exact messages of a previous request reuse that request's Muse side chat and send only the new messages. The cache is in-memory, bounded, and expires after a TTL; expired or evicted chats are deleted. Disable it with `MUSE_APP_THREAD_CACHE=0`.
+
+In multi-account mode the CLI disables the thread cache by default because the next request may be routed to a different account. Set `MUSE_APP_THREAD_CACHE=1` only if you understand that routing caveat.
+
+### Multiple accounts
+
+Create `accounts.json` in the data directory (or set `MUSE_APP_ACCOUNTS_FILE`):
+
+```json
+{
+  "accounts": [
+    { "id": "primary", "label": "Primary", "cookie": "hatch_sess=..." },
+    { "id": "backup", "label": "Backup", "cookie": "hatch_sess=...", "enabled": true }
+  ]
+}
+```
+
+The pool prefers accounts with healthy cached quota, deprioritizes tight and exhausted accounts, rotates by least-recent usage, and cools down accounts that fail to connect. Startup and `POST /admin/accounts/quota` refresh quota data. Admin responses never include cookies or tokens.
+
+### API keys and admin API
+
+Enable admin endpoints with `MUSE_APP_ADMIN_KEY`:
+
+```bash
+MUSE_APP_ADMIN_KEY=change-me muse-app serve --port 18765
+```
+
+All `/admin/*` requests require `Authorization: Bearer $MUSE_APP_ADMIN_KEY`. If no admin key is set, `/admin/*` returns `403 admin_disabled`.
+
+| Endpoint | Description |
+|---|---|
+| `GET /admin/status` | Version, uptime, auth state, cache/session counts, key counts |
+| `GET /admin/requests?limit=50` | Recent request log (method, path, status, latency, model, usage, account) |
+| `GET /admin/accounts` | Pool account status (no secrets) |
+| `POST /admin/accounts/quota` | Refresh cached quota for all accounts |
+| `GET /admin/keys` | List stored API keys (prefix and metadata only) |
+| `POST /admin/keys` | Create a key (`{"name":"laptop"}`); the secret is returned once |
+| `DELETE /admin/keys/:id` | Revoke a stored key |
+
+Stored keys live in `DATA_DIR/keys.json` as SHA-256 hashes with mode `0600`. Environment keys (`MUSE_APP_API_KEY`, `MUSE_APP_API_KEYS`) are never written to disk.
 
 ## Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `MUSE_COOKIE` | — | Cookie value or file path override |
-| `MUSE_APP_DATA_DIR` | `~/.config/muse-app` | Cookie and state directory |
+| `MUSE_APP_DATA_DIR` | `~/.config/muse-app` | Cookie, keys, and account file directory |
 | `MUSE_APP_HOST` / `MUSE_APP_PORT` | `127.0.0.1` / `18765` | Gateway bind address |
-| `MUSE_APP_API_KEY` | empty | Require Bearer key on gateway |
+| `MUSE_APP_API_KEY` | empty | Require this Bearer key on `/v1/*` |
+| `MUSE_APP_API_KEYS` | empty | Comma-separated extra Bearer keys |
+| `MUSE_APP_ADMIN_KEY` | empty | Enable `/admin/*` with this Bearer key |
+| `MUSE_APP_ACCOUNTS_FILE` | `DATA_DIR/accounts.json` | Multi-account JSON file |
 | `MUSE_APP_REPLY_TIMEOUT` | `240` | Seconds to wait for a Muse reply |
 | `MUSE_APP_MAX_PROMPT_CHARS` | `180000` | Transcript cap with explicit truncation marker |
-| `MUSE_APP_KEEP_THREADS` | `0` | Set `1` to keep created Muse side chats |
+| `MUSE_APP_THREAD_CACHE` | `1` | Enable prefix/thread cache in single-account mode |
+| `MUSE_APP_THREAD_CACHE_MAX` | `24` | Maximum cached Muse sessions |
+| `MUSE_APP_THREAD_TTL_MS` | `600000` | Cached session TTL in milliseconds |
+| `MUSE_APP_KEEP_THREADS` | `0` | Set `1` to avoid deleting Muse side chats |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
 
 ## Important limits
@@ -129,7 +205,7 @@ SSE responses use the standard OpenAI `chat.completion.chunk` format, ending wit
 - Muse has no native function-calling or JSON-schema guarantees. Tool calls and structured output are **prompt-emulated**, validated locally, with at most 2 repair nudges.
 - Sampling parameters (`temperature`, `top_p`, `max_tokens`) are ignored.
 - Token usage is estimated from character counts, not reported by Muse.
-- `/v1/responses` returns `501` until implemented; use `/v1/chat/completions`.
+- Responses `previous_response_id` state and the prefix/thread cache are in-memory only and reset when the server restarts.
 - This uses an unofficial internal protocol and may break if Muse changes its gateway.
 
 ## Tests
@@ -138,7 +214,13 @@ SSE responses use the standard OpenAI `chat.completion.chunk` format, ending wit
 npm test
 ```
 
-Offline tests use Node's test runner and cover cookie parsing, schema validation, reply parsing, prompt serialization, read-only tools, repair loops, and the HTTP gateway with a fake Muse gateway.
+Offline tests use Node's test runner and cover cookie parsing, schema validation, reply parsing, prompt serialization, read-only tools, repair loops, thread cache reuse, subscription/cache streaming, Chat Completions and Responses endpoints, tool loops, multi-account routing, API keys, and the admin API.
+
+An opt-in live acceptance script runs against your saved login:
+
+```bash
+MUSE_APP_LIVE=1 node scripts/live-check.mjs
+```
 
 ## License
 

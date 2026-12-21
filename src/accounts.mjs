@@ -1,0 +1,198 @@
+// Credential file loader and quota-aware account pool.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DATA_DIR } from "./config.mjs";
+import { fetchQuota } from "./quota.mjs";
+import { accessTokenFor } from "./auth.mjs";
+import { parseCookieInput, findCookie } from "./cookies.mjs";
+import { MuseGateway } from "./link.mjs";
+
+/**
+ * Load accounts from MUSE_APP_ACCOUNTS_FILE (or DATA_DIR/accounts.json).
+ * File shape: [{ "id": "acct-a", "label": "Main", "cookie": "hatch_sess=..." }]
+ * or { "accounts": [...] }. Falls back to the saved/default cookie.
+ */
+export function loadAccounts(options = {}) {
+  const env = options.env ?? process.env;
+  const dataDir = options.dataDir ?? DATA_DIR;
+  const file = env.MUSE_APP_ACCOUNTS_FILE?.trim()
+    ? env.MUSE_APP_ACCOUNTS_FILE.trim().replace(/^~/, process.env.HOME ?? "")
+    : join(dataDir, "accounts.json");
+  let list = [];
+  let fromFile = false;
+  if (existsSync(file)) {
+    const raw = JSON.parse(readFileSync(file, "utf8"));
+    const entries = Array.isArray(raw) ? raw : Array.isArray(raw?.accounts) ? raw.accounts : [];
+    list = entries.map((entry, index) => ({
+      id: String(entry.id || `account-${index + 1}`),
+      label: String(entry.label || entry.name || entry.id || `Account ${index + 1}`),
+      cookie: parseCookieInput(entry.cookie),
+      enabled: entry.enabled !== false,
+      weight: Number(entry.weight) > 0 ? Number(entry.weight) : 1,
+    }));
+    fromFile = true;
+  }
+  if (!list.length) {
+    let cookie;
+    try { cookie = findCookie(); } catch { cookie = undefined; }
+    if (cookie) {
+      list = [{ id: "default", label: "Default", cookie, enabled: true, weight: 1 }];
+    }
+  }
+  return { accounts: list, file, fromFile };
+}
+
+function quotaRemainingPercent(quota) {
+  if (!quota) return null;
+  const value = quota.remainingPercent ?? quota.percentRemaining ?? quota.usage?.remaining_percent;
+  return typeof value === "number" ? value : null;
+}
+
+/**
+ * Pool of one or more Muse accounts. connect() and getQuota() are injectable for tests.
+ */
+export class AccountPool {
+  constructor({ accounts = [], connect = MuseGateway.connect, getQuota = defaultGetQuota, log, quotaTtlMs = 5 * 60 * 1000, cooldownMs = 30_000, now = Date.now } = {}) {
+    this.now = now;
+    this.connect = connect;
+    this.getQuota = getQuota;
+    this.log = log;
+    this.quotaTtlMs = quotaTtlMs;
+    this.cooldownMs = cooldownMs;
+    this.states = accounts.map((account) => ({
+      id: account.id,
+      label: account.label ?? account.id,
+      cookie: account.cookie,
+      enabled: account.enabled !== false,
+      weight: account.weight ?? 1,
+      gateway: null,
+      connecting: null,
+      lastUsed: 0,
+      useCount: 0,
+      error: null,
+      cooldownUntil: 0,
+      quota: account.quota ?? null,
+      quotaAt: account.quotaAt ?? 0,
+    }));
+    if (!this.states.length) throw new Error("AccountPool requires at least one account");
+  }
+
+  #pick(exclude) {
+    const now = this.now();
+    const candidates = this.states.filter((s) => s.enabled && !exclude.has(s.id) && s.cooldownUntil <= now);
+    if (!candidates.length) return null;
+    const remaining = (s) => quotaRemainingPercent(s.quota);
+    candidates.sort((a, b) => {
+      const ra = remaining(a);
+      const rb = remaining(b);
+      const aLow = ra !== null && ra <= 0 ? 1 : 0;
+      const bLow = rb !== null && rb <= 0 ? 1 : 0;
+      if (aLow !== bLow) return aLow - bLow; // exhausted accounts last
+      const aTight = ra !== null && ra < 5 ? 1 : 0;
+      const bTight = rb !== null && rb < 5 ? 1 : 0;
+      if (aTight !== bTight) return aTight - bTight; // low-quota accounts later
+      // least recently used, then lowest use count, then weight
+      if (a.lastUsed !== b.lastUsed) return a.lastUsed - b.lastUsed;
+      if (a.useCount !== b.useCount) return a.useCount - b.useCount;
+      return b.weight - a.weight;
+    });
+    return candidates[0];
+  }
+
+  async getGateway(signal) {
+    const exclude = new Set();
+    let lastError;
+    for (;;) {
+      const state = this.#pick(exclude);
+      if (!state) {
+        if (lastError) throw lastError;
+        throw new Error("No enabled Muse accounts are available.");
+      }
+      exclude.add(state.id);
+      try {
+        if (state.gateway?.closed) state.gateway = null;
+        if (!state.gateway) {
+          if (!state.connecting) {
+            state.connecting = Promise.resolve()
+              .then(() => this.connect({ cookie: state.cookie, signal, log: this.log }))
+              .then((gateway) => {
+                state.gateway = gateway;
+                state.error = null;
+                try { gateway.accountId = state.id; gateway.accountLabel = state.label; } catch { /* ignore */ }
+                return gateway;
+              })
+              .finally(() => { state.connecting = null; });
+          }
+          await state.connecting;
+        }
+        if (state.gateway?.closed) {
+          state.gateway = null;
+          continue;
+        }
+        state.lastUsed = this.now();
+        state.useCount++;
+        state.error = null;
+        return state.gateway;
+      } catch (e) {
+        lastError = e;
+        state.error = e?.message ?? String(e);
+        state.cooldownUntil = this.now() + this.cooldownMs;
+        state.gateway = null;
+        this.log?.("account-failed", { id: state.id, error: state.error });
+        // Auth failures on one account should not block other accounts; try the next one.
+      }
+    }
+  }
+
+  async refreshQuota(id) {
+    const states = id ? this.states.filter((s) => s.id === id) : this.states;
+    const results = [];
+    for (const state of states) {
+      try {
+        const quota = await this.getQuota({ account: state, cookie: state.cookie });
+        state.quota = quota;
+        state.quotaAt = this.now();
+        results.push({ id: state.id, ok: true, quota });
+      } catch (e) {
+        results.push({ id: state.id, ok: false, error: e?.message ?? String(e) });
+      }
+    }
+    return results;
+  }
+
+  describe() {
+    const now = this.now();
+    return this.states.map((s) => {
+      const remaining = quotaRemainingPercent(s.quota);
+      return {
+        id: s.id,
+        label: s.label,
+        enabled: s.enabled,
+        weight: s.weight,
+        connected: Boolean(s.gateway && !s.gateway.closed),
+        lastUsed: s.lastUsed ? new Date(s.lastUsed).toISOString() : null,
+        useCount: s.useCount,
+        error: s.error,
+        coolingDown: s.cooldownUntil > now,
+        quota: s.quota ? {
+          remainingPercent: remaining,
+          usedPercent: s.quota.usedPercent ?? s.quota.usage?.percent_used ?? null,
+          plan: s.quota.tierName ?? s.quota.planLabel ?? s.quota.plan ?? s.quota.tier ?? null,
+          checkedAt: s.quotaAt ? new Date(s.quotaAt).toISOString() : null,
+        } : null,
+      };
+    });
+  }
+
+  close(reason = "closed") {
+    for (const state of this.states) {
+      try { state.gateway?.close(reason); } catch { /* ignore */ }
+      state.gateway = null;
+    }
+  }
+}
+
+async function defaultGetQuota({ cookie }) {
+  const access = await accessTokenFor(cookie);
+  return fetchQuota(access);
+}

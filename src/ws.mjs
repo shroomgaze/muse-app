@@ -70,7 +70,6 @@ export class WsConnection {
 
   #attach() {
     this.socket.setNoDelay(true);
-    this.socket.unref?.();
     this.socket.on("data", (chunk) => this.#ingest(chunk));
     this.socket.on("close", () => this.#finish("connection closed"));
     this.socket.on("error", (err) => this.#finish(`connection error: ${err.message}`));

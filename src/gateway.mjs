@@ -1,11 +1,18 @@
 // OpenAI-compatible HTTP gateway (zero runtime dependencies).
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-import { boolEnv, DATA_DIR, DEFAULT_MODEL, MODEL_ALIASES, numEnv, VERSION } from "./config.mjs";
+import { boolEnv, DEFAULT_MODEL, MODEL_ALIASES, numEnv, VERSION } from "./config.mjs";
 import { MuseAuthError } from "./cookies.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "./core.mjs";
-import { MuseGateway, MuseGatewayError } from "./link.mjs";
+import { MuseGatewayError } from "./link.mjs";
 import { MuseHttpError } from "./auth.mjs";
+import { bearerToken } from "./keystore.mjs";
+import { RequestLog } from "./request-log.mjs";
+import { ThreadCache } from "./threads.mjs";
+import {
+  assistantMessageForStore, buildResponsesObject, convertResponsesRequest, ResponsesError,
+  ResponseStore, ResponsesStreamer, writeSseEvent,
+} from "./responses.mjs";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const CREATED = 1735689600;
@@ -52,32 +59,153 @@ function writeSse(res, payload) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
 }
 
+function mapError(e) {
+  if (e instanceof ResponsesError) return { status: e.status, message: e.message, type: e.type, code: e.code };
+  if (e instanceof MuseAuthError || e?.name === "MuseAuthError") {
+    return { status: 401, message: e.message, type: "authentication_error", code: "muse_auth" };
+  }
+  if (e instanceof MuseReplyError) {
+    return { status: e.status, message: e.message, type: e.status === 400 ? "invalid_request_error" : "api_error", code: e.code };
+  }
+  if (e instanceof MuseGatewayError) {
+    return { status: e.kind === "timeout" ? 504 : 502, message: e.message, type: "api_error", code: e.kind };
+  }
+  if (e instanceof MuseHttpError) {
+    const code = e.status === 429 ? 429 : e.status >= 400 && e.status < 500 ? 400 : 502;
+    return { status: code, message: e.message, type: "api_error", code: "muse_http" };
+  }
+  if (e?.status && e?.message && (e.status === 400 || e.status === 413)) {
+    return { status: e.status, message: e.message, type: "invalid_request_error", code: null };
+  }
+  return { status: 500, message: e?.message ?? String(e), type: "api_error", code: "internal_error" };
+}
+
 /**
  * startGateway({
- *   host, port, apiKey, getGateway: async () => MuseGateway, cookie,
+ *   host, port, apiKey, apiKeys, adminKey, keyStore,
+ *   getGateway: async () => MuseGateway,
+ *   accounts?: AccountPool,
+ *   threadCache?: ThreadCache | null,
+ *   responseStore?: ResponseStore,
+ *   requestLog?: RequestLog,
+ *   log,
  * })
  */
 export function startGateway(options = {}) {
   const host = options.host ?? process.env.MUSE_APP_HOST ?? "127.0.0.1";
   const port = Number(options.port ?? process.env.MUSE_APP_PORT ?? 18765);
-  const apiKey = options.apiKey ?? process.env.MUSE_APP_API_KEY ?? "";
-  const getGateway = options.getGateway;
-  if (typeof getGateway !== "function") throw new Error("startGateway requires getGateway()");
+  const envApiKey = options.apiKey !== undefined ? options.apiKey : process.env.MUSE_APP_API_KEY ?? "";
+  const envApiKeys = (process.env.MUSE_APP_API_KEYS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const explicitKeys = Array.isArray(options.apiKeys) ? options.apiKeys.filter(Boolean) : [];
+  const apiKeys = new Set([explicitKeys, envApiKeys, envApiKey ? [envApiKey] : []].flat());
+  const keyStore = options.keyStore ?? null;
+  const adminKey = options.adminKey !== undefined ? options.adminKey : process.env.MUSE_APP_ADMIN_KEY ?? "";
+  const accounts = options.accounts ?? null;
+  const getGateway = accounts ? () => accounts.getGateway() : options.getGateway;
+  if (typeof getGateway !== "function") throw new Error("startGateway requires getGateway() or accounts");
   const log = options.log ?? (() => {});
+  const requestLog = options.requestLog ?? new RequestLog();
+  const responseStore = options.responseStore ?? new ResponseStore();
+  const threadCache = options.threadCache !== undefined
+    ? options.threadCache
+    : (boolEnv("MUSE_APP_THREAD_CACHE", true)
+      ? new ThreadCache({
+          maxEntries: numEnv("MUSE_APP_THREAD_CACHE_MAX", 24),
+          ttlMs: numEnv("MUSE_APP_THREAD_TTL_MS", 10 * 60 * 1000),
+        })
+      : null);
+  const authRequiredNow = () => apiKeys.size > 0 || Boolean(keyStore && (keyStore.size > 0 || keyStore.configured));
+  const startedAt = Date.now();
+  let lastGateway = null;
+
+  const resolveGateway = async () => {
+    const gateway = await getGateway();
+    lastGateway = gateway;
+    return gateway;
+  };
+
+  const deleteSession = (sessionId, gateway = lastGateway) => {
+    if (!sessionId || !gateway || !shouldDeleteThreads()) return;
+    try { void Promise.resolve(gateway.deleteSession(sessionId)).catch(() => {}); } catch { /* ignore */ }
+  };
+
+  const pruneTimer = threadCache
+    ? setInterval(() => {
+        for (const sessionId of threadCache.prune()) deleteSession(sessionId);
+      }, 60_000)
+    : null;
+  pruneTimer?.unref?.();
 
   const server = http.createServer(async (req, res) => {
     const started = Date.now();
     const url = new URL(req.url ?? "/", "http://localhost");
     let status = 200;
+    let meta = {};
     const sendJson = (code, value, headers) => { status = code; json(res, code, value, headers); };
     const sendError = (code, message, opts) => { status = code; openaiError(res, code, message, opts); };
     try {
       if (req.method === "GET" && (url.pathname === "/healthz" || url.pathname === "/readyz")) {
         return sendJson(200, { ok: true, service: "muse-app", version: VERSION });
       }
-      if (apiKey) {
-        const auth = req.headers.authorization ?? "";
-        if (auth !== `Bearer ${apiKey}`) {
+
+      // Admin API (separate admin key, disabled when no admin key is configured).
+      if (url.pathname.startsWith("/admin/")) {
+        if (!adminKey) return sendError(403, "Admin API is disabled. Set MUSE_APP_ADMIN_KEY to enable it.", { type: "permission_error", code: "admin_disabled" });
+        if (bearerToken(req) !== adminKey) return sendError(401, "Invalid admin key.", { type: "authentication_error", code: "invalid_admin_key" });
+        meta = { admin: true };
+        if (req.method === "GET" && url.pathname === "/admin/status") {
+          return sendJson(200, {
+            ok: true,
+            version: VERSION,
+            uptimeMs: Date.now() - startedAt,
+            authRequired: authRequiredNow(),
+            accounts: accounts ? accounts.describe() : [],
+            threadCache: { enabled: Boolean(threadCache), size: threadCache?.size ?? 0 },
+            responses: { stored: responseStore.size },
+            keys: { fileBacked: Boolean(keyStore), count: keyStore?.size ?? 0, envKeys: apiKeys.size },
+            requests: { total: requestLog.total, buffered: requestLog.size },
+          });
+        }
+        if (req.method === "GET" && url.pathname === "/admin/requests") {
+          const limit = Number(url.searchParams.get("limit") ?? 50);
+          return sendJson(200, { object: "list", total: requestLog.total, data: requestLog.list(limit) });
+        }
+        if (req.method === "GET" && url.pathname === "/admin/accounts") {
+          return sendJson(200, { object: "list", data: accounts ? accounts.describe() : [] });
+        }
+        if (req.method === "POST" && url.pathname === "/admin/accounts/quota") {
+          if (!accounts) return sendJson(200, { object: "list", data: [] });
+          const results = await accounts.refreshQuota();
+          return sendJson(200, { object: "list", data: results });
+        }
+        if (req.method === "GET" && url.pathname === "/admin/keys") {
+          return sendJson(200, { object: "list", data: keyStore ? keyStore.list() : [] });
+        }
+        if (req.method === "POST" && url.pathname === "/admin/keys") {
+          if (!keyStore) return sendError(400, "Key management is not configured on this server.", { code: "key_store_unavailable" });
+          let body;
+          try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
+          const created = keyStore.create(body?.name ?? "");
+          return sendJson(201, created);
+        }
+        const keyMatch = /^\/admin\/keys\/([^/]+)$/.exec(url.pathname);
+        if (req.method === "DELETE" && keyMatch) {
+          if (!keyStore) return sendError(400, "Key management is not configured on this server.", { code: "key_store_unavailable" });
+          const deleted = keyStore.revoke(decodeURIComponent(keyMatch[1]));
+          if (!deleted) return sendError(404, "Key not found.", { code: "not_found" });
+          return sendJson(200, { deleted: true, id: decodeURIComponent(keyMatch[1]) });
+        }
+        return sendError(404, `Unknown admin endpoint ${req.method} ${url.pathname}`, { code: "not_found" });
+      }
+
+      if (authRequiredNow()) {
+        const token = bearerToken(req);
+        let ok = apiKeys.has(token);
+        if (!ok && keyStore && token) {
+          const record = keyStore.verify(token);
+          ok = Boolean(record);
+        }
+        if (!ok) {
           return sendError(401, "Invalid API key.", { type: "authentication_error", code: "invalid_api_key" });
         }
       }
@@ -91,6 +219,7 @@ export function startGateway(options = {}) {
         const id = decodeURIComponent(url.pathname.slice("/v1/models/".length));
         return sendJson(200, { id, object: "model", created: CREATED, owned_by: "muse" });
       }
+
       if (req.method === "POST" && url.pathname === "/v1/chat/completions") {
         let body;
         try { body = await readBody(req); }
@@ -99,32 +228,58 @@ export function startGateway(options = {}) {
         if (!Array.isArray(body.messages) || !body.messages.length) return sendError(400, "messages must be a non-empty array.");
         const model = typeof body.model === "string" && body.model ? body.model : DEFAULT_MODEL;
         const stream = body.stream === true;
-        const gateway = await getGateway();
-        let result;
-        try {
-          result = await completeChat({ gateway, request: { ...body, model } });
-        } catch (e) {
-          if (e instanceof MuseAuthError || e?.name === "MuseAuthError") {
-            return sendError(401, e.message, { type: "authentication_error", code: "muse_auth" });
-          }
-          if (e instanceof MuseReplyError) {
-            return sendError(e.status, e.message, { type: "api_error", code: e.code });
-          }
-          if (e instanceof MuseGatewayError) {
-            return sendError(e.kind === "timeout" ? 504 : 502, e.message, { type: "api_error", code: e.kind });
-          }
-          if (e instanceof MuseHttpError) {
-            const code = e.status === 429 ? 429 : e.status >= 400 && e.status < 500 ? 400 : 502;
-            return sendError(code, e.message, { type: "api_error", code: "muse_http" });
-          }
-          return sendError(500, e?.message ?? String(e), { type: "api_error", code: "internal_error" });
-        }
-        if (shouldDeleteThreads() && result.sessionId) {
-          void gateway.deleteSession(result.sessionId).catch(() => {});
-        }
+        meta = { endpoint: "chat.completions", model, stream };
+        const gateway = await resolveGateway();
+        if (gateway.accountId) meta.account = gateway.accountId;
         const id = makeId("chatcmpl-");
         const created = Math.floor(Date.now() / 1000);
         const withUsage = stream && body.stream_options && body.stream_options.include_usage === true;
+        let sseStarted = false;
+        let sentText = "";
+        const startStream = () => {
+          if (sseStarted) return;
+          sseStarted = true;
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+            "X-Accel-Buffering": "no",
+          });
+          status = 200;
+          writeSse(res, {
+            id, object: "chat.completion.chunk", created, model,
+            choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }],
+          });
+        };
+        const onTextDelta = stream
+          ? (delta) => {
+              if (!delta) return;
+              startStream();
+              sentText += delta;
+              writeSse(res, {
+                id, object: "chat.completion.chunk", created, model,
+                choices: [{ index: 0, delta: { content: delta }, finish_reason: null }],
+              });
+            }
+          : undefined;
+        let result;
+        try {
+          result = await completeChat({
+            gateway, request: { ...body, model }, threadCache, onTextDelta,
+          });
+        } catch (e) {
+          const mapped = mapError(e);
+          if (!sseStarted) return sendError(mapped.status, mapped.message, { type: mapped.type, code: mapped.code });
+          writeSse(res, { error: { message: mapped.message, type: mapped.type, code: mapped.code } });
+          res.end();
+          return;
+        }
+        meta.promptTokens = result.usage.prompt_tokens;
+        meta.completionTokens = result.usage.completion_tokens;
+        meta.cached = Boolean(result.cached);
+        for (const sessionId of result.evictedSessions ?? []) deleteSession(sessionId, gateway);
+        if (!threadCache && shouldDeleteThreads() && result.sessionId) deleteSession(result.sessionId, gateway);
+
         if (!stream) {
           const message = { role: "assistant", content: result.text ?? null };
           if (result.toolCalls) message.tool_calls = result.toolCalls;
@@ -134,17 +289,7 @@ export function startGateway(options = {}) {
             usage: result.usage,
           });
         }
-        res.writeHead(200, {
-          "Content-Type": "text/event-stream; charset=utf-8",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "X-Accel-Buffering": "no",
-        });
-        status = 200;
-        writeSse(res, {
-          id, object: "chat.completion.chunk", created, model,
-          choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }],
-        });
+        startStream();
         if (result.toolCalls) {
           writeSse(res, {
             id, object: "chat.completion.chunk", created, model,
@@ -161,11 +306,21 @@ export function startGateway(options = {}) {
             }],
           });
         } else {
-          for (const part of chunkText(result.text ?? "")) {
-            writeSse(res, {
-              id, object: "chat.completion.chunk", created, model,
-              choices: [{ index: 0, delta: { content: part }, finish_reason: null }],
-            });
+          const finalText = result.text ?? "";
+          if (finalText && finalText.startsWith(sentText)) {
+            for (const part of chunkText(finalText.slice(sentText.length))) {
+              writeSse(res, {
+                id, object: "chat.completion.chunk", created, model,
+                choices: [{ index: 0, delta: { content: part }, finish_reason: null }],
+              });
+            }
+          } else if (!sentText) {
+            for (const part of chunkText(finalText)) {
+              writeSse(res, {
+                id, object: "chat.completion.chunk", created, model,
+                choices: [{ index: 0, delta: { content: part }, finish_reason: null }],
+              });
+            }
           }
         }
         writeSse(res, {
@@ -179,26 +334,131 @@ export function startGateway(options = {}) {
         res.end();
         return;
       }
+
       if (req.method === "POST" && url.pathname === "/v1/responses") {
-        return sendError(501, "The /v1/responses endpoint is not implemented yet. Use /v1/chat/completions.", { type: "api_error", code: "not_implemented" });
+        let body;
+        try { body = await readBody(req); }
+        catch (e) { return sendError(e.status ?? 400, e.message); }
+        let converted;
+        let previous = null;
+        try {
+          if (body && typeof body === "object" && !Array.isArray(body) && typeof body.previous_response_id === "string") {
+            previous = responseStore.get(body.previous_response_id);
+            if (!previous) {
+              throw new ResponsesError(`Previous response ${JSON.stringify(body.previous_response_id)} was not found (or expired).`, { code: "previous_response_not_found" });
+            }
+          }
+          converted = convertResponsesRequest(body, { previousChatMessages: previous?.chatMessages });
+        } catch (e) {
+          const mapped = mapError(e);
+          return sendError(mapped.status, mapped.message, { type: mapped.type, code: mapped.code });
+        }
+        const { model, stream, chatRequest, previousResponseId, store } = converted;
+        meta = { endpoint: "responses", model, stream };
+        const gateway = await resolveGateway();
+        if (gateway.accountId) meta.account = gateway.accountId;
+        const id = makeId("resp_");
+        const createdAt = Math.floor(Date.now() / 1000);
+        const streamer = stream
+          ? new ResponsesStreamer(res, {
+              id, createdAt, model, request: body, previousResponseId, store,
+            })
+          : null;
+        let sseStarted = false;
+        const startStream = () => {
+          if (sseStarted) return;
+          sseStarted = true;
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+            "X-Accel-Buffering": "no",
+          });
+          status = 200;
+          streamer.start();
+        };
+        const onTextDelta = stream
+          ? (delta) => {
+              if (!delta) return;
+              startStream();
+              streamer.textDelta(delta);
+            }
+          : undefined;
+        let result;
+        try {
+          result = await completeChat({
+            gateway, request: chatRequest, threadCache, onTextDelta,
+          });
+        } catch (e) {
+          const mapped = mapError(e);
+          if (!sseStarted) return sendError(mapped.status, mapped.message, { type: mapped.type, code: mapped.code });
+          writeSseEvent(res, "error", {
+            sequence_number: 0, code: mapped.code ?? "internal_error", message: mapped.message, param: null,
+          });
+          res.end();
+          return;
+        }
+        meta.promptTokens = result.usage.prompt_tokens;
+        meta.completionTokens = result.usage.completion_tokens;
+        meta.cached = Boolean(result.cached);
+        for (const sessionId of result.evictedSessions ?? []) deleteSession(sessionId, gateway);
+        if (!threadCache && shouldDeleteThreads() && result.sessionId) deleteSession(result.sessionId, gateway);
+        if (store) {
+          responseStore.put(id, {
+            id,
+            model,
+            chatMessages: [...chatRequest.messages, assistantMessageForStore(result)],
+          });
+        }
+        if (!stream) {
+          return sendJson(200, buildResponsesObject({
+            id, createdAt, model, request: body, result, previousResponseId, store,
+          }));
+        }
+        startStream();
+        streamer.complete(result);
+        res.end();
+        return;
       }
+
       return sendError(404, `Unknown endpoint ${req.method} ${url.pathname}`, { code: "not_found" });
     } catch (e) {
-      if (!res.headersSent) sendError(500, e?.message ?? String(e), { type: "api_error", code: "internal_error" });
+      const mapped = mapError(e);
+      if (!res.headersSent) sendError(mapped.status, mapped.message, { type: mapped.type, code: mapped.code });
       else res.end();
     } finally {
+      if (!url.pathname.startsWith("/admin/")) {
+        requestLog.add({ method: req.method, path: url.pathname, status, ms: Date.now() - started, ...meta });
+      }
       log("http", { method: req.method, path: url.pathname, status, ms: Date.now() - started });
     }
   });
   server.on("clientError", (err, socket) => {
     socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
   });
+  const cachedSessions = () => (threadCache ? threadCache.clear() : []);
+  const clearTimer = () => { if (pruneTimer) clearInterval(pruneTimer); };
+  server.on("close", () => {
+    clearTimer();
+    for (const sessionId of cachedSessions()) deleteSession(sessionId);
+  });
+  const dispose = async () => {
+    clearTimer();
+    const ids = cachedSessions();
+    if (ids.length && lastGateway && shouldDeleteThreads()) {
+      await Promise.allSettled(ids.map((id) => Promise.resolve(lastGateway.deleteSession(id)).catch(() => {})));
+    }
+    responseStore.clear();
+  };
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => {
       const address = server.address();
       const actualPort = typeof address === "object" && address ? address.port : port;
-      resolve({ server, host, port: actualPort, url: `http://${host}:${actualPort}` });
+      resolve({
+        server, host, port: actualPort, url: `http://${host}:${actualPort}`,
+        threadCache, responseStore, requestLog, accounts, dispose,
+      });
     });
   });
 }

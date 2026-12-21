@@ -2,7 +2,7 @@
 // upgrade path and direct daemon routes (no /link-control registration).
 import { randomUUID } from "node:crypto";
 import { accessTokenFor, fetchVms, MuseHttpError, wakeVm } from "./auth.mjs";
-import { NOISE_HOST } from "./config.mjs";
+import { NOISE_HOST, VERSION } from "./config.mjs";
 import { MuseAuthError } from "./cookies.mjs";
 import { NoiseChannel, NoiseXXInitiator } from "./noise.mjs";
 import { WsConnection } from "./ws.mjs";
@@ -14,7 +14,7 @@ const REQUEST_TIMEOUT_MS = Number(process.env.MUSE_APP_REQUEST_TIMEOUT_MS || 90_
 const MAX_INLINE_REQUEST = 64 * 1024;
 const REQUEST_CHUNK = 16 * 1024;
 const APP_ID = "musegadget";
-const USER_AGENT = "MuseApp2API/0.1";
+const USER_AGENT = `MuseApp2API/${VERSION}`;
 
 export class MuseGatewayError extends Error {
   constructor(message, kind = "muse") {
@@ -260,6 +260,85 @@ export class MuseGateway {
     return { messageId: ack.message_id, sessionId: ack.session_id ?? sessionId };
   }
 
+  /**
+   * Subscribe to a side chat's NDJSON event stream. Resolves once Muse accepts
+   * the subscription; onEvent receives the envelope for each `type: "event"` line.
+   */
+  subscribe(sessionId, onEvent, { signal } = {}) {
+    return new Promise((resolve, reject) => {
+      if (this.closedError) return reject(this.closedError);
+      let streamId = 0;
+      let accepted = false;
+      let finished = false;
+      let buf = "";
+      let endResolve;
+      const ended = new Promise((r) => { endResolve = r; });
+      const cleanup = () => {
+        if (finished) return;
+        finished = true;
+        signal?.removeEventListener("abort", onAbort);
+        if (streamId) this.streams.delete(streamId);
+        endResolve?.();
+      };
+      const fail = (err) => {
+        const wasAccepted = accepted;
+        cleanup();
+        if (!wasAccepted) reject(err);
+      };
+      const onAbort = () => {
+        if (streamId && !this.closedError) {
+          try { this.#sendFrames(this.channel.reset(streamId, "cancelled")); } catch { /* ignore */ }
+        }
+        fail(Object.assign(new Error("aborted"), { name: "AbortError" }));
+      };
+      const entry = { handler: null, timer: undefined, reject: fail };
+      entry.handler = (frame) => {
+        if (finished) return;
+        if (frame.kind === "reset") return fail(new MuseGatewayError(`Muse /chat/subscribe reset: ${frame.reason}`));
+        if (frame.kind === "response") {
+          if (frame.status < 200 || frame.status >= 300) {
+            return fail(new MuseHttpError(frame.status, `Muse /chat/subscribe failed: HTTP ${frame.status}`));
+          }
+          if (!accepted) {
+            accepted = true;
+            resolve({
+              close: () => {
+                if (finished) return;
+                if (streamId && !this.closedError) {
+                  try { this.#sendFrames(this.channel.reset(streamId, "cancelled")); } catch { /* ignore */ }
+                }
+                cleanup();
+              },
+              ended,
+            });
+          }
+        }
+        if (frame.data?.length) {
+          buf += frame.data.toString("utf8");
+          let nl;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            try {
+              const ev = JSON.parse(line);
+              if (ev?.type === "event") onEvent?.(ev);
+            } catch { /* ignore malformed NDJSON line */ }
+          }
+        }
+        if (frame.end) fail(new MuseGatewayError("Muse /chat/subscribe ended"));
+      };
+      const body = Buffer.from(JSON.stringify({ session_id: sessionId }), "utf8");
+      const headers = [
+        { key: "Content-Type", value: "application/json" },
+        { key: "Accept", value: "application/x-ndjson" },
+      ];
+      try { streamId = this.#open("POST", "/chat/subscribe", body, headers, entry); }
+      catch (e) { return fail(e); }
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
   async history(sessionId, limit = 20, signal) {
     const q = `limit=${limit}` + (sessionId ? `&session_id=${encodeURIComponent(sessionId)}` : "");
     const raw = await this.requestJson("GET", `/chat/history?${q}`, undefined, signal);
@@ -294,7 +373,8 @@ export function eventText(ev) {
   return typeof text === "string" ? text : "";
 }
 
-export function isGenuineReply(ev, baseline) {
+/** Assistant message event that belongs to the current reply (including partial display_text). */
+export function isAssistantMessage(ev, baseline) {
   if (ev?.event_name !== "message.assistant") return false;
   if (Number(ev?.seq ?? 0) <= baseline) return false;
   const p = ev?.payload && typeof ev.payload === "object" ? ev.payload : {};
@@ -303,23 +383,57 @@ export function isGenuineReply(ev, baseline) {
   const target = ev?.reply_to_message_id || p.reply_to_message_id || null;
   const mid = p.message_id || ev?.message_id;
   if (target && target === mid) return false; // self-referential proactive push
-  if (!(p.display_text || p.content)) return false;
-  if (!p.status) return false; // reply still being written
+  return Boolean(p.display_text || p.content);
+}
+
+export function isGenuineReply(ev, baseline) {
+  if (!isAssistantMessage(ev, baseline)) return false;
+  const p = ev?.payload && typeof ev.payload === "object" ? ev.payload : {};
+  if (!p.status || p.status === "failed") return false; // reply still being written or failed
   return true;
 }
 
-export async function waitForReply(gateway, sessionId, baseline, { signal, timeoutMs = 240_000, pollMs = 800 } = {}) {
+async function findCompletedReply(gateway, sessionId, baseline, signal) {
+  try {
+    const events = await gateway.history(sessionId, 20, signal);
+    const replies = events
+      .filter((ev) => isGenuineReply(ev, baseline))
+      .sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0));
+    if (!replies.length) return null;
+    const last = replies[replies.length - 1];
+    return { text: eventText(last), event: last, seq: Number(last.seq ?? 0) };
+  } catch (e) {
+    if (e?.name === "AbortError") throw e;
+    if (!(e instanceof MuseHttpError)) throw e;
+    if (e.status !== 404 && e.status !== 409) throw e;
+    return null;
+  }
+}
+
+async function pollForReply(gateway, sessionId, baseline, { signal, timeoutMs = 240_000, pollMs = 800, onUpdate } = {}) {
   const started = Date.now();
+  let shown = "";
   for (;;) {
     if (signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
     try {
       const events = await gateway.history(sessionId, 20, signal);
-      const replies = events
-        .filter((ev) => isGenuineReply(ev, baseline))
+      const candidates = events
+        .filter((ev) => isAssistantMessage(ev, baseline))
         .sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0));
-      if (replies.length) {
-        const last = replies[replies.length - 1];
-        return { text: eventText(last), event: last, seq: Number(last.seq ?? 0) };
+      if (candidates.length) {
+        const last = candidates[candidates.length - 1];
+        const text = eventText(last);
+        if (onUpdate && text && text.length > shown.length && text.startsWith(shown)) {
+          onUpdate(text.slice(shown.length), text);
+          shown = text;
+        }
+        if (isGenuineReply(last, baseline)) {
+          if (onUpdate && text && text.length > shown.length && text.startsWith(shown)) {
+            onUpdate(text.slice(shown.length), text);
+            shown = text;
+          }
+          return { text, event: last, seq: Number(last.seq ?? 0) };
+        }
       }
     } catch (e) {
       if (e?.name === "AbortError") throw e;
@@ -331,4 +445,101 @@ export async function waitForReply(gateway, sessionId, baseline, { signal, timeo
     }
     await sleep(pollMs, signal);
   }
+}
+
+async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeoutMs = 240_000, pollMs = 800, onUpdate } = {}) {
+  const started = Date.now();
+  let subscription;
+  let done;
+  let wake;
+  const woke = new Promise((resolve) => { wake = resolve; });
+  const messages = new Map();
+  const onEvent = (ev) => {
+    const name = ev?.event;
+    const p = ev?.payload && typeof ev.payload === "object" ? ev.payload : {};
+    const id = p.message_id;
+    const meta = p.metadata && typeof p.metadata === "object" ? p.metadata : {};
+    const commentary = meta.message_kind === "commentary" || meta.recipient === "commentary";
+    if (name === "delta.message_start") {
+      if (id) messages.set(id, { text: "", skipped: commentary || p.role === "user" });
+      return;
+    }
+    if (name === "delta.text_append") {
+      if (!id) return;
+      const rec = messages.get(id) ?? { text: "", skipped: commentary };
+      if (rec.skipped || commentary) return;
+      if (typeof p.text === "string" && p.text) {
+        rec.text += p.text;
+        messages.set(id, rec);
+        const shown = rec.shown ?? 0;
+        if (onUpdate && rec.text.length > shown) {
+          const delta = rec.text.slice(shown);
+          rec.shown = rec.text.length;
+          if (!/^\s*\{\s*"type"\s*:/.test(rec.text)) onUpdate(delta, rec.text);
+        }
+      }
+      return;
+    }
+    if (name === "delta.message_done" || name === "message.assistant") {
+      if (!id || commentary) {
+        if (id && commentary) messages.set(id, { ...(messages.get(id) ?? { text: "" }), skipped: true });
+        return;
+      }
+      const text = p.display_text || p.content || messages.get(id)?.text || "";
+      messages.set(id, { ...(messages.get(id) ?? {}), text, skipped: false, done: true });
+      const shown = messages.get(id).shown ?? 0;
+      if (onUpdate && text.length > shown && text.startsWith(messages.get(id).text.slice(0, shown))) {
+        const delta = text.slice(shown);
+        messages.get(id).shown = text.length;
+        if (!/^\s*\{\s*"type"\s*:/.test(text)) onUpdate(delta, text);
+      }
+      done = { id, text };
+      wake?.();
+    }
+  };
+  let timer;
+  let ended = false;
+  const onAbort = () => wake?.();
+  try {
+    subscription = await gateway.subscribe(sessionId, onEvent, { signal });
+    subscription.ended?.then(() => { ended = true; wake?.(); });
+    timer = setTimeout(() => wake?.(), Math.max(1, timeoutMs - (Date.now() - started)));
+    signal?.addEventListener("abort", onAbort, { once: true });
+    while (!done) {
+      if (signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      await woke;
+      break; // done, timeout, abort or subscription ended: fall through to lookup/polling
+    }
+    if (done) {
+      // Fetch the canonical completed event so seq/text match the history baseline.
+      const until = Date.now() + 3000;
+      for (;;) {
+        const reply = await findCompletedReply(gateway, sessionId, baseline, signal);
+        if (reply) return reply;
+        if (Date.now() >= until) break;
+        await sleep(120, signal);
+      }
+      const reply = await findCompletedReply(gateway, sessionId, baseline, signal);
+      if (reply) return reply;
+    }
+  } catch (e) {
+    if (e?.name === "AbortError") throw e;
+    // Subscription unavailable on this chat; fall back to history polling.
+    if (Date.now() - started > timeoutMs) {
+      throw new MuseGatewayError(`Timed out waiting for Muse reply after ${Math.round(timeoutMs / 1000)}s.`, "timeout");
+    }
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+    try { subscription?.close(); } catch { /* ignore */ }
+  }
+  return pollForReply(gateway, sessionId, baseline, { signal, timeoutMs: Math.max(1000, timeoutMs - (Date.now() - started)), pollMs, onUpdate });
+}
+
+export async function waitForReply(gateway, sessionId, baseline, options = {}) {
+  const { signal, timeoutMs = 240_000, onUpdate } = options;
+  if (typeof gateway.subscribe === "function") {
+    return waitViaSubscription(gateway, sessionId, baseline, options);
+  }
+  return pollForReply(gateway, sessionId, baseline, options);
 }

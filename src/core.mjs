@@ -1,6 +1,6 @@
 // Request orchestration: prompt building, Muse turn execution, repair loop,
 // structured output validation and OpenAI-shaped results.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { boolEnv, MODEL_ALIASES, numEnv } from "./config.mjs";
 import { fitPrompt, newId, parseJsonOutput, serializeMessages, toolDefinitionsForPrompt } from "./prompt.mjs";
 import { parseReply, protocolSignal } from "./reply.mjs";
@@ -81,13 +81,16 @@ function protocolHeader({ tools, toolChoice, responseFormat, parallel }) {
   return lines.join("\n");
 }
 
-function buildPrompt({ messages, tools, toolChoice, responseFormat, parallel }) {
+function buildPrompt({ messages, tools, toolChoice, responseFormat, parallel, update = false }) {
   const { transcript, attachments } = serializeMessages(messages);
-  const header = protocolHeader({ tools, toolChoice, responseFormat, parallel });
+  const baseHeader = protocolHeader({ tools, toolChoice, responseFormat, parallel });
+  const header = update
+    ? `${baseHeader}\n\n[CONVERSATION UPDATE]\nContinue the same conversation; these are the new messages since the previous turn:`
+    : `${baseHeader}\n\n[CONVERSATION]`;
   const maxChars = numEnv("MUSE_APP_MAX_PROMPT_CHARS", 180_000);
   const body = fitPrompt(transcript, Math.max(4_000, maxChars - header.length - 120));
   return {
-    prompt: `${header}\n\n[CONVERSATION]\n${body}`,
+    prompt: `${header}\n${body}`,
     attachments,
   };
 }
@@ -142,25 +145,45 @@ export async function completeChat(options) {
   }
   const parallel = request.parallel_tool_calls !== false;
   const timeoutMs = options.timeoutMs ?? numEnv("MUSE_APP_REPLY_TIMEOUT", 240) * 1000;
-  const { prompt, attachments } = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel });
+  const headerText = protocolHeader({ tools, toolChoice, responseFormat: effectiveFormat, parallel });
+  const headerKey = createHash("sha256").update(headerText).digest("hex");
+  let cacheHit = null;
+  let pendingEvictions = [];
+  if (options.threadCache && !options.sessionId) {
+    const found = options.threadCache.find(rawMessages, headerKey);
+    cacheHit = found.hit;
+    pendingEvictions = found.evicted;
+  }
+  const fullPrompt = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel });
+  const deltaMessages = cacheHit && rawMessages.length > cacheHit.messagesCount ? rawMessages.slice(cacheHit.messagesCount) : null;
+  const promptData = deltaMessages
+    ? buildPrompt({ messages: deltaMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, update: true })
+    : fullPrompt;
+  const { prompt, attachments } = promptData;
 
-  const sessionId = options.sessionId ?? randomUUID();
-  let baseline = options.baseline ?? 0;
+  const sessionId = options.sessionId ?? cacheHit?.sessionId ?? randomUUID();
+  let baseline = options.baseline ?? cacheHit?.baselineSeq ?? 0;
   let rawReply = "";
   let finalParsed;
   let repairs = 0;
-  const totalPromptChars = prompt.length;
   let replySeq = 0;
+  const streamPlain = Boolean(options.onTextDelta) && tools.length === 0 && !effectiveFormat;
 
-  const sendTurn = async (text) => {
+  const sendTurn = async (text, { stream = false } = {}) => {
     const sent = await gateway.sendChat({ text, items: [{ type: "text", text }, ...attachments], sessionId, signal });
-    const reply = await waitForReply(gateway, sessionId, baseline, { signal, timeoutMs, pollMs: 700 });
+    const onUpdate = stream
+      ? (delta, full) => {
+          if (/^\s*\{\s*"type"\s*:/.test(full)) return; // never stream a possible tool envelope
+          options.onTextDelta(delta, full);
+        }
+      : undefined;
+    const reply = await waitForReply(gateway, sessionId, baseline, { signal, timeoutMs, pollMs: stream ? 250 : 700, onUpdate });
     baseline = reply.seq;
     replySeq = reply.seq;
     return { ...reply, ack: sent };
   };
 
-  let turn = await sendTurn(prompt);
+  let turn = await sendTurn(prompt, { stream: streamPlain });
   rawReply = turn.text;
 
   for (;;) {
@@ -197,7 +220,7 @@ export async function completeChat(options) {
     const fixInstruction = effectiveFormat
       ? `Your previous reply was invalid and was not used:\n- ${errorList.join("\n- ")}\nReply again with only valid JSON${effectiveFormat.type === "json_schema" ? " matching the schema" : ""}. Do not add prose or code fences.`
       : `Your previous reply was invalid and was not used:\n- ${errorList.join("\n- ")}\nReply with exactly one corrected JSON object now.`;
-    turn = await sendTurn(`[REPAIR ${repairs}/${MAX_REPAIRS}]\n${fixInstruction}`);
+    turn = await sendTurn(`[REPAIR ${repairs}/${MAX_REPAIRS}]\n${fixInstruction}`, { stream: false });
     rawReply = turn.text;
   }
 
@@ -215,8 +238,18 @@ export async function completeChat(options) {
     text = finalParsed.text;
   }
 
+  if (options.threadCache) {
+    const remembered = options.threadCache.remember({
+      sessionId,
+      messages: rawMessages,
+      headerKey,
+      baselineSeq: replySeq,
+    });
+    pendingEvictions = [...pendingEvictions, ...remembered.evicted];
+  }
+
   const usage = {
-    prompt_tokens: estimateTokens(prompt) + attachments.reduce((n, a) => n + Math.ceil((a.data_base64?.length ?? 0) / 4), 0),
+    prompt_tokens: estimateTokens(fullPrompt.prompt) + attachments.reduce((n, a) => n + Math.ceil((a.data_base64?.length ?? 0) / 4), 0),
     completion_tokens: estimateTokens(rawReply),
     total_tokens: 0,
   };
@@ -231,6 +264,8 @@ export async function completeChat(options) {
     rawReply,
     replySeq,
     repairs,
+    cached: Boolean(cacheHit),
+    evictedSessions: [...new Set(pendingEvictions)],
     structured: finalParsed.kind === "final" ? finalParsed.structured : undefined,
   };
 }

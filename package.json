@@ -1,6 +1,6 @@
 {
   "name": "muse-app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "OpenAI-compatible gateway and CLI for the Muse web agent",
   "type": "module",
   "license": "MIT",
@@ -11,5 +11,5 @@
     "test": "node --test test/*.test.mjs"
   },
   "files": ["bin", "src", "README.md", "LICENSE", ".env.example"],
-  "keywords": ["muse", "openai", "gateway", "cli", "chat-completions"]
+  "keywords": ["muse", "openai", "gateway", "cli", "chat-completions", "responses-api"]
 }

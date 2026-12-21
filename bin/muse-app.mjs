@@ -4,12 +4,14 @@ import { basename, extname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { accessTokenFor, fetchVms } from "../src/auth.mjs";
+import { AccountPool, loadAccounts } from "../src/accounts.mjs";
 import { clearSavedCookie, findCookie, MuseAuthError, parseCookieInput, saveCookie } from "../src/cookies.mjs";
 import { DATA_DIR, DEFAULT_MODEL, MODEL_ALIASES, VERSION } from "../src/config.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "../src/core.mjs";
 import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
+import { KeyStore } from "../src/keystore.mjs";
 import { fetchQuota, formatQuota } from "../src/quota.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
@@ -21,7 +23,10 @@ Usage:
   muse-app quota [--json]
   muse-app models [--json]
   muse-app ask [prompt] [options]
-  muse-app serve [--host HOST] [--port PORT] [--api-key KEY]
+  muse-app serve [--host HOST] [--port PORT] [--api-key KEY] [--admin-key KEY]
+  muse-app keys list
+  muse-app keys create [name]
+  muse-app keys revoke <id>
 
 ask options:
   --model <id>            Model alias (default ${DEFAULT_MODEL})
@@ -38,9 +43,12 @@ ask options:
 Environment:
   MUSE_COOKIE             Cookie value/path override
   MUSE_APP_API_KEY        Require Bearer key on the gateway (optional)
+  MUSE_APP_API_KEYS       Comma-separated extra Bearer keys
+  MUSE_APP_ADMIN_KEY      Enable the /admin/* API with this Bearer key
+  MUSE_APP_ACCOUNTS_FILE  JSON account pool file (default DATA_DIR/accounts.json)
   MUSE_APP_HOST/PORT      Gateway bind address (default 127.0.0.1:18765)
   MUSE_APP_DATA_DIR       State directory (default ~/.config/muse-app)
-  MUSE_APP_KEEP_THREADS=1 Keep created Muse side chats (default: delete them)
+  MUSE_APP_KEEP_THREADS=1 Keep created Muse side chats
 `;
 
 function fail(message, code = 1) {
@@ -278,34 +286,91 @@ async function cmdAsk(flags, positional) {
 }
 
 async function cmdServe(flags) {
-  const cookie = findCookie();
   const host = flags.host ?? process.env.MUSE_APP_HOST ?? "127.0.0.1";
   const port = Number(flags.port ?? process.env.MUSE_APP_PORT ?? 18765);
   const apiKey = flags["api-key"] ?? process.env.MUSE_APP_API_KEY ?? "";
+  const adminKey = flags["admin-key"] ?? process.env.MUSE_APP_ADMIN_KEY ?? "";
+  const debug = process.env.MUSE_APP_DEBUG === "1"
+    ? (tag, data) => process.stderr.write(`[muse-app] ${tag} ${JSON.stringify(data)}\n`)
+    : undefined;
+  const loaded = loadAccounts();
+  const usePool = loaded.fromFile || loaded.accounts.length > 1;
+  let accounts = null;
   let gatewayPromise;
-  const getGateway = async () => {
-    if (gatewayPromise) {
-      const existing = await gatewayPromise.catch(() => undefined);
-      if (existing && !existing.closed) return existing;
-      gatewayPromise = undefined;
-    }
-    gatewayPromise = connectGateway(cookie).catch((e) => { gatewayPromise = undefined; throw e; });
-    return gatewayPromise;
-  };
+  let getGateway;
+  if (usePool) {
+    if (!loaded.accounts.length) throw new Error(`No accounts found in ${loaded.file}`);
+    accounts = new AccountPool({ accounts: loaded.accounts, log: debug });
+    getGateway = () => accounts.getGateway();
+    void accounts.refreshQuota().catch(() => {});
+  } else {
+    const cookie = loaded.accounts[0]?.cookie ?? findCookie();
+    getGateway = async () => {
+      if (gatewayPromise) {
+        const existing = await gatewayPromise.catch(() => undefined);
+        if (existing && !existing.closed) return existing;
+        gatewayPromise = undefined;
+      }
+      gatewayPromise = connectGateway(cookie).catch((e) => { gatewayPromise = undefined; throw e; });
+      return gatewayPromise;
+    };
+  }
+  const keyStore = new KeyStore();
+  // A multi-account pool may route the next request to a different account, so
+  // keep the single-account prefix/thread cache off unless explicitly requested.
+  const threadCache = usePool ? (process.env.MUSE_APP_THREAD_CACHE === "1" ? undefined : null) : undefined;
   const serverInfo = await startGateway({
-    host, port, apiKey, getGateway,
-    log: process.env.MUSE_APP_DEBUG === "1" ? (tag, data) => process.stderr.write(`[muse-app] ${tag} ${JSON.stringify(data)}\n`) : undefined,
+    host, port, apiKey, adminKey, keyStore,
+    accounts: accounts ?? undefined,
+    getGateway,
+    threadCache,
+    log: debug,
   });
   process.stdout.write(`muse-app ${VERSION} listening on ${serverInfo.url} (OpenAI-compatible base: ${serverInfo.url}/v1)\n`);
-  if (!apiKey) process.stderr.write("Note: MUSE_APP_API_KEY is not set; local clients may send any API key.\n");
+  if (usePool) process.stdout.write(`Accounts: ${loaded.accounts.length} loaded from ${loaded.file}\n`);
+  if (!apiKey && keyStore.size === 0 && !process.env.MUSE_APP_API_KEYS) {
+    process.stderr.write("Note: no API key is configured; clients may send any or no key. Use `muse-app keys create` or MUSE_APP_API_KEY to require one.\n");
+  }
+  if (adminKey) process.stderr.write("Admin API enabled at /admin/* (Bearer MUSE_APP_ADMIN_KEY).\n");
   const shutdown = async () => {
     serverInfo.server.close();
+    try { await serverInfo.dispose(); } catch { /* ignore */ }
+    try { accounts?.close("shutdown"); } catch { /* ignore */ }
     try { const gw = await gatewayPromise; gw?.close("shutdown"); } catch { /* ignore */ }
     process.exit(0);
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
   await new Promise(() => {});
+}
+
+function cmdKeys(flags, positional) {
+  const store = new KeyStore();
+  const action = positional[0] ?? "list";
+  if (action === "list") {
+    if (flags.json) {
+      process.stdout.write(JSON.stringify({ object: "list", data: store.list() }, null, 2) + "\n");
+    } else if (!store.list().length) {
+      process.stdout.write("No API keys. Create one with: muse-app keys create <name>\n");
+    } else {
+      for (const k of store.list()) process.stdout.write(`${k.id}\t${k.prefix}…\t${k.name || "(unnamed)"}\tcreated ${k.createdAt}\n`);
+    }
+    return;
+  }
+  if (action === "create") {
+    const created = store.create(positional.slice(1).join(" "));
+    if (flags.json) process.stdout.write(JSON.stringify(created, null, 2) + "\n");
+    else process.stdout.write(`API key created (${created.id}): ${created.key}\nStore it now; it is shown only once.\n`);
+    return;
+  }
+  if (action === "revoke" || action === "delete") {
+    const id = positional[1];
+    if (!id) throw new Error("Usage: muse-app keys revoke <id>");
+    if (!store.revoke(id)) throw new Error(`No key with id ${id}`);
+    process.stdout.write(`Revoked ${id}\n`);
+    return;
+  }
+  throw new Error(`Unknown keys action ${JSON.stringify(action)}. Use list, create or revoke.`);
 }
 
 async function main() {
@@ -325,6 +390,7 @@ async function main() {
       case "models": return cmdModels(flags);
       case "ask": return await cmdAsk(flags, positional);
       case "serve": return await cmdServe(flags);
+      case "keys": return cmdKeys(flags, positional);
       default: return fail(`Unknown command ${JSON.stringify(command)}. Run muse-app --help.`);
     }
   } catch (e) {
