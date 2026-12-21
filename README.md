@@ -291,43 +291,55 @@ The pool prefers accounts with healthy cached quota, deprioritizes tight and exh
 
 ### API keys, admin API, and browser dashboard
 
-Enable the admin API and dashboard with `MUSE_APP_ADMIN_KEY`:
+State lives in SQLite (`DATA_DIR/muse-app.db`, built-in `node:sqlite`,
+zero dependencies): settings, the session ledger, API keys, and admin
+users/sessions. Legacy `config.json` / `sessions.json` / `keys.json`
+are imported once on first open and left in place. Environment
+variables stay for bootstrap secrets (cookie, bind address, env API
+keys) and always win over database settings.
 
 ```bash
-MUSE_APP_ADMIN_KEY=change-me muse-app serve --port 18765
+muse-app serve --port 18765
 # open http://127.0.0.1:18765/admin
 ```
 
-The dashboard shell is served without secrets and asks for the admin key in the page. The key stays only in that
-tab's `sessionStorage` and is sent to the admin endpoints as an `Authorization: Bearer` header. It shows
-version/uptime, auth state, thread cache, response store and request counters, accounts with quota refresh,
-recent requests with status/duration/tokens/cache flags, and API key create/revoke (the new secret is shown once).
-The page has no external scripts, fonts, or images.
-
-All `/admin/*` JSON endpoints require `Authorization: Bearer $MUSE_APP_ADMIN_KEY`. If no admin key is set,
-`/admin/*` returns `403 admin_disabled`.
+First run seeds a default admin login, **`admin` / `admin`**. After
+signing in you must change the password before anything else works
+(the API returns `403 password_change_required` until then). The
+dashboard (zero external assets, light/dark) manages overview stats,
+accounts/quota, sessions from the ledger (delete side chats), API
+keys, recent requests, and settings. Sessions use an HttpOnly cookie;
+passwords are scrypt-hashed. `MUSE_APP_ADMIN_KEY` still works as a
+legacy Bearer alternative for scripts.
 
 | Endpoint | Description |
 |---|---|
-| `GET /admin` | Built-in browser dashboard (HTML; admin key entered in the page) |
+| `GET /admin` | Built-in browser dashboard |
+| `POST /admin/login` / `POST /admin/logout` | Dashboard session |
+| `POST /admin/change-password` | Change admin password |
 | `GET /admin/status` | Version, uptime, auth state, cache/session counts, key counts |
-| `GET /admin/requests?limit=50` | Recent request log (method, path, status, latency, model, usage, account) |
+| `GET /admin/requests?limit=50` | Recent request log |
 | `GET /admin/accounts` | Pool account status (no secrets) |
 | `POST /admin/accounts/quota` | Refresh cached quota for all accounts |
+| `GET /admin/sessions` | Session ledger rows from the database |
+| `DELETE /admin/sessions/:id` | Delete that Muse side chat |
+| `GET` / `PUT /admin/settings` | Read/update database settings |
 | `GET /admin/keys` | List stored API keys (prefix and metadata only) |
 | `POST /admin/keys` | Create a key (`{"name":"laptop"}`); the secret is returned once |
 | `DELETE /admin/keys/:id` | Revoke a stored key |
 
-Stored keys live in `DATA_DIR/keys.json` as SHA-256 hashes with mode `0600`. Environment keys (`MUSE_APP_API_KEY`, `MUSE_APP_API_KEYS`) are never written to disk.
+Stored keys live in the database as SHA-256 hashes. Environment keys
+(`MUSE_APP_API_KEY`, `MUSE_APP_API_KEYS`) are never written to disk.
 
 ## Configuration
 
 All frontends (gateway, CLI, Pi, OpenCode, and Antigravity extensions) share one state
-directory (`~/.config/muse-app`) and one optional config file,
-`DATA_DIR/config.json`, with camelCase keys mirroring the variables below
-(`threadTtlMs`, `threadCacheMax`, `oneshotTtlMs`, `statusDelayMs`,
-`maxPromptChars`, `inlineFileMaxBytes`, `replyTimeoutSeconds`,
-`keepThreads`, `threadCache`). Environment variables win over the file.
+directory (`~/.config/muse-app`) and one SQLite database
+(`DATA_DIR/muse-app.db`). Settings use camelCase keys mirroring the
+variables below (`threadTtlMs`, `threadCacheMax`, `oneshotTtlMs`,
+`statusDelayMs`, `maxPromptChars`, `inlineFileMaxBytes`,
+`replyTimeoutSeconds`, `keepThreads`, `threadCache`) and are editable
+in the admin dashboard. Environment variables win over the database.
 On first run, state from the legacy per-frontend location
 (`~/.pi/agent/muse`) is copied in once; existing files are never
 overwritten and the legacy copy is kept.
@@ -339,7 +351,7 @@ overwritten and the legacy copy is kept.
 | `MUSE_APP_HOST` / `MUSE_APP_PORT` | `127.0.0.1` / `18765` | Gateway bind address |
 | `MUSE_APP_API_KEY` | empty | Require this Bearer key on `/v1/*` |
 | `MUSE_APP_API_KEYS` | empty | Comma-separated extra Bearer keys |
-| `MUSE_APP_ADMIN_KEY` | empty | Enable `/admin/*` with this Bearer key |
+| `MUSE_APP_ADMIN_KEY` | empty | Legacy Bearer alternative for `/admin/*` scripts |
 | `MUSE_APP_ACCOUNTS_FILE` | `DATA_DIR/accounts.json` | Multi-account JSON file |
 | `MUSE_APP_REPLY_TIMEOUT` | `240` | Seconds to wait for a Muse reply |
 | `MUSE_APP_MAX_PROMPT_CHARS` | `180000` | Transcript cap with explicit truncation marker |

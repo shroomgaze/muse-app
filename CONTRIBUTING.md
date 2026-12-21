@@ -37,6 +37,8 @@ src/core/        transport, protocol, session manager, completion engine
 src/engine.mjs   in-process engine shared by native frontends
 src/gateway.mjs  OpenAI-compatible HTTP gateway (adapter over the core)
 src/mcp.mjs      MCP stdio server (ask_muse, muse_quota)
+src/db.mjs       SQLite state (settings, sessions, keys, admin) via node:sqlite
+src/dashboard.html admin dashboard (login, sessions, keys, settings)
 bin/             muse-app CLI (login, ask, serve, mcp, quota, keys)
 extensions/pi/         native Pi provider (pi-muse-app)
 extensions/opencode/   native OpenCode provider (opencode-muse-app)
