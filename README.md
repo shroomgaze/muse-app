@@ -325,6 +325,10 @@ An opt-in live acceptance script runs against your saved login:
 MUSE_APP_LIVE=1 node scripts/live-check.mjs
 ```
 
+## Roadmap
+
+One shared core with native frontends for coding-agent harnesses (Pi, OpenCode) plus this gateway for every other client. See [docs/ROADMAP.md](docs/ROADMAP.md). Unofficial project; see [DISCLAIMER.md](DISCLAIMER.md).
+
 ## License
 
 MIT. Not affiliated with Muse.
