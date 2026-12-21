@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/header.webp" alt="muse-app mascot" width="420">
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/mascot.webp" alt="muse-app mascot" width="420">
 </p>
 
 <h1 align="center">muse-app</h1>
