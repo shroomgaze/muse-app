@@ -12,6 +12,7 @@ import { readBrowserCookie } from "../src/browser-cookies.mjs";
 import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } from "../src/core/attachments.mjs";
 import { coreEnvOptions, DATA_DIR, DEFAULT_MODEL, MODEL_NAME, shouldDeleteThreads, VERSION } from "../src/config.mjs";
 import { completeChat } from "../src/core/complete-chat.mjs";
+import { migrateLegacyState } from "../src/migrate.mjs";
 import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/core/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
@@ -519,6 +520,7 @@ async function main() {
   if (flags.help) { process.stdout.write(HELP); return; }
   if (flags.version) { process.stdout.write(`${VERSION}\n`); return; }
   try {
+    if (command !== "logout") migrateLegacyState();
     switch (command) {
       case "login": return await cmdLogin(flags);
       case "logout": return cmdLogout();

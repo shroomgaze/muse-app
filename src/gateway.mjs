@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   boolEnv, DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
-  MODEL_NAME, MODEL_REASONING_EFFORTS, numEnv, reasoningEnabled, shouldDeleteThreads, VERSION, coreEnvOptions,
+  MODEL_NAME, MODEL_REASONING_EFFORTS, numEnv, reasoningEnabled, shouldDeleteThreads, VERSION, configBool, configNum, coreEnvOptions,
 } from "./config.mjs";
 import { MuseAuthError, MuseReplyError } from "./core/errors.mjs";
 import { completeChat } from "./core/complete-chat.mjs";
@@ -203,10 +203,10 @@ export function startGateway(options = {}) {
   const responseStore = options.responseStore ?? new ResponseStore();
   const threadCache = options.threadCache !== undefined
     ? options.threadCache
-    : (boolEnv("MUSE_APP_THREAD_CACHE", true)
+    : (configBool("MUSE_APP_THREAD_CACHE", "threadCache", true)
       ? new ThreadCache({
-          maxEntries: numEnv("MUSE_APP_THREAD_CACHE_MAX", 24),
-          ttlMs: numEnv("MUSE_APP_THREAD_TTL_MS", 10 * 60 * 1000),
+          maxEntries: configNum("MUSE_APP_THREAD_CACHE_MAX", "threadCacheMax", 24),
+          ttlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
         })
       : null);
   const authRequiredNow = () => apiKeys.size > 0 || Boolean(keyStore && (keyStore.size > 0 || keyStore.configured));
@@ -232,7 +232,7 @@ export function startGateway(options = {}) {
     threadCache,
     ledger: sessionLedger,
     shouldDelete: shouldDeleteThreads,
-    threadTtlMs: numEnv("MUSE_APP_THREAD_TTL_MS", 10 * 60 * 1000),
+    threadTtlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
   });
   const resolveForSweep = async () => {
     const gateway = await resolveGateway();

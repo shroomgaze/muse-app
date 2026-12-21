@@ -65,18 +65,40 @@ export const boolEnv = (name, fallback = false) => {
   return !["0", "false", "off", "no"].includes(raw.trim().toLowerCase());
 };
 
-/** Side chats are deleted by default; MUSE_APP_KEEP_THREADS=1 opts out. */
-export function shouldDeleteThreads() {
-  return !boolEnv("MUSE_APP_KEEP_THREADS", false);
+/** Unified config file shared by every frontend: DATA_DIR/config.json.
+ * Environment variables win over the file; the file wins over defaults. */
+export const CONFIG_FILE = join(DATA_DIR, "config.json");
+export function loadUnifiedConfig(file = CONFIG_FILE) {
+  try {
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  } catch { return {}; }
 }
 
-/** Environment-backed options for the shared-core completeChat engine. */
+export function configNum(envName, key, fallback) {
+  if (process.env[envName] !== undefined && process.env[envName] !== "") return numEnv(envName, fallback);
+  const value = loadUnifiedConfig()[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+export function configBool(envName, key, fallback = false) {
+  if (process.env[envName] !== undefined && process.env[envName] !== "") return boolEnv(envName, fallback);
+  const value = loadUnifiedConfig()[key];
+  return typeof value === "boolean" ? value : fallback;
+}
+
+/** Side chats are deleted by default; MUSE_APP_KEEP_THREADS=1 opts out. */
+export function shouldDeleteThreads() {
+  return !configBool("MUSE_APP_KEEP_THREADS", "keepThreads", false);
+}
+
+/** Options for the shared-core completeChat engine (env > config > default). */
 export function coreEnvOptions() {
   return {
-    timeoutMs: numEnv("MUSE_APP_REPLY_TIMEOUT", 240) * 1000,
-    maxPromptChars: numEnv("MUSE_APP_MAX_PROMPT_CHARS", 180_000),
-    inlineFileMaxBytes: numEnv("MUSE_APP_INLINE_FILE_MAX_BYTES", 9 * 1024 * 1024),
-    statusDelayMs: numEnv("MUSE_APP_STATUS_DELAY_MS", 2_500),
-    oneshotTtlMs: numEnv("MUSE_APP_ONESHOT_TTL_MS", 60_000),
+    timeoutMs: configNum("MUSE_APP_REPLY_TIMEOUT", "replyTimeoutSeconds", 240) * 1000,
+    maxPromptChars: configNum("MUSE_APP_MAX_PROMPT_CHARS", "maxPromptChars", 180_000),
+    inlineFileMaxBytes: configNum("MUSE_APP_INLINE_FILE_MAX_BYTES", "inlineFileMaxBytes", 9 * 1024 * 1024),
+    statusDelayMs: configNum("MUSE_APP_STATUS_DELAY_MS", "statusDelayMs", 2_500),
+    oneshotTtlMs: configNum("MUSE_APP_ONESHOT_TTL_MS", "oneshotTtlMs", 60_000),
   };
 }

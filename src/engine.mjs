@@ -3,10 +3,11 @@
 // ledger and cleanup so every frontend gets identical session behaviour.
 import { join } from "node:path";
 import { AccountPool, loadAccounts } from "./accounts.mjs";
-import { boolEnv, coreEnvOptions, DATA_DIR, numEnv, shouldDeleteThreads } from "./config.mjs";
+import { configBool, configNum, coreEnvOptions, DATA_DIR, shouldDeleteThreads } from "./config.mjs";
 import { findCookie } from "./cookies.mjs";
 import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGateway } from "./core/link.mjs";
+import { migrateLegacyState } from "./migrate.mjs";
 import { SessionLedger } from "./core/session-ledger.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
 import { ThreadCache } from "./core/threads.mjs";
@@ -40,11 +41,12 @@ function defaultGetGateway(log) {
  * parallel_tool_calls, response_format }.
  */
 export function createEngine(options = {}) {
+  if (!options.getGateway) migrateLegacyState({ dataDir: options.dataDir });
   const getGateway = options.getGateway ?? defaultGetGateway(options.log);
-  const threadCache = boolEnv("MUSE_APP_THREAD_CACHE", true)
+  const threadCache = configBool("MUSE_APP_THREAD_CACHE", "threadCache", true)
     ? new ThreadCache({
-        maxEntries: numEnv("MUSE_APP_THREAD_CACHE_MAX", 24),
-        ttlMs: numEnv("MUSE_APP_THREAD_TTL_MS", 10 * 60 * 1000),
+        maxEntries: configNum("MUSE_APP_THREAD_CACHE_MAX", "threadCacheMax", 24),
+        ttlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
       })
     : null;
   const ledger = new SessionLedger({ file: join(options.dataDir ?? DATA_DIR, "sessions.json") });
@@ -52,7 +54,7 @@ export function createEngine(options = {}) {
     threadCache,
     ledger,
     shouldDelete: shouldDeleteThreads,
-    threadTtlMs: numEnv("MUSE_APP_THREAD_TTL_MS", 10 * 60 * 1000),
+    threadTtlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
   });
   const resolveForSweep = async () => {
     const gateway = await getGateway();
