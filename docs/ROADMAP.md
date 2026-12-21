@@ -56,8 +56,9 @@ map one harness session to one Muse side chat.
    envelope cases, run by every frontend (`fixtures/contract/`).
 2. ✅ Extract transport (auth, link, encryption, quota) into the core
    (`src/core/`, boundary enforced by `test/core-boundary.test.mjs`).
-3. Extract protocol (prompt building, reply parsing, schema validation,
-   repair loop, parallel-tool rules) into the core.
+3. ✅ Extract protocol (prompt building, reply parsing, schema validation,
+   repair loop, parallel-tool rules) into the core (`src/core/protocol.mjs`
+   plus prompt/reply/schema/attachments).
 4. Session manager: open/pin/reattach, auxiliary-ephemeral calls,
    TTL sweep, exact-turn restore.
 5. Slim frontends: Pi and OpenCode extensions plus the gateway become
@@ -69,11 +70,10 @@ map one harness session to one Muse side chat.
 
 ## Status
 
-The gateway and CLI are usable today. Phases 1-2 are done: the envelope
-and prompt-serialization contract lives in `fixtures/contract/`, and
-transport (auth, link, noise, ws, quota) lives in `src/core/` with no
-imports outside the core. Next is phase 3, extracting protocol into the
-core. The
+The gateway and CLI are usable today. Phases 1-3 are done: the contract
+fixtures live in `fixtures/contract/`, and transport plus protocol live
+in `src/core/` with no imports outside the core. Next is phase 4, the
+session manager. The
 native Pi provider exists as a sibling project and is being folded in as
 `extensions/pi`. Package names above are reserved targets; until they
 are published, install from source.
