@@ -2,11 +2,11 @@
 // Live acceptance check against a real Muse account (opt-in).
 // Usage: MUSE_APP_LIVE=1 node scripts/live-check.mjs
 import { randomUUID } from "node:crypto";
-import { accessTokenFor } from "../src/auth.mjs";
+import { accessTokenFor } from "../src/core/auth.mjs";
 import { findCookie } from "../src/cookies.mjs";
-import { completeChat } from "../src/core.mjs";
-import { MuseGateway } from "../src/link.mjs";
-import { fetchQuota } from "../src/quota.mjs";
+import { completeChat } from "../src/core/complete-chat.mjs";
+import { MuseGateway } from "../src/core/link.mjs";
+import { fetchQuota } from "../src/core/quota.mjs";
 
 if (process.env.MUSE_APP_LIVE !== "1") {
   console.error("Refusing to run live checks. Set MUSE_APP_LIVE=1 to use your saved Muse login.");
