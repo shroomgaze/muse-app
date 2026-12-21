@@ -62,8 +62,10 @@ map one harness session to one Muse side chat.
 4. ✅ Session manager: open/pin/reattach, auxiliary-ephemeral calls,
    TTL sweep, exact-turn restore (`src/core/session-manager.mjs` over
    thread cache + session ledger).
-5. Slim frontends: Pi and OpenCode extensions plus the gateway become
-   adapters over the session manager.
+5. ✅ Slim frontends: Pi (`extensions/pi`) and OpenCode
+   (`extensions/opencode`) extensions plus the gateway are adapters over
+   the session manager, via the in-process engine (`src/engine.mjs`) and
+   the shared-core completion engine (`src/core/complete-chat.mjs`).
 6. Acceptance tests: fresh-session hello, auxiliary cleanup, idle
    release and resume, parallel sessions, compaction resync.
 7. Unified state and config with one-time migration from existing
@@ -71,10 +73,9 @@ map one harness session to one Muse side chat.
 
 ## Status
 
-The gateway and CLI are usable today. Phases 1-4 are done: contract
-fixtures in `fixtures/contract/`; transport, protocol, and the session
-manager in `src/core/` with no imports outside the core. Next is phase
-5, slim frontends. The
-native Pi provider exists as a sibling project and is being folded in as
-`extensions/pi`. Package names above are reserved targets; until they
-are published, install from source.
+The gateway and CLI are usable today. Phases 1-5 are done: contract
+fixtures in `fixtures/contract/`; transport, protocol, session manager,
+and completion engine in `src/core/` with no imports outside the core;
+Pi and OpenCode extensions in `extensions/` over the in-process engine.
+Next is phase 6, acceptance tests. Package names above are reserved
+targets; until they are published, install from source.
