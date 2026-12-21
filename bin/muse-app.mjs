@@ -13,6 +13,7 @@ import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } fr
 import { coreEnvOptions, DATA_DIR, DEFAULT_MODEL, MODEL_NAME, shouldDeleteThreads, VERSION } from "../src/config.mjs";
 import { completeChat } from "../src/core/complete-chat.mjs";
 import { migrateLegacyState } from "../src/migrate.mjs";
+import { serveMcp } from "../src/mcp.mjs";
 import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/core/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
@@ -30,6 +31,7 @@ Usage:
   muse-app models [--json]
   muse-app ask [prompt] [options]
   muse-app serve [--host HOST] [--port PORT] [--api-key KEY] [--admin-key KEY]
+  muse-app mcp            MCP stdio server (ask_muse, muse_quota) for MCP hosts
   muse-app keys list
   muse-app keys create [name]
   muse-app keys revoke <id>
@@ -529,6 +531,7 @@ async function main() {
       case "models": return cmdModels(flags);
       case "ask": return await cmdAsk(flags, positional);
       case "serve": return await cmdServe(flags);
+      case "mcp": return await serveMcp();
       case "keys": return cmdKeys(flags, positional);
       default: return fail(`Unknown command ${JSON.stringify(command)}. Run muse-app --help.`);
     }
