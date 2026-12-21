@@ -1,5 +1,6 @@
 // OpenAI Responses API <-> Chat Completions adapter.
 import { randomUUID } from "node:crypto";
+import { DEFAULT_MODEL } from "./config.mjs";
 
 const CREATED_FALLBACK = 1735689600;
 const msgId = () => `msg_${randomUUID().replace(/-/g, "")}`;
@@ -195,7 +196,7 @@ export function convertResponsesRequest(body, { previousChatMessages } = {}) {
   }
   if (responseFormat) chatRequest.response_format = responseFormat;
   return {
-    model: typeof body.model === "string" && body.model ? body.model : "muse-chat",
+    model: typeof body.model === "string" && body.model ? body.model : DEFAULT_MODEL,
     stream: body.stream === true,
     instructions: typeof body.instructions === "string" ? body.instructions : null,
     previousResponseId: typeof body.previous_response_id === "string" ? body.previous_response_id : null,

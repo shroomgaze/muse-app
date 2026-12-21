@@ -41,7 +41,7 @@ test("Chat Completions HTTP tool-call loop and SSE tool_calls delta", async () =
     const tools = [{ type: "function", function: { name: "get_color", parameters: { type: "object", properties: { user: { type: "string" } }, required: ["user"] } } }];
     const first = await fetch(`${url}/v1/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", tool_choice: "required", tools, messages: [{ role: "user", content: "color?" }] }),
+      body: JSON.stringify({ model: "muse-spark-1.3", tool_choice: "required", tools, messages: [{ role: "user", content: "color?" }] }),
     });
     assert.equal(first.status, 200);
     const firstData = await first.json();
@@ -51,7 +51,7 @@ test("Chat Completions HTTP tool-call loop and SSE tool_calls delta", async () =
     const second = await fetch(`${url}/v1/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "muse-chat", tools,
+        model: "muse-spark-1.3", tools,
         messages: [
           { role: "user", content: "color?" },
           { role: "assistant", content: null, tool_calls: firstData.choices[0].message.tool_calls },
@@ -64,7 +64,7 @@ test("Chat Completions HTTP tool-call loop and SSE tool_calls delta", async () =
 
     const stream = await fetch(`${url}/v1/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", stream: true, tool_choice: "required", tools, messages: [{ role: "user", content: "color?" }] }),
+      body: JSON.stringify({ model: "muse-spark-1.3", stream: true, tool_choice: "required", tools, messages: [{ role: "user", content: "color?" }] }),
     });
     const sse = await stream.text();
     assert.match(sse, /"tool_calls":\[\{"index":0/);
@@ -82,7 +82,7 @@ test("Gateway maps Muse errors and invalid requests to OpenAI error shapes", asy
     await withGateway({ gateway: gw }, async ({ url }) => {
       const res = await fetch(`${url}/v1/chat/completions`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "muse-chat", messages: [{ role: "user", content: "hi" }] }),
+        body: JSON.stringify({ model: "muse-spark-1.3", messages: [{ role: "user", content: "hi" }] }),
       });
       assert.equal(res.status, status);
       const data = await res.json();
@@ -94,7 +94,7 @@ test("Gateway maps Muse errors and invalid requests to OpenAI error shapes", asy
   await withGateway({ gateway: gw }, async ({ url }) => {
     const badFormat = await fetch(`${url}/v1/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", messages: [{ role: "user", content: "hi" }], response_format: { type: "yaml" } }),
+      body: JSON.stringify({ model: "muse-spark-1.3", messages: [{ role: "user", content: "hi" }], response_format: { type: "yaml" } }),
     });
     assert.equal(badFormat.status, 400);
     assert.equal((await badFormat.json()).error.type, "invalid_request_error");
@@ -109,21 +109,21 @@ test("Responses validation errors and tool-call streaming events", async () => {
   const gw = new FakeGateway(['{"type":"tool_call","name":"get_color","arguments":{"user":"me"}}']);
   await withGateway({ gateway: gw }, async ({ url }) => {
     const missing = await fetch(`${url}/v1/responses`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "muse-chat" }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "muse-spark-1.3" }),
     });
     assert.equal(missing.status, 400);
     assert.match((await missing.json()).error.message, /input/);
 
     const badText = await fetch(`${url}/v1/responses`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", input: "hi", text: { format: { type: "yaml" } } }),
+      body: JSON.stringify({ model: "muse-spark-1.3", input: "hi", text: { format: { type: "yaml" } } }),
     });
     assert.equal(badText.status, 400);
 
     const stream = await fetch(`${url}/v1/responses`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "muse-chat", input: "color?", stream: true, tool_choice: "required",
+        model: "muse-spark-1.3", input: "color?", stream: true, tool_choice: "required",
         tools: [{ type: "function", name: "get_color", parameters: { type: "object", properties: { user: { type: "string" } }, required: ["user"] } }],
       }),
     });

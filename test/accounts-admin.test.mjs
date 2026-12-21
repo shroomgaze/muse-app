@@ -184,7 +184,7 @@ test("Gateway admin API is disabled without MUSE_APP_ADMIN_KEY and pools expose 
     assert.equal(JSON.stringify(accounts).includes("hatch_sess"), false);
     const chat = await fetch(`${started.url}/v1/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", messages: [{ role: "user", content: "hello" }] }),
+      body: JSON.stringify({ model: "muse-spark-1.3", messages: [{ role: "user", content: "hello" }] }),
     });
     assert.equal(chat.status, 200);
     const reqs = await (await fetch(`${started.url}/admin/requests`, { headers: { Authorization: "Bearer adm" } })).json();

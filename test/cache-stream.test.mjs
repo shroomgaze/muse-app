@@ -140,7 +140,7 @@ test("Gateway streams incremental plain-text chunks, not only a final chunk", as
     const res = await fetch(`${serverInfo.url}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", stream: true, messages: [{ role: "user", content: "greet" }] }),
+      body: JSON.stringify({ model: "muse-spark-1.3", stream: true, messages: [{ role: "user", content: "greet" }] }),
     });
     assert.equal(res.status, 200);
     const sse = await res.text();

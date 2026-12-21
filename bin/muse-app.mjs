@@ -8,7 +8,7 @@ import { accessTokenFor, fetchVms } from "../src/auth.mjs";
 import { AccountPool, loadAccounts } from "../src/accounts.mjs";
 import { clearSavedCookie, findCookie, MuseAuthError, parseCookieInput, saveCookie } from "../src/cookies.mjs";
 import { readBrowserCookie } from "../src/browser-cookies.mjs";
-import { DATA_DIR, DEFAULT_MODEL, MODEL_ALIASES, VERSION } from "../src/config.mjs";
+import { DATA_DIR, DEFAULT_MODEL, VERSION } from "../src/config.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "../src/core.mjs";
 import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/link.mjs";
@@ -31,7 +31,7 @@ Usage:
   muse-app keys revoke <id>
 
 ask options:
-  -m, --model <id>        Model alias (default ${DEFAULT_MODEL})
+  -m, --model <id>        Model id (default ${DEFAULT_MODEL})
   -s, --system <text>     System instructions
   --system-file <path>    Read system instructions from a file
   --schema <file|json>    Request a JSON output matching a JSON Schema
@@ -234,7 +234,7 @@ async function cmdQuota(flags) {
 }
 
 function cmdModels(flags) {
-  const models = [...new Set([DEFAULT_MODEL, ...MODEL_ALIASES])];
+  const models = [DEFAULT_MODEL];
   if (flags.json) {
     process.stdout.write(JSON.stringify({ object: "list", data: models.map((id) => ({ id, object: "model", owned_by: "muse" })) }, null, 2) + "\n");
   } else {

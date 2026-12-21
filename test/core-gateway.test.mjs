@@ -145,14 +145,14 @@ test("Gateway serves OpenAI models, chat completions, streaming and errors", asy
     const base = serverInfo.url;
     const models = await (await fetch(`${base}/v1/models`)).json();
     assert.equal(models.object, "list");
-    assert.ok(models.data.some((m) => m.id === "muse-chat"));
+    assert.deepEqual(models.data.map((m) => m.id), ["muse-spark-1.3"]);
     const health = await (await fetch(`${base}/healthz`)).json();
     assert.equal(health.ok, true);
 
     const chat = await fetch(`${base}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", messages: [{ role: "user", content: "hi" }] }),
+      body: JSON.stringify({ model: "muse-spark-1.3", messages: [{ role: "user", content: "hi" }] }),
     });
     assert.equal(chat.status, 200);
     const data = await chat.json();
@@ -162,7 +162,7 @@ test("Gateway serves OpenAI models, chat completions, streaming and errors", asy
     const streamRes = await fetch(`${base}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", stream: true, messages: [{ role: "user", content: "stream" }] }),
+      body: JSON.stringify({ model: "muse-spark-1.3", stream: true, messages: [{ role: "user", content: "stream" }] }),
     });
     assert.equal(streamRes.status, 200);
     assert.match(streamRes.headers.get("content-type"), /text\/event-stream/);
@@ -174,7 +174,7 @@ test("Gateway serves OpenAI models, chat completions, streaming and errors", asy
     const bad = await fetch(`${base}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", messages: [] }),
+      body: JSON.stringify({ model: "muse-spark-1.3", messages: [] }),
     });
     assert.equal(bad.status, 400);
     const err = await bad.json();
@@ -195,7 +195,7 @@ test("Gateway enforces configured API key", async () => {
     const chat = await fetch(`${serverInfo.url}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer secret-key" },
-      body: JSON.stringify({ model: "muse-chat", messages: [{ role: "user", content: "hi" }] }),
+      body: JSON.stringify({ model: "muse-spark-1.3", messages: [{ role: "user", content: "hi" }] }),
     });
     assert.equal(chat.status, 200);
     assert.equal((await chat.json()).choices[0].message.content, "authed");

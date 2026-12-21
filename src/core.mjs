@@ -1,7 +1,7 @@
 // Request orchestration: prompt building, Muse turn execution, repair loop,
 // structured output validation and OpenAI-shaped results.
 import { createHash, randomUUID } from "node:crypto";
-import { boolEnv, MODEL_ALIASES, numEnv } from "./config.mjs";
+import { boolEnv, numEnv } from "./config.mjs";
 import { fitPrompt, newId, parseJsonOutput, serializeMessages, toolDefinitionsForPrompt } from "./prompt.mjs";
 import { parseReply, protocolSignal } from "./reply.mjs";
 import { validateSchema } from "./schema.mjs";
@@ -274,7 +274,3 @@ export function shouldDeleteThreads() {
   return !boolEnv("MUSE_APP_KEEP_THREADS", false);
 }
 
-export function acceptedModel(model) {
-  if (!model || typeof model !== "string") return "muse-chat";
-  return MODEL_ALIASES.includes(model) || model.startsWith("muse") ? model : model;
-}

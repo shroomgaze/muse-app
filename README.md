@@ -22,6 +22,12 @@ muse-app (Node.js)
 Your Muse cloud agent
 ```
 
+## Model
+
+One model ID is exposed: `muse-spark-1.3` (Muse Spark 1.3), served by your personal Muse web agent.
+The gateway accepts the `model` field for client compatibility and echoes it back, but all requests run on the
+same upstream agent.
+
 ## Features
 
 - **OpenAI-compatible gateway**
@@ -101,7 +107,7 @@ Accepted cookie formats:
 
 ```bash
 muse-app ask "Reply with exactly: OK"
-muse-app ask -m muse-chat -s "Be concise." "Explain Noise XX in two sentences"
+muse-app ask -m muse-spark-1.3 -s "Be concise." "Explain Noise XX in two sentences"
 muse-app ask --system-file prompts/reviewer.txt "Review this module"
 muse-app ask "Return JSON with color blue" \
   --schema '{"type":"object","properties":{"color":{"type":"string"}},"required":["color"]}'
@@ -129,11 +135,11 @@ If no API key is configured (no env keys and no `keys.json`), requests are accep
 ```bash
 curl http://127.0.0.1:18765/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"muse-chat","messages":[{"role":"user","content":"Hello"}]}'
+  -d '{"model":"muse-spark-1.3","messages":[{"role":"user","content":"Hello"}]}'
 
 curl -N http://127.0.0.1:18765/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"muse-chat","stream":true,"messages":[{"role":"user","content":"Hello"}]}'
+  -d '{"model":"muse-spark-1.3","stream":true,"messages":[{"role":"user","content":"Hello"}]}'
 ```
 
 ### Chat Completions tools and structured output
@@ -147,7 +153,7 @@ Send OpenAI `tools`. The gateway returns `tool_calls` with `finish_reason: "tool
 ```bash
 curl http://127.0.0.1:18765/v1/responses \
   -H "Content-Type: application/json" \
-  -d '{"model":"muse-chat","instructions":"Be brief.","input":"Say hello"}'
+  -d '{"model":"muse-spark-1.3","instructions":"Be brief.","input":"Say hello"}'
 ```
 
 Supported request fields include `input` (string or item array), `instructions`, `tools` (`{type:"function", name, description, parameters}`), `tool_choice`, `text.format` (`text`, `json_object`, `json_schema`), `stream`, `store`, and `previous_response_id`.

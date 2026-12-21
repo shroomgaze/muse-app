@@ -56,7 +56,7 @@ test("Responses input, tools, tool_choice and text format convert to Chat Comple
   assert.equal(convertResponsesTextFormat({ format: { type: "text" } }), undefined);
 
   const converted = convertResponsesRequest({
-    model: "muse-chat", instructions: "be brief", input: "hello",
+    model: "muse-spark-1.3", instructions: "be brief", input: "hello",
     tools: [{ type: "function", name: "f", parameters: { type: "object", properties: {} } }],
     tool_choice: { type: "function", name: "f" },
   });
@@ -72,7 +72,7 @@ test("Gateway /v1/responses non-streaming, previous_response_id and stored histo
   try {
     const firstRes = await fetch(`${serverInfo.url}/v1/responses`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", instructions: "be brief", input: "hello", store: true }),
+      body: JSON.stringify({ model: "muse-spark-1.3", instructions: "be brief", input: "hello", store: true }),
     });
     assert.equal(firstRes.status, 200);
     const first = await firstRes.json();
@@ -87,7 +87,7 @@ test("Gateway /v1/responses non-streaming, previous_response_id and stored histo
 
     const secondRes = await fetch(`${serverInfo.url}/v1/responses`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", previous_response_id: first.id, input: "follow up" }),
+      body: JSON.stringify({ model: "muse-spark-1.3", previous_response_id: first.id, input: "follow up" }),
     });
     assert.equal(secondRes.status, 200);
     const second = await secondRes.json();
@@ -100,7 +100,7 @@ test("Gateway /v1/responses non-streaming, previous_response_id and stored histo
 
     const missing = await fetch(`${serverInfo.url}/v1/responses`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", previous_response_id: "resp_missing", input: "x" }),
+      body: JSON.stringify({ model: "muse-spark-1.3", previous_response_id: "resp_missing", input: "x" }),
     });
     assert.equal(missing.status, 400);
     assert.equal((await missing.json()).error.code, "previous_response_not_found");
@@ -116,7 +116,7 @@ test("Gateway /v1/responses returns function_call items", async () => {
     const res = await fetch(`${serverInfo.url}/v1/responses`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "muse-chat", input: "color?",
+        model: "muse-spark-1.3", input: "color?",
         tools: [{ type: "function", name: "get_color", parameters: { type: "object", properties: { user: { type: "string" } }, required: ["user"] } }],
         tool_choice: "required",
       }),
@@ -137,7 +137,7 @@ test("Gateway /v1/responses streaming emits Responses SSE events", async () => {
   try {
     const res = await fetch(`${serverInfo.url}/v1/responses`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: "muse-chat", input: "hi", stream: true }),
+      body: JSON.stringify({ model: "muse-spark-1.3", input: "hi", stream: true }),
     });
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type"), /text\/event-stream/);

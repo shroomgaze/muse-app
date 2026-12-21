@@ -2,7 +2,7 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { boolEnv, DEFAULT_MODEL, MODEL_ALIASES, numEnv, VERSION } from "./config.mjs";
+import { boolEnv, DEFAULT_MODEL, numEnv, VERSION } from "./config.mjs";
 import { MuseAuthError } from "./cookies.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "./core.mjs";
 import { MuseGatewayError } from "./link.mjs";
@@ -232,7 +232,7 @@ export function startGateway(options = {}) {
         }
       }
       if (req.method === "GET" && url.pathname === "/v1/models") {
-        const models = [...new Set([DEFAULT_MODEL, ...MODEL_ALIASES])].map((id) => ({
+        const models = [DEFAULT_MODEL].map((id) => ({
           id, object: "model", created: CREATED, owned_by: "muse",
         }));
         return sendJson(200, { object: "list", data: models });
