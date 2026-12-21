@@ -82,3 +82,10 @@ test("parseReply rejects invalid/unknown/parallel tool calls with clear errors",
   const quote = parseReply('The tool envelope looks like {"type":"tool_call","name":"get_color","arguments":{"user":"me"}} in prose.', { tools: [colorTool] });
   assert.equal(quote.kind, "final", "quoted envelope inside prose stays plain text");
 });
+
+test("parseReply never leaks a malformed protocol envelope as final text", () => {
+  const malformed = '{"type":"tool_calls","calls":[{"name":"bash","arguments":{"command":"ls\ncat package.json"}}]}';
+  const parsed = parseReply(malformed, { tools: [{ type: "function", function: { name: "bash", parameters: { type: "object", properties: { command: { type: "string" } } } } }] });
+  assert.equal(parsed.kind, "invalid");
+  assert.ok(parsed.errors.some((e) => e.includes("protocol envelope")));
+});

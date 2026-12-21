@@ -111,6 +111,12 @@ export function parseReply(text, options = {}) {
   const shape = protocolShape(raw);
   if (shape.kind === "ambiguous") return { kind: "invalid", errors: [`reply contained ${shape.count} protocol envelopes; send exactly one`] };
   if (shape.kind === "none") {
+    // A reply that starts as a protocol envelope but fails to parse (e.g.
+    // a raw newline inside a tool argument string) must go through repair,
+    // never leak to the client as final text.
+    if (/^\s*\{\s*"type"\s*:\s*"(tool_call|tool_calls|final)"/.test(raw)) {
+      return { kind: "invalid", errors: ["reply looked like a protocol envelope but was not valid JSON or had trailing content; send exactly one valid JSON object, escaping newlines and quotes inside strings"] };
+    }
     // Plain prose is a valid answer when no tool call is forced.
     if (toolChoice === "required" || (toolChoice && typeof toolChoice === "object")) {
       return { kind: "invalid", errors: ["tool_choice requires a tool call, but the reply was plain text"] };
