@@ -6,7 +6,7 @@ import { attachmentError, DEFAULT_INLINE_ATTACHMENT_BYTES } from "./attachments.
 import { fitPrompt, newId, parseJsonOutput, serializeMessages, toolDefinitionsForPrompt } from "./prompt.mjs";
 import { parseReply, protocolSignal } from "./reply.mjs";
 import { validateSchema } from "./schema.mjs";
-import { sleep, waitForReply } from "./link.mjs";
+import { sleep, waitForReply } from "./core/link.mjs";
 
 const MAX_REPAIRS = 2;
 const MAX_BATCH = 8;

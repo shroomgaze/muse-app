@@ -2,8 +2,8 @@
 // upgrade path and direct daemon routes (no /link-control registration).
 import { randomUUID } from "node:crypto";
 import { accessTokenFor, fetchVms, MuseHttpError, wakeVm } from "./auth.mjs";
-import { NOISE_HOST, VERSION } from "./config.mjs";
-import { MuseAuthError } from "./cookies.mjs";
+import { NOISE_HOST, VERSION } from "./constants.mjs";
+import { MuseAuthError } from "./errors.mjs";
 import { NoiseChannel, NoiseXXInitiator } from "./noise.mjs";
 import { WsConnection } from "./ws.mjs";
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NoiseChannel } from "../src/noise.mjs";
+import { NoiseChannel } from "../src/core/noise.mjs";
 
 test("NoiseChannel encodes chunked request bodies and resets without throwing", () => {
   const passThrough = { encrypt: (_aad, plaintext) => Buffer.from(plaintext) };

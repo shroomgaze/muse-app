@@ -4,19 +4,20 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "no
 import { basename, dirname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import { accessTokenFor, fetchVms } from "../src/auth.mjs";
+import { accessTokenFor, fetchVms } from "../src/core/auth.mjs";
 import { AccountPool, loadAccounts } from "../src/accounts.mjs";
-import { clearSavedCookie, findCookie, MuseAuthError, parseCookieInput, saveCookie } from "../src/cookies.mjs";
+import { clearSavedCookie, findCookie, parseCookieInput, saveCookie } from "../src/cookies.mjs";
+import { MuseAuthError } from "../src/core/errors.mjs";
 import { readBrowserCookie } from "../src/browser-cookies.mjs";
 import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } from "../src/attachments.mjs";
 import { DATA_DIR, DEFAULT_MODEL, MODEL_NAME, VERSION } from "../src/config.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "../src/core.mjs";
 import { startGateway } from "../src/gateway.mjs";
-import { MuseGateway, MuseGatewayError, sleep } from "../src/link.mjs";
+import { MuseGateway, MuseGatewayError, sleep } from "../src/core/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
 import { KeyStore } from "../src/keystore.mjs";
 import { SessionLedger } from "../src/session-ledger.mjs";
-import { fetchQuota, formatQuota } from "../src/quota.mjs";
+import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
 

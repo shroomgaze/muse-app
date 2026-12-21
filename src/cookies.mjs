@@ -2,8 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, w
 import { dirname } from "node:path";
 import { COOKIE_FILE, HOME } from "./config.mjs";
 import { clearBrowserCookieCache, readBrowserCookie } from "./browser-cookies.mjs";
-
-export class MuseAuthError extends Error {}
+import { MuseAuthError } from "./core/errors.mjs";
 
 /** Parse a cookie input: Cookie header, bare hatch_sess value, JSON, or Netscape cookie jar. */
 export function parseCookieInput(input) {

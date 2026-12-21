@@ -6,10 +6,10 @@ import {
   boolEnv, DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
   MODEL_NAME, MODEL_REASONING_EFFORTS, numEnv, reasoningEnabled, VERSION,
 } from "./config.mjs";
-import { MuseAuthError } from "./cookies.mjs";
+import { MuseAuthError } from "./core/errors.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "./core.mjs";
-import { MuseGatewayError } from "./link.mjs";
-import { MuseHttpError } from "./auth.mjs";
+import { MuseGatewayError } from "./core/link.mjs";
+import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
 import { RequestLog } from "./request-log.mjs";
 import { ThreadCache } from "./threads.mjs";

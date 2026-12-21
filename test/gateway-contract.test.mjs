@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startGateway } from "../src/gateway.mjs";
-import { MuseAuthError } from "../src/cookies.mjs";
-import { MuseGatewayError } from "../src/link.mjs";
+import { MuseAuthError } from "../src/core/errors.mjs";
+import { MuseGatewayError } from "../src/core/link.mjs";
 
 class FakeGateway {
   constructor(replies) { this.replies = [...replies]; this.sent = []; this.events = []; this.seq = 0; this.pending = []; this.closed = false; }

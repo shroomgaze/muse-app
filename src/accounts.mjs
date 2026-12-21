@@ -2,10 +2,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR } from "./config.mjs";
-import { fetchQuota } from "./quota.mjs";
-import { accessTokenFor } from "./auth.mjs";
+import { fetchQuota } from "./core/quota.mjs";
+import { accessTokenFor } from "./core/auth.mjs";
 import { parseCookieInput, findCookie } from "./cookies.mjs";
-import { MuseGateway } from "./link.mjs";
+import { MuseGateway } from "./core/link.mjs";
 
 /**
  * Load accounts from MUSE_APP_ACCOUNTS_FILE (or DATA_DIR/accounts.json).

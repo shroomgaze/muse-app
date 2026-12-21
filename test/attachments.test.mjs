@@ -5,7 +5,7 @@ import {
 } from "../src/attachments.mjs";
 import { serializeMessages } from "../src/prompt.mjs";
 import { completeChat } from "../src/core.mjs";
-import { MuseGateway } from "../src/link.mjs";
+import { MuseGateway } from "../src/core/link.mjs";
 import { responsesInputToMessages, convertResponsesRequest } from "../src/responses.mjs";
 import { startGateway } from "../src/gateway.mjs";
 

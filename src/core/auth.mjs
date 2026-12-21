@@ -1,5 +1,5 @@
-import { MUSE_API, MUSE_WEB, NOISE_HOST } from "./config.mjs";
-import { MuseAuthError } from "./cookies.mjs";
+import { MUSE_API, MUSE_WEB, NOISE_HOST } from "./constants.mjs";
+import { MuseAuthError } from "./errors.mjs";
 
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";

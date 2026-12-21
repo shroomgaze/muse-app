@@ -26,7 +26,7 @@ function loadDotEnv() {
 }
 loadDotEnv();
 
-export const VERSION = "0.9.3";
+export { VERSION, MUSE_WEB, MUSE_API, NOISE_HOST, QUOTA_URL } from "./core/constants.mjs";
 export const DEFAULT_MODEL = "muse-spark-1.3";
 export const MODEL_NAME = "Muse Spark 1.3";
 export const MODEL_INPUT_MODALITIES = ["text", "image", "audio", "video", "pdf"];
@@ -52,11 +52,6 @@ export const COOKIE_FILE = join(DATA_DIR, "cookie.txt");
 export const STATE_FILE = join(DATA_DIR, "state.json");
 export const IDENTITY_FILE = join(DATA_DIR, "identity.json");
 export const ERROR_LOG = join(DATA_DIR, "error.log");
-
-export const MUSE_WEB = "https://muse.ai";
-export const MUSE_API = "https://api.muse.ai";
-export const NOISE_HOST = "hatch.metaaivm.com";
-export const QUOTA_URL = "https://hatch-api.meta.ai/hatch/subscription";
 
 export const numEnv = (name, fallback) => {
   const raw = process.env[name];

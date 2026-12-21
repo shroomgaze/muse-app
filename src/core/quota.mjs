@@ -1,4 +1,4 @@
-import { QUOTA_URL } from "./config.mjs";
+import { QUOTA_URL } from "./constants.mjs";
 
 export class MuseQuotaError extends Error {
   constructor(message, status) {
