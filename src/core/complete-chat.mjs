@@ -1,19 +1,19 @@
 // Request orchestration: prompt building, Muse turn execution, repair loop,
 // structured output validation and OpenAI-shaped results.
 import { createHash, randomUUID } from "node:crypto";
-import { boolEnv, numEnv } from "./config.mjs";
-import { attachmentError, DEFAULT_INLINE_ATTACHMENT_BYTES } from "./core/attachments.mjs";
-import { newId } from "./core/prompt.mjs";
-import { parseReply, protocolSignal } from "./core/reply.mjs";
-import { waitForReply } from "./core/link.mjs";
-import { MuseReplyError } from "./core/errors.mjs";
-import { buildPrompt, MAX_BATCH, MAX_REPAIRS, normalizeToolChoice, normalizeTools, protocolHeader, repairInstruction, validateStructured } from "./core/protocol.mjs";
+import { attachmentError, DEFAULT_INLINE_ATTACHMENT_BYTES } from "./attachments.mjs";
+import { newId } from "./prompt.mjs";
+import { parseReply, protocolSignal } from "./reply.mjs";
+import { waitForReply } from "./link.mjs";
+import { MuseReplyError } from "./errors.mjs";
+import { buildPrompt, MAX_BATCH, MAX_REPAIRS, normalizeToolChoice, normalizeTools, protocolHeader, repairInstruction, validateStructured } from "./protocol.mjs";
 
 const estimateTokens = (text) => Math.ceil(String(text ?? "").length / 4);
 
 /**
  * Execute one chat completion against Muse.
- * options: gateway, signal, keepThreads, timeoutMs, sessionId? (for tests/callers)
+ * options: gateway, signal, timeoutMs, sessionId?, threadCache?, sessionKey?,
+ * maxPromptChars?, inlineFileMaxBytes?, statusDelayMs?, oneshotTtlMs?
  * Returns { text, toolCalls?, finishReason, usage, sessionId, rawReply, structured? }
  */
 export async function completeChat(options) {
@@ -44,7 +44,7 @@ export async function completeChat(options) {
     throw new MuseReplyError("response_format json_schema requires a schema", { code: "invalid_request", status: 400 });
   }
   const parallel = request.parallel_tool_calls !== false;
-  const timeoutMs = options.timeoutMs ?? numEnv("MUSE_APP_REPLY_TIMEOUT", 240) * 1000;
+  const timeoutMs = options.timeoutMs ?? 240_000;
   const headerText = protocolHeader({ tools, toolChoice, responseFormat: effectiveFormat, parallel });
   const headerKey = createHash("sha256").update(headerText).digest("hex");
   let cacheHit = null;
@@ -63,13 +63,13 @@ export async function completeChat(options) {
       if (pinned) cacheHit = { ...pinned, resync: true };
     }
   }
-  const fullPrompt = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, resync: Boolean(cacheHit?.resync), maxChars: numEnv("MUSE_APP_MAX_PROMPT_CHARS", 180_000) });
+  const fullPrompt = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, resync: Boolean(cacheHit?.resync), maxChars: options.maxPromptChars ?? 180_000 });
   const deltaMessages = cacheHit && !cacheHit.resync && rawMessages.length > cacheHit.messagesCount ? rawMessages.slice(cacheHit.messagesCount) : null;
   const promptData = deltaMessages
-    ? buildPrompt({ messages: deltaMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, update: true, maxChars: numEnv("MUSE_APP_MAX_PROMPT_CHARS", 180_000) })
+    ? buildPrompt({ messages: deltaMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, update: true, maxChars: options.maxPromptChars ?? 180_000 })
     : fullPrompt;
   const { prompt, attachments } = promptData;
-  const inlineMax = numEnv("MUSE_APP_INLINE_FILE_MAX_BYTES", DEFAULT_INLINE_ATTACHMENT_BYTES);
+  const inlineMax = options.inlineFileMaxBytes ?? DEFAULT_INLINE_ATTACHMENT_BYTES;
   const sentAttachments = [];
   for (const attachment of attachments) {
     const data = Buffer.from(attachment.data_base64, "base64");
@@ -119,7 +119,8 @@ export async function completeChat(options) {
   const statusGate = (() => {
     const seen = new Set();
     const queue = [];
-    let flushed = numEnv("MUSE_APP_STATUS_DELAY_MS", 2_500) <= 0;
+    const statusDelayMs = options.statusDelayMs ?? 2_500;
+    let flushed = statusDelayMs <= 0;
     let timer = null;
     const generic = /^(planning next step|thinking|is working|is responding|working|responding)[.…]*$/i;
     const flush = () => { flushed = true; for (const t of queue.splice(0)) options.onStatus?.(t); };
@@ -130,7 +131,7 @@ export async function completeChat(options) {
         seen.add(text);
         if (flushed) { options.onStatus(text); return; }
         queue.push(text);
-        if (!timer) { timer = setTimeout(flush, numEnv("MUSE_APP_STATUS_DELAY_MS", 2_500)); timer.unref?.(); }
+        if (!timer) { timer = setTimeout(flush, statusDelayMs); timer.unref?.(); }
       },
       close() { if (timer) clearTimeout(timer); queue.length = 0; },
     };
@@ -239,7 +240,7 @@ export async function completeChat(options) {
   // extraction, evaluation): never cache them, delete the side chat as soon
   // as the reply lands. MUSE_APP_ONESHOT_TTL_MS=0 extends that to every
   // no-tool call. A prefix-cache hit is a real continuation, never ephemeral.
-  const oneshotTtlMs = numEnv("MUSE_APP_ONESHOT_TTL_MS", 60_000);
+  const oneshotTtlMs = options.oneshotTtlMs ?? 60_000;
   const ephemeral = !tools.length && !cacheHit && (oneshotTtlMs <= 0 || Boolean(effectiveFormat));
   if (options.threadCache && !ephemeral) {
     const remembered = options.threadCache.remember({
@@ -280,7 +281,4 @@ export async function completeChat(options) {
   };
 }
 
-export function shouldDeleteThreads() {
-  return !boolEnv("MUSE_APP_KEEP_THREADS", false);
-}
 

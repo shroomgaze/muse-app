@@ -4,7 +4,7 @@ import {
   canonicalBase64, mimeForFilename, isTextMime, isTextExtension, parseDataUrl,
 } from "../src/core/attachments.mjs";
 import { serializeMessages } from "../src/core/prompt.mjs";
-import { completeChat } from "../src/core.mjs";
+import { completeChat } from "../src/core/complete-chat.mjs";
 import { MuseGateway } from "../src/core/link.mjs";
 import { responsesInputToMessages, convertResponsesRequest } from "../src/responses.mjs";
 import { startGateway } from "../src/gateway.mjs";
@@ -147,12 +147,10 @@ test("completeChat sends inline multimodal items to Muse and uploads large attac
   assert.equal(items[2].mime_type, "audio/wav");
   assert.equal(items[2].data_base64, "UklGRg==");
 
-  const previous = process.env.MUSE_APP_INLINE_FILE_MAX_BYTES;
-  process.env.MUSE_APP_INLINE_FILE_MAX_BYTES = "3";
-  try {
+  {
     const uploadGateway = new FakeGateway();
     await completeChat({
-      gateway: uploadGateway,
+      gateway: uploadGateway, inlineFileMaxBytes: 3,
       request: {
         model: "muse-spark-1.3",
         messages: [{ role: "user", content: [{ type: "file", file: { filename: "big.pdf", file_data: "data:application/pdf;base64,AAAAAA==" } }] }],
@@ -166,9 +164,6 @@ test("completeChat sends inline multimodal items to Muse and uploads large attac
     assert.equal(ref.mime_type, "application/pdf");
     assert.equal(ref.path, "workspace/user/files/uploaded_big.pdf");
     assert.equal(ref.filename, "big.pdf");
-  } finally {
-    if (previous === undefined) delete process.env.MUSE_APP_INLINE_FILE_MAX_BYTES;
-    else process.env.MUSE_APP_INLINE_FILE_MAX_BYTES = previous;
   }
 });
 

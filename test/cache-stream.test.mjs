@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { completeChat } from "../src/core.mjs";
+import { completeChat } from "../src/core/complete-chat.mjs";
 import { startGateway } from "../src/gateway.mjs";
 import { ThreadCache } from "../src/core/threads.mjs";
 
@@ -132,11 +132,10 @@ test("structured no-tool auxiliaries are ephemeral and never cached", async () =
 });
 
 test("no-tool one-shot calls get the short cache TTL", async () => {
-  process.env.MUSE_APP_ONESHOT_TTL_MS = "60000";
   let now = 1_000_000;
   const cache = new ThreadCache({ ttlMs: 600_000, now: () => now });
   const gw = new FakeGateway(["title"]);
-  const result = await completeChat({ gateway: gw, threadCache: cache, request: { messages: [{ role: "user", content: "name this chat" }] } });
+  const result = await completeChat({ gateway: gw, threadCache: cache, oneshotTtlMs: 60_000, request: { messages: [{ role: "user", content: "name this chat" }] } });
   assert.equal(result.cached, false);
   now += 61_000;
   assert.deepEqual(cache.prune(), [result.sessionId], "auxiliary side chat expires after the one-shot TTL, not the full TTL");
@@ -225,12 +224,11 @@ class SubscriptionGateway extends FakeGateway {
 }
 
 test("completeChat streams subscription deltas and forwards Muse activity status", async () => {
-  process.env.MUSE_APP_STATUS_DELAY_MS = "0";
   const gw = new SubscriptionGateway(['{"type":"final","text":"Real answer"}']);
   const deltas = [];
   const statuses = [];
   const result = await completeChat({
-    gateway: gw, timeoutMs: 5000, onTextDelta: (delta) => deltas.push(delta),
+    gateway: gw, timeoutMs: 5000, statusDelayMs: 0, onTextDelta: (delta) => deltas.push(delta),
     onStatus: (status) => statuses.push(status),
     request: { messages: [{ role: "user", content: "hi" }] },
   });

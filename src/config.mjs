@@ -64,3 +64,19 @@ export const boolEnv = (name, fallback = false) => {
   if (raw === undefined || raw === "") return fallback;
   return !["0", "false", "off", "no"].includes(raw.trim().toLowerCase());
 };
+
+/** Side chats are deleted by default; MUSE_APP_KEEP_THREADS=1 opts out. */
+export function shouldDeleteThreads() {
+  return !boolEnv("MUSE_APP_KEEP_THREADS", false);
+}
+
+/** Environment-backed options for the shared-core completeChat engine. */
+export function coreEnvOptions() {
+  return {
+    timeoutMs: numEnv("MUSE_APP_REPLY_TIMEOUT", 240) * 1000,
+    maxPromptChars: numEnv("MUSE_APP_MAX_PROMPT_CHARS", 180_000),
+    inlineFileMaxBytes: numEnv("MUSE_APP_INLINE_FILE_MAX_BYTES", 9 * 1024 * 1024),
+    statusDelayMs: numEnv("MUSE_APP_STATUS_DELAY_MS", 2_500),
+    oneshotTtlMs: numEnv("MUSE_APP_ONESHOT_TTL_MS", 60_000),
+  };
+}

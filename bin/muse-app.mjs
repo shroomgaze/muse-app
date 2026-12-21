@@ -10,8 +10,8 @@ import { clearSavedCookie, findCookie, parseCookieInput, saveCookie } from "../s
 import { MuseAuthError, MuseReplyError } from "../src/core/errors.mjs";
 import { readBrowserCookie } from "../src/browser-cookies.mjs";
 import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } from "../src/core/attachments.mjs";
-import { DATA_DIR, DEFAULT_MODEL, MODEL_NAME, VERSION } from "../src/config.mjs";
-import { completeChat, shouldDeleteThreads } from "../src/core.mjs";
+import { coreEnvOptions, DATA_DIR, DEFAULT_MODEL, MODEL_NAME, shouldDeleteThreads, VERSION } from "../src/config.mjs";
+import { completeChat } from "../src/core/complete-chat.mjs";
 import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/core/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
@@ -351,7 +351,7 @@ async function cmdAsk(flags, positional) {
       for (;;) {
         rounds++;
         const result = await completeChat({
-          gateway, timeoutMs, onSession,
+          gateway, ...coreEnvOptions(), timeoutMs, onSession,
           request: { model, messages, tools: local.definitions, tool_choice: "auto", parallel_tool_calls: true },
         });
         usage = result.usage;
@@ -373,7 +373,7 @@ async function cmdAsk(flags, positional) {
       }
     } else {
       const result = await completeChat({
-        gateway, timeoutMs, onTextDelta, onSession,
+        gateway, ...coreEnvOptions(), timeoutMs, onTextDelta, onSession,
         request: { model, messages, response_format: responseFormat },
       });
       usage = result.usage;

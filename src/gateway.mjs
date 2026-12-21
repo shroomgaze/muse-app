@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   boolEnv, DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
-  MODEL_NAME, MODEL_REASONING_EFFORTS, numEnv, reasoningEnabled, VERSION,
+  MODEL_NAME, MODEL_REASONING_EFFORTS, numEnv, reasoningEnabled, shouldDeleteThreads, VERSION, coreEnvOptions,
 } from "./config.mjs";
 import { MuseAuthError, MuseReplyError } from "./core/errors.mjs";
-import { completeChat, shouldDeleteThreads } from "./core.mjs";
+import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
@@ -236,6 +236,7 @@ export function startGateway(options = {}) {
   });
   const resolveForSweep = async () => {
     const gateway = await resolveGateway();
+    sessions.lastGateway = gateway;
     return gateway;
   };
   const runPinned = (sessionKey, fn) => sessions.runPinned(sessionKey, fn);
@@ -397,7 +398,7 @@ export function startGateway(options = {}) {
           const sessionKey = sessionKeyOf(req, body);
           if (sessionKey) meta.session = true;
           result = await runPinned(Array.isArray(body.tools) && body.tools.length ? sessionKey : null, () => completeChat({
-            gateway, request: { ...body, model }, threadCache, onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
+            gateway, request: { ...body, model }, threadCache, ...coreEnvOptions(), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
           }));
         } catch (e) {
           if (abort.signal.aborted) { status = 499; return; }
@@ -526,7 +527,7 @@ export function startGateway(options = {}) {
           const sessionKey = sessionKeyOf(req, body);
           if (sessionKey) meta.session = true;
           result = await runPinned(Array.isArray(chatRequest.tools) && chatRequest.tools.length ? sessionKey : null, () => completeChat({
-            gateway, request: chatRequest, threadCache, onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
+            gateway, request: chatRequest, threadCache, ...coreEnvOptions(), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
           }));
         } catch (e) {
           if (abort.signal.aborted) { status = 499; return; }

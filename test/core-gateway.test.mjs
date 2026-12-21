@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { completeChat } from "../src/core.mjs";
+import { completeChat } from "../src/core/complete-chat.mjs";
 import { MuseReplyError } from "../src/core/errors.mjs";
 import { startGateway } from "../src/gateway.mjs";
 
