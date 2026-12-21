@@ -1,0 +1,38 @@
+name: Bug report
+description: Something is broken
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Redact cookies and tokens from any logs before posting."
+  - type: dropdown
+    id: frontend
+    attributes:
+      label: Frontend
+      options: [Gateway (HTTP), CLI, Pi, OpenCode, Antigravity / MCP, Other]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: muse-app version, Node version, OS
+      placeholder: "muse-app 0.9.4, node 22.x, macOS 15"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour (redacted logs welcome)
+    validations:
+      required: true

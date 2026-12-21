@@ -384,3 +384,7 @@ One shared core with native frontends for coding-agent harnesses (Pi and OpenCod
 ## License
 
 MIT. Not affiliated with Muse.
+
+## Contributing
+
+Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup, architecture, and design rules, [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md) for private vulnerability reporting.

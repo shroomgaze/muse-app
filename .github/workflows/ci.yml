@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Syntax check
+        run: |
+          for f in bin/*.mjs src/*.mjs src/core/*.mjs extensions/pi/*.mjs extensions/opencode/*.mjs scripts/*.mjs; do
+            node --check "$f"
+          done
+      - name: Validate plugin manifests
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('extensions/antigravity/plugin.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('extensions/antigravity/mcp_config.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('extensions/pi/package.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('extensions/opencode/package.json','utf8'))"
+      - name: Test
+        run: npm test
