@@ -69,14 +69,14 @@ map one harness session to one Muse side chat.
 6. ✅ Acceptance tests: fresh-session hello, auxiliary cleanup, idle
    release and resume, parallel sessions, compaction resync
    (`test/acceptance.test.mjs`).
-7. Unified state and config with one-time migration from existing
-   per-frontend locations.
+7. ✅ Unified state and config with one-time migration from existing
+   per-frontend locations (`DATA_DIR/config.json`, `src/migrate.mjs`).
 
 ## Status
 
-The gateway and CLI are usable today. Phases 1-6 are done: contract
+The gateway and CLI are usable today. All phases are done: contract
 fixtures in `fixtures/contract/`; transport, protocol, session manager,
 and completion engine in `src/core/` with no imports outside the core;
 Pi and OpenCode extensions in `extensions/` over the in-process engine.
-Next is phase 7, unified state and config. Package names above are reserved
+ Package names above are reserved
 targets; until they are published, install from source.

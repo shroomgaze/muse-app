@@ -1,6 +1,6 @@
 {
   "name": "opencode-muse-app",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Talk to your Muse personal agent from OpenCode, in-process over the shared muse-app core.",
   "license": "MIT",
   "keywords": ["opencode", "provider", "muse"],

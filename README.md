@@ -322,6 +322,16 @@ Stored keys live in `DATA_DIR/keys.json` as SHA-256 hashes with mode `0600`. Env
 
 ## Configuration
 
+All frontends (gateway, CLI, Pi and OpenCode extensions) share one state
+directory (`~/.config/muse-app`) and one optional config file,
+`DATA_DIR/config.json`, with camelCase keys mirroring the variables below
+(`threadTtlMs`, `threadCacheMax`, `oneshotTtlMs`, `statusDelayMs`,
+`maxPromptChars`, `inlineFileMaxBytes`, `replyTimeoutSeconds`,
+`keepThreads`, `threadCache`). Environment variables win over the file.
+On first run, state from the legacy per-frontend location
+(`~/.pi/agent/muse`) is copied in once; existing files are never
+overwritten and the legacy copy is kept.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `MUSE_COOKIE` | — | Cookie value or file path override |
