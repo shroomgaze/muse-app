@@ -25,7 +25,8 @@ Your Muse cloud agent
 ## Model
 
 One model ID is exposed: `muse-spark-1.3`, with display name **Muse Spark 1.3** (`name` and `display_name` in
-`GET /v1/models` and `GET /v1/models/:id`), served by your personal Muse web agent.
+`GET /v1/models` and `GET /v1/models/:id`), served by your personal Muse web agent. Model metadata also lists
+`input_modalities: ["text", "image", "audio", "video", "pdf"]` and `output_modalities: ["text"]`.
 The gateway accepts the `model` field for client compatibility and echoes it back, but all requests run on the
 same upstream agent.
 
@@ -39,6 +40,12 @@ same upstream agent.
   - Tool calling emulation (`tools`, `tool_choice`, `parallel_tool_calls`) with JSON Schema validation and bounded repair prompts
   - Structured outputs (`response_format` on Chat Completions, `text.format` on Responses) with validation and bounded repair
   - OpenAI-shaped errors and estimated token usage
+- **Multimodal inputs**
+  - Text, images, audio, video, and PDFs are attached inline as data URLs or base64
+  - Chat Completions: `text`, `image_url`, `file`, `input_audio`
+  - Responses: `input_text`, `input_image`, `input_file`, `input_audio`, `video_url` / `input_video`
+  - Small attachments stay inline; files above 9 MiB are uploaded chunked to the Muse VM workspace (up to 100 MB)
+  - Remote HTTP(S) attachment URLs are not fetched; inline data is required
 - **Streaming**
   - Plain-text replies stream through Muse's `/chat/subscribe` channel as token deltas (SSE `chat.completion.chunk` or Responses events)
   - Tool-call and structured-output modes are buffered, validated, and then emitted in the same SSE format
@@ -114,6 +121,9 @@ muse-app ask "Return JSON with color blue" \
   --schema '{"type":"object","properties":{"color":{"type":"string"}},"required":["color"]}'
 muse-app ask --tools readonly --cwd . --verbose "Read package.json and tell me the package name"
 muse-app ask "Describe this screenshot" -i ./shot.png
+muse-app ask "Summarize this PDF" -f ./report.pdf
+muse-app ask "Transcribe or describe this audio" -f ./clip.mp3
+muse-app ask "Describe this video" -f ./clip.mp4
 muse-app ask "Summarize this file" -f ./notes.md --json
 muse-app ask --no-stream -o review.md "Write a short review"
 muse-app quota
@@ -148,6 +158,31 @@ curl -N http://127.0.0.1:18765/v1/chat/completions \
 Send OpenAI `tools`. The gateway returns `tool_calls` with `finish_reason: "tool_calls"`. Execute them locally, then send back the assistant `tool_calls` message followed by `role: "tool"` messages. `tool_choice: "none"` disables tools; `"required"` or a named tool forces a tool call and returns an error (`tool_call_required`) if Muse refuses after repairs.
 
 `response_format` supports `{"type":"json_object"}` and `{"type":"json_schema", "json_schema": {"name": ..., "schema": ...}}`. Invalid replies trigger up to 2 repair prompts before an error is returned.
+
+### Multimodal inputs
+
+Chat Completions content parts can include `image_url`, `file`, and `input_audio`; Responses accepts
+`input_image`, `input_file`, `input_audio`, and `video_url`/`input_video`. Inline attachments use data URLs
+(`data:<mime>;base64,...`) or raw base64 with a filename/MIME type:
+
+```json
+{
+  "role": "user",
+  "content": [
+    { "type": "text", "text": "Summarize this PDF and the image." },
+    { "type": "file", "file": { "filename": "report.pdf", "file_data": "data:application/pdf;base64,JVBERi0=" } },
+    { "type": "image_url", "image_url": { "url": "data:image/png;base64,AAAA" } }
+  ]
+}
+```
+
+Attachments up to `MUSE_APP_INLINE_FILE_MAX_BYTES` (default 9 MiB) are sent inline with the chat message. Larger
+files (up to 100 MB) are uploaded to the Muse VM workspace in 512 KiB chunks and referenced as a file attachment.
+Each attachment is capped at 100 MB and 16 attachments are allowed per request. Remote attachment URLs are not
+fetched.
+
+The optional `MUSE_APP_MAX_BODY_BYTES` setting (default 32 MiB) limits the gateway HTTP request body, including
+base64 attachment data; raise it for larger inline uploads.
 
 ### Responses API
 
@@ -236,6 +271,8 @@ Stored keys live in `DATA_DIR/keys.json` as SHA-256 hashes with mode `0600`. Env
 | `MUSE_APP_THREAD_CACHE_MAX` | `24` | Maximum cached Muse sessions |
 | `MUSE_APP_THREAD_TTL_MS` | `600000` | Cached session TTL in milliseconds |
 | `MUSE_APP_KEEP_THREADS` | `0` | Set `1` to avoid deleting Muse side chats |
+| `MUSE_APP_MAX_BODY_BYTES` | `33554432` | Gateway HTTP request body limit (base64 attachments included) |
+| `MUSE_APP_INLINE_FILE_MAX_BYTES` | `9437184` | Attachments above this raw size upload to the Muse VM workspace |
 | `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable local browser cookie import during login |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
 

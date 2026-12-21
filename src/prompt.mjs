@@ -1,5 +1,10 @@
 // OpenAI messages / tools -> Muse prompt text and inline attachments.
 import { randomUUID } from "node:crypto";
+import {
+  attachmentError, attachmentLabel, attachmentTypeForMime, audioMimeForFormat,
+  canonicalBase64, extForMime, MAX_ATTACHMENTS, mimeForFilename, normalizeMime,
+  parseDataUrl, sanitizeFilename,
+} from "./attachments.mjs";
 
 const DEFAULT_TOOL_RESULT_CAP = 60_000;
 
@@ -12,10 +17,35 @@ export function contentText(content) {
     .join("\n");
 }
 
-function parseDataUrl(url) {
-  const match = /^data:([^;,]+)?(?:;base64)?,(.*)$/s.exec(url);
-  if (!match || !/base64/i.test(url.slice(0, url.indexOf(",")))) return undefined;
-  return { mime: match[1] || "application/octet-stream", data: match[2] };
+function addAttachment(attachments, { mime, data, filename, fallbackPrefix = "file", requireImage = false }) {
+  const normalized = normalizeMime(mime) || mimeForFilename(filename);
+  if (requireImage && !normalized.startsWith("image/")) {
+    throw attachmentError(`image parts must use an image MIME type (got ${normalized}).`);
+  }
+  if (attachments.length >= MAX_ATTACHMENTS) {
+    throw attachmentError(`Too many attachments (max ${MAX_ATTACHMENTS}).`);
+  }
+  const name = sanitizeFilename(filename, normalized, { prefix: fallbackPrefix, index: attachments.length + 1 });
+  const { base64 } = canonicalBase64(data, { what: `attachment ${name}` });
+  const attachment = {
+    type: attachmentTypeForMime(normalized),
+    mime_type: normalized,
+    data_base64: base64,
+    filename: name,
+  };
+  attachments.push(attachment);
+  return attachment;
+}
+
+function isRemoteUrl(value) {
+  return /^https?:\/\//i.test(String(value ?? ""));
+}
+
+function firstString(...values) {
+  for (const value of values) {
+    if (typeof value === "string" && value.length) return value;
+  }
+  return undefined;
 }
 
 export function extractContentParts(content, attachments) {
@@ -24,27 +54,102 @@ export function extractContentParts(content, attachments) {
   const lines = [];
   for (const part of content) {
     if (!part || typeof part !== "object") continue;
-    if ((part.type === "text" || part.type === "input_text") && typeof part.text === "string") {
+    if ((part.type === "text" || part.type === "input_text" || part.type === "output_text") && typeof part.text === "string") {
       lines.push(part.text);
     } else if (part.type === "image_url" || part.type === "input_image") {
       const raw = part.image_url ?? part.url ?? part.image;
-      const url = typeof raw === "string" ? raw : raw?.url;
-      if (typeof url !== "string") { lines.push("[image omitted: invalid image reference]"); continue; }
+      const url = typeof raw === "string" ? raw : raw?.url ?? raw?.data;
+      if (typeof url !== "string" || !url) { lines.push("[image omitted: invalid image reference]"); continue; }
       if (url.startsWith("data:")) {
         const parsed = parseDataUrl(url);
-        if (parsed) {
-          const ext = parsed.mime.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "img";
-          const filename = `image-${attachments.length + 1}.${ext}`;
-          attachments.push({ type: "image", mime_type: parsed.mime, data_base64: parsed.data, filename });
-          lines.push(`[image attached: ${filename}]`);
-        } else {
-          lines.push("[image omitted: invalid data URL]");
-        }
-      } else {
+        const attachment = addAttachment(attachments, {
+          mime: parsed.mime, data: parsed.data, filename: firstString(part.filename, raw?.filename),
+          fallbackPrefix: "image", requireImage: true,
+        });
+        lines.push(attachmentLabel(attachment.mime_type, attachment.filename));
+      } else if (isRemoteUrl(url)) {
         lines.push("[image URL omitted by muse-app; send a data URL or base64 image]");
+      } else {
+        lines.push("[image omitted: invalid image reference]");
       }
     } else if (part.type === "file" || part.type === "input_file") {
-      lines.push(`[file omitted: ${part.filename ?? "file"}; pass text inline]`);
+      const fileObject = part.file && typeof part.file === "object" ? part.file : {};
+      const filename = firstString(fileObject.filename, part.filename, fileObject.name, part.name);
+      const declaredMime = firstString(fileObject.mime_type, fileObject.mimeType, part.mime_type, part.mimeType);
+      if (part.file_id ?? fileObject.file_id) {
+        lines.push("[file omitted: file_id references are not supported; send inline data]");
+        continue;
+      }
+      const rawData = firstString(
+        fileObject.file_data, fileObject.data, part.file_data, part.data,
+        typeof part.file === "string" ? part.file : undefined,
+      );
+      const rawUrl = firstString(fileObject.file_url, fileObject.url, part.file_url, part.url);
+      const source = rawData ?? rawUrl;
+      if (!source) { lines.push(`[file omitted: ${filename ?? "file"}; missing file data]`); continue; }
+      if (source.startsWith("data:")) {
+        const parsed = parseDataUrl(source);
+        const attachment = addAttachment(attachments, {
+          mime: parsed.mime || normalizeMime(declaredMime) || mimeForFilename(filename),
+          data: parsed.data, filename: filename ?? undefined, fallbackPrefix: "file",
+        });
+        lines.push(attachmentLabel(attachment.mime_type, attachment.filename));
+      } else if (isRemoteUrl(source)) {
+        lines.push("[file URL omitted by muse-app; send a data URL or base64 file]");
+      } else {
+        const mime = normalizeMime(declaredMime) || mimeForFilename(filename);
+        if (mime === "application/octet-stream" && !filename) {
+          throw attachmentError("File attachment needs a filename, mime_type, or data URL MIME type.");
+        }
+        const attachment = addAttachment(attachments, {
+          mime, data: source, filename: filename ?? undefined, fallbackPrefix: "file",
+        });
+        lines.push(attachmentLabel(attachment.mime_type, attachment.filename));
+      }
+    } else if (part.type === "input_audio" || part.type === "audio") {
+      const candidate = typeof part.input_audio === "object" && part.input_audio ? part.input_audio
+        : typeof part.audio === "object" && part.audio ? part.audio : part;
+      const raw = firstString(
+        candidate.data, candidate.file_data, part.data, part.file_data,
+        typeof part.input_audio === "string" ? part.input_audio : undefined,
+        typeof part.audio === "string" ? part.audio : undefined,
+      );
+      const rawUrl = firstString(candidate.url, candidate.file_url, part.url, part.file_url);
+      const format = firstString(candidate.format, part.format)?.toLowerCase().replace(/^\./, "");
+      const declaredMime = firstString(candidate.mime_type, part.mime_type, candidate.mimeType, part.mimeType);
+      const filename = firstString(candidate.filename, part.filename);
+      const source = raw ?? rawUrl;
+      if (!source) { lines.push("[audio omitted: missing audio data]"); continue; }
+      if (isRemoteUrl(source)) { lines.push("[audio URL omitted by muse-app; send a data URL or base64 audio]"); continue; }
+      let mime;
+      let data;
+      if (source.startsWith("data:")) {
+        const parsed = parseDataUrl(source);
+        mime = normalizeMime(declaredMime) || parsed.mime || audioMimeForFormat(format);
+        data = parsed.data;
+      } else {
+        mime = normalizeMime(declaredMime) || audioMimeForFormat(format);
+        data = source;
+      }
+      const fallbackName = filename ?? `audio-${attachments.length + 1}.${format || extForMime(mime) || "wav"}`;
+      const attachment = addAttachment(attachments, {
+        mime, data, filename: fallbackName, fallbackPrefix: "audio",
+      });
+      lines.push(attachmentLabel(attachment.mime_type, attachment.filename));
+    } else if (part.type === "video_url" || part.type === "input_video") {
+      const raw = part.video_url ?? part.input_video ?? part.url ?? part.data;
+      const url = typeof raw === "string" ? raw : raw?.url ?? raw?.data ?? raw?.file_data;
+      const declaredMime = firstString(part.mime_type, part.mimeType);
+      const filename = firstString(part.filename, raw?.filename);
+      if (typeof url !== "string" || !url) { lines.push("[video omitted: missing video data]"); continue; }
+      if (isRemoteUrl(url)) { lines.push("[video URL omitted by muse-app; send a data URL or base64 video]"); continue; }
+      if (!url.startsWith("data:")) { lines.push("[video omitted: send a data URL or base64 video]"); continue; }
+      const parsed = parseDataUrl(url);
+      const attachment = addAttachment(attachments, {
+        mime: normalizeMime(declaredMime) || parsed.mime || "video/mp4",
+        data: parsed.data, filename: filename ?? undefined, fallbackPrefix: "video",
+      });
+      lines.push(attachmentLabel(attachment.mime_type, attachment.filename));
     }
   }
   return lines.join("\n");

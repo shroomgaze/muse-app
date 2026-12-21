@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { accessTokenFor, fetchVms } from "../src/auth.mjs";
 import { AccountPool, loadAccounts } from "../src/accounts.mjs";
 import { clearSavedCookie, findCookie, MuseAuthError, parseCookieInput, saveCookie } from "../src/cookies.mjs";
 import { readBrowserCookie } from "../src/browser-cookies.mjs";
+import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } from "../src/attachments.mjs";
 import { DATA_DIR, DEFAULT_MODEL, MODEL_NAME, VERSION } from "../src/config.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "../src/core.mjs";
 import { startGateway } from "../src/gateway.mjs";
@@ -41,8 +42,8 @@ ask options:
   --max-turns <n>         Max tool rounds with --tools readonly (default 8)
   --stream / --no-stream  Stream plain-text output (default: stream)
   -o, --output <path>     Write the result to a file instead of stdout
-  -f, --file <path>       Include a local text file in the prompt
-  -i, --image <path>      Attach a local image
+  -f, --file <path>       Include a text file, or attach PDF/audio/video/image (repeatable)
+  -i, --image <path>      Attach a local image (repeatable)
   --timeout <seconds>     Reply timeout (default ${process.env.MUSE_APP_REPLY_TIMEOUT || 240})
   --verbose               Print tool progress to stderr
   -h, --help              Show this help
@@ -57,6 +58,8 @@ Environment:
   MUSE_APP_DATA_DIR       State directory (default ~/.config/muse-app)
   MUSE_APP_KEEP_THREADS=1 Keep created Muse side chats
   MUSE_APP_NO_BROWSER_COOKIE=1 Disable local browser cookie auto-import
+  MUSE_APP_MAX_BODY_BYTES HTTP request body limit (default 32 MiB)
+  MUSE_APP_INLINE_FILE_MAX_BYTES Inline attachment threshold (default 9 MiB)
 `;
 
 function fail(message, code = 1) {
@@ -109,16 +112,6 @@ function parseArgs(argv) {
     }
   }
   return { flags, positional };
-}
-
-function mimeFor(file) {
-  const ext = extname(file).toLowerCase();
-  const map = {
-    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-    ".gif": "image/gif", ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown",
-    ".json": "application/json", ".csv": "text/csv", ".html": "text/html", ".xml": "application/xml",
-  };
-  return map[ext] ?? "application/octet-stream";
 }
 
 async function promptLine(question) {
@@ -242,6 +235,8 @@ function cmdModels(flags) {
         id, object: "model", owned_by: "muse",
         name: id === DEFAULT_MODEL ? MODEL_NAME : id,
         display_name: id === DEFAULT_MODEL ? MODEL_NAME : id,
+        input_modalities: ["text", "image", "audio", "video", "pdf"],
+        output_modalities: ["text"],
       })),
     }, null, 2) + "\n");
   } else {
@@ -256,12 +251,27 @@ async function buildMessages(flags, positional) {
   const images = flags.image ?? [];
   if (!prompt && !files.length && !images.length) throw new Error("No prompt provided. Pass a prompt, files, or pipe stdin.");
   let userText = prompt;
+  const attachmentParts = [];
+  const addDataPart = (path, stat, mime) => {
+    if (stat.size > MAX_ATTACHMENT_BYTES) throw new Error(`${basename(path)} is larger than ${Math.round(MAX_ATTACHMENT_BYTES / (1024 * 1024))} MiB`);
+    const dataUrl = `data:${mime};base64,${readFileSync(path).toString("base64")}`;
+    if (mime.startsWith("image/")) {
+      attachmentParts.push({ type: "image_url", image_url: { url: dataUrl } });
+    } else {
+      attachmentParts.push({ type: "file", file: { filename: basename(path), file_data: dataUrl, mime_type: mime } });
+    }
+  };
   for (const file of files) {
     const path = resolve(file);
     const stat = statSync(path);
     if (!stat.isFile()) throw new Error(`${file} is not a file`);
-    if (stat.size > 512 * 1024) throw new Error(`${file} is larger than 512 KiB; include a smaller excerpt`);
-    userText = `[File: ${basename(path)}]\n${readFileSync(path, "utf8")}\n[/File]\n\n${userText}`.trim();
+    const mime = mimeForFilename(path);
+    if (isTextMime(mime) || isTextExtension(path)) {
+      if (stat.size > 512 * 1024) throw new Error(`${file} is larger than 512 KiB; include a smaller excerpt`);
+      userText = `[File: ${basename(path)}]\n${readFileSync(path, "utf8")}\n[/File]\n\n${userText}`.trim();
+    } else {
+      addDataPart(path, stat, mime);
+    }
   }
   const messages = [];
   let system = flags.system;
@@ -270,18 +280,19 @@ async function buildMessages(flags, positional) {
     catch (e) { throw new Error(`Could not read --system-file: ${e.message}`); }
   }
   if (system) messages.push({ role: "system", content: String(system) });
-  if (images.length) {
-    const parts = [{ type: "text", text: userText || "Describe the attached image(s)." }];
-    for (const image of images) {
-      const path = resolve(image);
-      const stat = statSync(path);
-      if (!stat.isFile()) throw new Error(`${image} is not a file`);
-      if (stat.size > 8 * 1024 * 1024) throw new Error(`${image} is larger than 8 MiB`);
-      const mime = mimeFor(path);
-      if (!mime.startsWith("image/")) throw new Error(`${image} is not an image`);
-      parts.push({ type: "image_url", image_url: { url: `data:${mime};base64,${readFileSync(path).toString("base64")}` } });
-    }
-    messages.push({ role: "user", content: parts });
+  for (const image of images) {
+    const path = resolve(image);
+    const stat = statSync(path);
+    if (!stat.isFile()) throw new Error(`${image} is not a file`);
+    const mime = mimeForFilename(path);
+    if (!mime.startsWith("image/")) throw new Error(`${image} is not an image`);
+    addDataPart(path, stat, mime);
+  }
+  if (attachmentParts.length) {
+    messages.push({
+      role: "user",
+      content: [{ type: "text", text: userText || "Describe the attached content." }, ...attachmentParts],
+    });
   } else {
     messages.push({ role: "user", content: userText });
   }

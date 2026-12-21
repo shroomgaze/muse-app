@@ -13,8 +13,10 @@ const WAKE_POLL_MS = 1_500;
 const REQUEST_TIMEOUT_MS = Number(process.env.MUSE_APP_REQUEST_TIMEOUT_MS || 90_000);
 const MAX_INLINE_REQUEST = 64 * 1024;
 const REQUEST_CHUNK = 16 * 1024;
+const FS_CHUNK = 512 * 1024;
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 const APP_ID = "musegadget";
-const USER_AGENT = `MuseApp2API/${VERSION}`;
+const USER_AGENT = `MuseApp/${VERSION}`;
 
 export class MuseGatewayError extends Error {
   constructor(message, kind = "muse") {
@@ -258,6 +260,39 @@ export class MuseGateway {
     const ack = raw?.response ?? raw;
     if (!ack?.message_id) throw new MuseGatewayError(`Muse did not acknowledge the message: ${JSON.stringify(raw).slice(0, 160)}`);
     return { messageId: ack.message_id, sessionId: ack.session_id ?? sessionId };
+  }
+
+  /** Upload a local file into the Muse VM workspace and return its workspace path. */
+  async uploadFile({ data, filename = "file", signal } = {}) {
+    const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data ?? []);
+    if (!buffer.length) throw new Error("Cannot upload an empty file.");
+    if (buffer.length > MAX_UPLOAD_BYTES) throw new Error(`${filename} is larger than 100 MB.`);
+    const safe = String(filename).split(/[\\/]/).pop()?.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) || "file";
+    const dest = `workspace/user/files/${Date.now().toString(36)}_${randomUUID().slice(0, 8)}_${safe}`;
+    const chunks = Math.max(1, Math.ceil(buffer.length / FS_CHUNK));
+    const parent = "workspace/user/files/";
+    const staging = `${parent}.upload-${randomUUID().slice(0, 8)}.part`;
+    const target = chunks > 1 ? staging : dest;
+    for (let i = 0; i < chunks; i++) {
+      const slice = buffer.subarray(i * FS_CHUNK, (i + 1) * FS_CHUNK);
+      try {
+        await this.requestJson("POST", "/fs/write", {
+          method: "/fs/write", path: target, data_base64: slice.toString("base64"),
+          overwrite: i === 0, append: i !== 0, create_parent: i === 0,
+        }, signal);
+      } catch (e) {
+        if (chunks > 1 && i > 0) {
+          try { await this.requestJson("POST", "/fs/delete", { method: "/fs/delete", path: staging }, signal); } catch { /* ignore */ }
+        }
+        throw e;
+      }
+    }
+    if (chunks > 1) {
+      await this.requestJson("POST", "/fs/rename", {
+        method: "/fs/rename", source: staging, destination: dest, create_parent: true, overwrite: true,
+      }, signal);
+    }
+    return dest;
   }
 
   /**

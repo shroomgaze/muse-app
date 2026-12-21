@@ -2,7 +2,7 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { boolEnv, DEFAULT_MODEL, MODEL_NAME, numEnv, VERSION } from "./config.mjs";
+import { boolEnv, DEFAULT_MODEL, MODEL_INPUT_MODALITIES, MODEL_NAME, numEnv, VERSION } from "./config.mjs";
 import { MuseAuthError } from "./cookies.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "./core.mjs";
 import { MuseGatewayError } from "./link.mjs";
@@ -15,7 +15,7 @@ import {
   ResponseStore, ResponsesStreamer, writeSseEvent,
 } from "./responses.mjs";
 
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_BODY_BYTES = numEnv("MUSE_APP_MAX_BODY_BYTES", 32 * 1024 * 1024);
 const CREATED = 1735689600;
 const DASHBOARD_HTML = readFileSync(new URL("./dashboard.html", import.meta.url), "utf8");
 
@@ -60,6 +60,8 @@ function modelObject(id) {
     owned_by: "muse",
     name: displayName,
     display_name: displayName,
+    input_modalities: [...MODEL_INPUT_MODALITIES],
+    output_modalities: ["text"],
   };
 }
 

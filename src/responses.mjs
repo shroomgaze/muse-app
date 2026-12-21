@@ -43,6 +43,45 @@ function convertMessageContent(content, role) {
     } else if (part.type === "input_image") {
       const url = typeof part.image_url === "string" ? part.image_url : part.image_url?.url;
       if (url) parts.push({ type: "image_url", image_url: { url } });
+      else if (part.file_id) parts.push({ type: "image_url", image_url: { url: `file_id:${part.file_id}` } });
+    } else if (part.type === "input_file") {
+      const file = part.file && typeof part.file === "object" ? part.file : {};
+      const filename = part.filename ?? file.filename;
+      const fileData = part.file_data ?? file.file_data ?? part.data ?? file.data;
+      const fileUrl = part.file_url ?? file.file_url ?? part.url ?? file.url;
+      const mimeType = part.mime_type ?? file.mime_type ?? part.mimeType ?? file.mimeType;
+      const fileId = part.file_id ?? file.file_id;
+      const out = {};
+      if (filename) out.filename = filename;
+      if (fileData !== undefined) out.file_data = fileData;
+      if (fileUrl !== undefined) out.file_url = fileUrl;
+      if (mimeType) out.mime_type = mimeType;
+      if (fileId) out.file_id = fileId;
+      parts.push({ type: "file", file: out });
+    } else if (part.type === "input_audio" || part.type === "audio") {
+      const audio = part.input_audio && typeof part.input_audio === "object" ? part.input_audio
+        : part.audio && typeof part.audio === "object" ? part.audio : {};
+      const data = audio.data ?? part.data ?? (typeof part.input_audio === "string" ? part.input_audio : undefined);
+      const format = audio.format ?? part.format;
+      const rawUrl = audio.url ?? audio.file_url ?? part.url ?? part.file_url;
+      const out = {};
+      if (data !== undefined) out.data = data;
+      if (format !== undefined) out.format = format;
+      if (rawUrl !== undefined) out.url = rawUrl;
+      if (part.filename) out.filename = part.filename;
+      if (part.mime_type) out.mime_type = part.mime_type;
+      parts.push({ type: "input_audio", input_audio: out });
+    } else if (part.type === "video_url" || part.type === "input_video") {
+      const raw = part.video_url ?? part.input_video ?? part.url ?? part.data;
+      const url = typeof raw === "string" ? raw : raw?.url ?? raw?.data ?? raw?.file_data;
+      if (url) {
+        parts.push({
+          type: "video_url",
+          video_url: { url },
+          ...(part.filename ? { filename: part.filename } : {}),
+          ...(part.mime_type ? { mime_type: part.mime_type } : {}),
+        });
+      }
     } else if (part.type === "refusal" && typeof part.refusal === "string") {
       parts.push({ type: "text", text: part.refusal });
     }
@@ -107,6 +146,13 @@ export function responsesInputToMessages(input) {
     if (type === "input_text") {
       flushCalls();
       messages.push({ role: "user", content: String(item.text ?? "") });
+      continue;
+    }
+    if (["input_image", "input_file", "input_audio", "audio", "input_video", "video_url"].includes(type)) {
+      flushCalls();
+      const content = convertMessageContent([item], "user");
+      if (Array.isArray(content) && content.length) messages.push({ role: "user", content });
+      else if (typeof content === "string" && content) messages.push({ role: "user", content });
       continue;
     }
     // Unknown item types are ignored so future Responses metadata items do not break requests.

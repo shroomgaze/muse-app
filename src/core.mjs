@@ -2,6 +2,7 @@
 // structured output validation and OpenAI-shaped results.
 import { createHash, randomUUID } from "node:crypto";
 import { boolEnv, numEnv } from "./config.mjs";
+import { attachmentError, DEFAULT_INLINE_ATTACHMENT_BYTES } from "./attachments.mjs";
 import { fitPrompt, newId, parseJsonOutput, serializeMessages, toolDefinitionsForPrompt } from "./prompt.mjs";
 import { parseReply, protocolSignal } from "./reply.mjs";
 import { validateSchema } from "./schema.mjs";
@@ -160,6 +161,33 @@ export async function completeChat(options) {
     ? buildPrompt({ messages: deltaMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, update: true })
     : fullPrompt;
   const { prompt, attachments } = promptData;
+  const inlineMax = numEnv("MUSE_APP_INLINE_FILE_MAX_BYTES", DEFAULT_INLINE_ATTACHMENT_BYTES);
+  const sentAttachments = [];
+  for (const attachment of attachments) {
+    const data = Buffer.from(attachment.data_base64, "base64");
+    if (!data.length) throw attachmentError(`Attachment ${attachment.filename} is empty.`);
+    if (data.length <= inlineMax) {
+      sentAttachments.push({
+        type: attachment.type,
+        mime_type: attachment.mime_type,
+        data_base64: attachment.data_base64,
+        filename: attachment.filename,
+      });
+      continue;
+    }
+    if (typeof gateway.uploadFile !== "function") {
+      throw attachmentError(`Attachment ${attachment.filename} exceeds the inline limit (${inlineMax} bytes) and file upload is unavailable.`, 413);
+    }
+    const path = await gateway.uploadFile({
+      data, filename: attachment.filename, mimeType: attachment.mime_type, signal,
+    });
+    sentAttachments.push({
+      type: "file_ref",
+      mime_type: attachment.mime_type,
+      path,
+      filename: attachment.filename,
+    });
+  }
 
   const sessionId = options.sessionId ?? cacheHit?.sessionId ?? randomUUID();
   let baseline = options.baseline ?? cacheHit?.baselineSeq ?? 0;
@@ -170,7 +198,7 @@ export async function completeChat(options) {
   const streamPlain = Boolean(options.onTextDelta) && tools.length === 0 && !effectiveFormat;
 
   const sendTurn = async (text, { stream = false } = {}) => {
-    const sent = await gateway.sendChat({ text, items: [{ type: "text", text }, ...attachments], sessionId, signal });
+    const sent = await gateway.sendChat({ text, items: [{ type: "text", text }, ...sentAttachments], sessionId, signal });
     const onUpdate = stream
       ? (delta, full) => {
           if (/^\s*\{\s*"type"\s*:/.test(full)) return; // never stream a possible tool envelope

@@ -317,12 +317,12 @@ export class NoiseChannel {
 
   bodyChunk(streamId, data, end = false) {
     const chunk = new Writer().bytes(1, data).bool(2, end).done();
-    return this.#wrapRequest(new Writer().int(1, streamId).message(4, chunk).done());
+    return this.#wrapRequest(new Writer().int(1, streamId).bytes(4, chunk).done());
   }
 
   reset(streamId, reason = "cancelled") {
     const reset = new Writer().int(1, 1).string(2, reason).done();
-    return this.#wrapRequest(new Writer().int(1, streamId).message(5, reset).done());
+    return this.#wrapRequest(new Writer().int(1, streamId).bytes(5, reset).done());
   }
 
   /** Decrypt one WebSocket binary frame; returns a complete ServiceFrame or undefined for a partial chunk. */
