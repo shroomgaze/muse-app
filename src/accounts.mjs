@@ -6,11 +6,13 @@ import { fetchQuota } from "./core/quota.mjs";
 import { accessTokenFor } from "./core/auth.mjs";
 import { parseCookieInput, findCookie } from "./cookies.mjs";
 import { MuseGateway } from "./core/link.mjs";
+import { listDbAccounts, openDb, upsertDbAccount } from "./db.mjs";
 
 /**
- * Load accounts from MUSE_APP_ACCOUNTS_FILE (or DATA_DIR/accounts.json).
- * File shape: [{ "id": "acct-a", "label": "Main", "cookie": "hatch_sess=..." }]
- * or { "accounts": [...] }. Falls back to the saved/default cookie.
+ * Load Muse accounts from SQLite (DATA_DIR/muse-app.db). Legacy
+ * accounts.json is imported once; when the table is empty the
+ * saved/detected browser cookie is seeded as the "default" account so
+ * the dashboard always shows the account in use.
  */
 export function loadAccounts(options = {}) {
   const env = options.env ?? process.env;
@@ -18,28 +20,31 @@ export function loadAccounts(options = {}) {
   const file = env.MUSE_APP_ACCOUNTS_FILE?.trim()
     ? env.MUSE_APP_ACCOUNTS_FILE.trim().replace(/^~/, process.env.HOME ?? "")
     : join(dataDir, "accounts.json");
-  let list = [];
-  let fromFile = false;
-  if (existsSync(file)) {
+  const db = options.db ?? openDb(dataDir);
+  let list = listDbAccounts(db);
+  if (!list.length && existsSync(file)) {
     const raw = JSON.parse(readFileSync(file, "utf8"));
     const entries = Array.isArray(raw) ? raw : Array.isArray(raw?.accounts) ? raw.accounts : [];
-    list = entries.map((entry, index) => ({
-      id: String(entry.id || `account-${index + 1}`),
-      label: String(entry.label || entry.name || entry.id || `Account ${index + 1}`),
-      cookie: parseCookieInput(entry.cookie),
-      enabled: entry.enabled !== false,
-      weight: Number(entry.weight) > 0 ? Number(entry.weight) : 1,
-    }));
-    fromFile = true;
+    entries.forEach((entry, index) => {
+      const cookie = parseCookieInput(entry.cookie);
+      if (cookie) upsertDbAccount({
+        id: String(entry.id || `account-${index + 1}`),
+        label: String(entry.label || entry.name || entry.id || `Account ${index + 1}`),
+        cookie, enabled: entry.enabled !== false,
+        weight: Number(entry.weight) > 0 ? Number(entry.weight) : 1,
+      }, db);
+    });
+    list = listDbAccounts(db);
   }
   if (!list.length) {
     let cookie;
     try { cookie = findCookie(); } catch { cookie = undefined; }
     if (cookie) {
-      list = [{ id: "default", label: "Default", cookie, enabled: true, weight: 1 }];
+      upsertDbAccount({ id: "default", label: "Default", cookie }, db);
+      list = listDbAccounts(db);
     }
   }
-  return { accounts: list, file, fromFile };
+  return { accounts: list, file, fromFile: list.length > 1, db };
 }
 
 function quotaRemainingPercent(quota) {
@@ -158,6 +163,27 @@ export class AccountPool {
       }
     }
     return results;
+  }
+
+  addAccount(account) {
+    const existing = this.states.find((s) => s.id === account.id);
+    if (existing) { existing.label = account.label ?? existing.label; existing.cookie = account.cookie; return existing; }
+    const state = {
+      id: account.id, label: account.label ?? account.id, cookie: account.cookie,
+      enabled: account.enabled !== false, weight: account.weight ?? 1,
+      gateway: null, connecting: null, lastUsed: 0, useCount: 0,
+      error: null, cooldownUntil: 0, quota: null, quotaAt: 0,
+    };
+    this.states.push(state);
+    return state;
+  }
+
+  removeAccount(id) {
+    const index = this.states.findIndex((s) => s.id === id);
+    if (index < 0) return false;
+    this.states[index].gateway?.close?.("account-removed");
+    this.states.splice(index, 1);
+    return true;
   }
 
   describe() {

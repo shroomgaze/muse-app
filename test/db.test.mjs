@@ -34,3 +34,20 @@ test("SQLite store migrates legacy JSON and serves settings, sessions, keys", ()
   assert.equal(keys.revoke(created.id), true);
   assert.equal(keys.verify(created.key), undefined);
 });
+
+test("Accounts and usage persist in SQLite", async () => {
+  const { listDbAccounts, recordUsage, removeDbAccount, upsertDbAccount, usageSummary } = await import("../src/db.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "muse-db-"));
+  const db = openDb(dir);
+  upsertDbAccount({ id: "default", label: "Default", cookie: "hatch_sess=secret" }, db);
+  assert.equal(listDbAccounts(db)[0].label, "Default");
+  recordUsage({ method: "POST", path: "/v1/chat/completions", status: 200, ms: 120, model: "muse-spark-1.3", account: "default", apiKeyName: "laptop", promptTokens: 10, completionTokens: 5, cached: true }, db);
+  recordUsage({ method: "POST", path: "/v1/chat/completions", status: 500, ms: 80, model: "muse-spark-1.3", account: "default" }, db);
+  const usage = usageSummary(db);
+  assert.equal(usage.totals.requests, 2);
+  assert.equal(usage.totals.errors, 1);
+  assert.equal(usage.today.tokens, 15);
+  assert.equal(usage.byAccount[0].name, "default");
+  assert.equal(removeDbAccount("default", db), true);
+  assert.equal(listDbAccounts(db).length, 0);
+});
