@@ -15,6 +15,7 @@ import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
 import { KeyStore } from "../src/keystore.mjs";
+import { SessionLedger } from "../src/session-ledger.mjs";
 import { fetchQuota, formatQuota } from "../src/quota.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
@@ -333,6 +334,13 @@ async function cmdAsk(flags, positional) {
         process.stdout.write(delta);
       }
     : undefined;
+  const sessionLedger = new SessionLedger();
+  const onSession = (id) => { if (shouldDeleteThreads()) sessionLedger.add(id); };
+  const deleteAndForget = async (id) => {
+    if (!shouldDeleteThreads()) return;
+    const ok = await gateway.deleteSession(id).catch(() => false);
+    if (ok !== false) sessionLedger.remove(id);
+  };
   try {
     if (toolsMode === "readonly") {
       const workspace = resolve(String(flags.cwd ?? process.cwd()));
@@ -342,11 +350,11 @@ async function cmdAsk(flags, positional) {
       for (;;) {
         rounds++;
         const result = await completeChat({
-          gateway, timeoutMs,
+          gateway, timeoutMs, onSession,
           request: { model, messages, tools: local.definitions, tool_choice: "auto", parallel_tool_calls: true },
         });
         usage = result.usage;
-        if (shouldDeleteThreads()) await gateway.deleteSession(result.sessionId).catch(() => {});
+        await deleteAndForget(result.sessionId);
         if (!result.toolCalls) { finalText = result.text; break; }
         if (rounds >= maxRounds) throw new Error(`stopped after ${maxRounds} tool rounds without a final answer`);
         messages.push({ role: "assistant", content: result.text ?? null, tool_calls: result.toolCalls });
@@ -364,13 +372,13 @@ async function cmdAsk(flags, positional) {
       }
     } else {
       const result = await completeChat({
-        gateway, timeoutMs, onTextDelta,
+        gateway, timeoutMs, onTextDelta, onSession,
         request: { model, messages, response_format: responseFormat },
       });
       usage = result.usage;
       structured = result.structured;
       toolCalls = result.toolCalls;
-      if (shouldDeleteThreads()) await gateway.deleteSession(result.sessionId).catch(() => {});
+      await deleteAndForget(result.sessionId);
       finalText = result.text ?? "";
     }
   } finally {
@@ -451,6 +459,7 @@ async function cmdServe(flags) {
     accounts: accounts ?? undefined,
     getGateway,
     threadCache,
+    sessionLedger: new SessionLedger(),
     log: debug,
   });
   process.stdout.write(`muse-app ${VERSION} listening on ${serverInfo.url} (OpenAI-compatible base: ${serverInfo.url}/v1)\n`);

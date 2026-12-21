@@ -49,7 +49,7 @@ export class ThreadCache {
     }
     if (hit) {
       hit.lastUsed = this.now();
-      hit.expiresAt = this.now() + this.ttlMs;
+      hit.expiresAt = this.now() + (hit.ttlMs ?? this.ttlMs);
     }
     return { hit, evicted };
   }
@@ -58,26 +58,43 @@ export class ThreadCache {
    * Record the current request messages as the new reusable prefix for a session.
    * Returns { evicted } session ids that should be deleted.
    */
-  remember({ sessionId, messages, headerKey, baselineSeq }) {
+  /** Entry pinned to an explicit client session id, if still cached. */
+  findBySessionKey(sessionKey) {
+    if (!sessionKey) return null;
+    this.#prune();
+    for (const entry of this.entries.values()) {
+      if (entry.sessionKey === sessionKey) {
+        entry.lastUsed = this.now();
+        entry.expiresAt = this.now() + (entry.ttlMs ?? this.ttlMs);
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  remember({ sessionId, messages, headerKey, baselineSeq, ttlMs, sessionKey }) {
     const now = this.now();
     const evicted = this.#prune(now);
     const prefixHash = keyFor(messages, headerKey);
     for (const [id, entry] of this.entries) {
       const samePrefix = entry.headerKey === headerKey && entry.messagesCount === messages.length && entry.prefixHash === prefixHash;
-      if (id === sessionId || samePrefix) {
+      const sameSession = sessionKey && entry.sessionKey === sessionKey;
+      if (id === sessionId || samePrefix || sameSession) {
         this.entries.delete(id);
         if (id !== sessionId) evicted.push(id);
       }
     }
     this.entries.set(sessionId, {
       sessionId,
+      sessionKey: sessionKey || undefined,
       headerKey,
       messagesCount: messages.length,
       prefixHash,
       baselineSeq: Number(baselineSeq ?? 0),
       createdAt: now,
       lastUsed: now,
-      expiresAt: now + this.ttlMs,
+      ttlMs: Number(ttlMs) > 0 ? Number(ttlMs) : this.ttlMs,
+      expiresAt: now + (Number(ttlMs) > 0 ? Number(ttlMs) : this.ttlMs),
     });
     while (this.entries.size > this.maxEntries) {
       let oldestId = null;

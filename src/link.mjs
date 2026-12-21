@@ -386,6 +386,16 @@ export class MuseGateway {
     return events.reduce((max, ev) => Math.max(max, Number(ev?.seq ?? 0)), 0);
   }
 
+  async renameSession(sessionId, title, signal) {
+    if (!sessionId || !title) return false;
+    try {
+      const res = await this.request("POST", "/api/session/rename", { method: "/api/session/rename", session_id: sessionId, title }, signal, 30_000);
+      return res.status >= 200 && res.status < 300;
+    } catch {
+      return false;
+    }
+  }
+
   async deleteSession(sessionId, signal) {
     if (!sessionId) return false;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -482,16 +492,36 @@ async function pollForReply(gateway, sessionId, baseline, { signal, timeoutMs = 
   }
 }
 
-async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeoutMs = 240_000, pollMs = 800, onUpdate } = {}) {
+async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeoutMs = 240_000, pollMs = 800, onUpdate, onStatus } = {}) {
   const started = Date.now();
   let subscription;
   let done;
   let wake;
   const woke = new Promise((resolve) => { wake = resolve; });
   const messages = new Map();
+  const commentaryText = new Map();
+  let lastStatus = "";
+  const emitStatus = (text) => {
+    const line = typeof text === "string" ? text.trim() : "";
+    if (!line || line === lastStatus) return;
+    lastStatus = line;
+    onStatus?.(line);
+  };
   const onEvent = (ev) => {
     const name = ev?.event;
     const p = ev?.payload && typeof ev.payload === "object" ? ev.payload : {};
+    if (name === "agent.status") {
+      // Flush immediately: activity_text is progress for the turn in flight,
+      // and its message_id does not reliably match the assistant reply id,
+      // so buffering it until message_done silently drops most lines.
+      // Only presence codes are noise; a missing activity_code is fine.
+      const text = typeof p.activity_text === "string" ? p.activity_text : "";
+      const code = String(p.activity_code ?? "");
+      if (!["is working", "is responding"].includes(text) && !["online", "idle"].includes(code)) {
+        emitStatus(text);
+      }
+      return;
+    }
     const id = p.message_id;
     const meta = p.metadata && typeof p.metadata === "object" ? p.metadata : {};
     const commentary = meta.message_kind === "commentary" || meta.recipient === "commentary";
@@ -501,8 +531,16 @@ async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeo
     }
     if (name === "delta.text_append") {
       if (!id) return;
+      if (commentary) {
+        // Commentary is Muse's progress narration: surface it as status,
+        // never as answer text.
+        if (typeof p.text === "string" && p.text) {
+          commentaryText.set(id, (commentaryText.get(id) ?? "") + p.text);
+        }
+        return;
+      }
       const rec = messages.get(id) ?? { text: "", skipped: commentary };
-      if (rec.skipped || commentary) return;
+      if (rec.skipped) return;
       if (typeof p.text === "string" && p.text) {
         rec.text += p.text;
         messages.set(id, rec);
@@ -517,7 +555,11 @@ async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeo
     }
     if (name === "delta.message_done" || name === "message.assistant") {
       if (!id || commentary) {
-        if (id && commentary) messages.set(id, { ...(messages.get(id) ?? { text: "" }), skipped: true });
+        if (id && commentary) {
+          emitStatus(commentaryText.get(id) ?? p.display_text ?? p.content ?? "");
+          commentaryText.delete(id);
+          messages.set(id, { ...(messages.get(id) ?? { text: "" }), skipped: true });
+        }
         return;
       }
       const text = p.display_text || p.content || messages.get(id)?.text || "";
@@ -572,7 +614,7 @@ async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeo
 }
 
 export async function waitForReply(gateway, sessionId, baseline, options = {}) {
-  const { signal, timeoutMs = 240_000, onUpdate } = options;
+  const { signal } = options;
   if (typeof gateway.subscribe === "function") {
     return waitViaSubscription(gateway, sessionId, baseline, options);
   }
