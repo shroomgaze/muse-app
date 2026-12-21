@@ -1,10 +1,48 @@
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export const VERSION = "0.7.0";
+// Load MUSE_APP_*/MUSE_COOKIE settings from a .env file (cwd first, then the
+// package root) so `cp .env.example .env` works as users expect. Real
+// environment variables always win; other keys are ignored. Set
+// MUSE_APP_NO_ENV_FILE=1 to disable.
+function loadDotEnv() {
+  if (process.env.MUSE_APP_NO_ENV_FILE === "1" || process.env.NODE_TEST_CONTEXT) return;
+  const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+  for (const file of [join(process.cwd(), ".env"), join(packageRoot, ".env")]) {
+    let text;
+    try { text = readFileSync(file, "utf8"); } catch { continue; }
+    for (const line of text.split(/\r?\n/)) {
+      const m = /^\s*(?:export\s+)?(MUSE_APP_[A-Z0-9_]+|MUSE_COOKIE)\s*=\s*(.*?)\s*$/.exec(line);
+      if (!m || process.env[m[1]] !== undefined) continue;
+      let value = m[2];
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1);
+      }
+      process.env[m[1]] = value;
+    }
+  }
+}
+loadDotEnv();
+
+export const VERSION = "0.9.0";
 export const DEFAULT_MODEL = "muse-spark-1.3";
 export const MODEL_NAME = "Muse Spark 1.3";
 export const MODEL_INPUT_MODALITIES = ["text", "image", "audio", "video", "pdf"];
+export const MODEL_CONTEXT_WINDOW = 1_048_576;
+export const MODEL_MAX_OUTPUT_TOKENS = 131_072;
+// Muse has no thinking-level knob: effort is decided server-side per turn
+// and reasoning_effort is ignored here. Advertise a single effort so
+// clients register the model as reasoning-capable (which is what makes
+// them render reasoning_content progress) without offering a fake
+// low/medium/high choice.
+export const MODEL_REASONING_EFFORTS = ["medium"];
+// MUSE_APP_REASONING=off stops streaming Muse activity as reasoning_content
+// and stops advertising reasoning efforts; default "status" keeps progress.
+export function reasoningEnabled() {
+  return !["off", "false", "0", "none"].includes(String(process.env.MUSE_APP_REASONING ?? "status").trim().toLowerCase());
+}
 
 export const HOME = homedir();
 export const DATA_DIR = process.env.MUSE_APP_DATA_DIR?.trim()

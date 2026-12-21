@@ -135,6 +135,10 @@ export function parseReply(text, options = {}) {
     if (!parallel) return { kind: "invalid", errors: ["parallel tool calls are disabled for this request"] };
     if (!Array.isArray(shape.obj.calls)) return { kind: "invalid", errors: ['"calls" must be an array'] };
     if (shape.obj.calls.length === 0) return { kind: "invalid", errors: ['"calls" must not be empty'] };
+    const maxBatch = options.maxBatch ?? 8;
+    if (shape.obj.calls.length > maxBatch) {
+      return { kind: "invalid", errors: [`tool_calls batch has ${shape.obj.calls.length} calls; use at most ${maxBatch}`] };
+    }
     entries = shape.obj.calls;
   }
   if (toolChoice && typeof toolChoice === "object") {

@@ -2,7 +2,10 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { boolEnv, DEFAULT_MODEL, MODEL_INPUT_MODALITIES, MODEL_NAME, numEnv, VERSION } from "./config.mjs";
+import {
+  boolEnv, DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
+  MODEL_NAME, MODEL_REASONING_EFFORTS, numEnv, reasoningEnabled, VERSION,
+} from "./config.mjs";
 import { MuseAuthError } from "./cookies.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "./core.mjs";
 import { MuseGatewayError } from "./link.mjs";
@@ -51,8 +54,23 @@ function makeId(prefix) {
   return `${prefix}${randomUUID().replace(/-/g, "")}`;
 }
 
+/** Server toggle plus per-request effort: none/minimal/off suppresses status streaming. */
+function reasoningSuppressed(body) {
+  if (!reasoningEnabled()) return true;
+  const effort = body?.reasoning_effort ?? body?.reasoning?.effort;
+  return ["none", "minimal", "off"].includes(String(effort ?? "").trim().toLowerCase());
+}
+
 function modelObject(id) {
   const displayName = id === DEFAULT_MODEL ? MODEL_NAME : id;
+  // Capability fields are duplicated in the shapes model-list probes read:
+  // limit.context/output, context_length,
+  // top_provider.max_completion_tokens, modalities.input /
+  // architecture.input_modalities, and reasoning.supported_efforts /
+  // reasoning_efforts. Clients that probe only those shapes would
+  // otherwise store no reasoning efforts, register the model as
+  // non-reasoning with a small default context window and text-only
+  // input, and never render reasoning_content deltas.
   return {
     id,
     object: "model",
@@ -62,6 +80,18 @@ function modelObject(id) {
     display_name: displayName,
     input_modalities: [...MODEL_INPUT_MODALITIES],
     output_modalities: ["text"],
+    context_length: MODEL_CONTEXT_WINDOW,
+    max_model_len: MODEL_CONTEXT_WINDOW,
+    limit: { context: MODEL_CONTEXT_WINDOW, output: MODEL_MAX_OUTPUT_TOKENS },
+    top_provider: { context_length: MODEL_CONTEXT_WINDOW, max_completion_tokens: MODEL_MAX_OUTPUT_TOKENS },
+    modalities: { input: [...MODEL_INPUT_MODALITIES], output: ["text"] },
+    architecture: { input_modalities: [...MODEL_INPUT_MODALITIES], output_modalities: ["text"] },
+    reasoning: { supported_efforts: reasoningEnabled() ? [...MODEL_REASONING_EFFORTS] : [] },
+    reasoning_efforts: reasoningEnabled() ? [...MODEL_REASONING_EFFORTS] : [],
+    supported_parameters: [
+      "tools", "tool_choice", "parallel_tool_calls", "response_format",
+      ...(reasoningEnabled() ? ["reasoning", "reasoning_effort"] : []), "stream", "stream_options",
+    ],
   };
 }
 
@@ -84,8 +114,12 @@ function chunkText(text, size = 140) {
   return out;
 }
 
+function sseData(payload) {
+  return `data: ${JSON.stringify(payload)}\n\n`;
+}
+
 function writeSse(res, payload) {
-  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  res.write(sseData(payload));
 }
 
 function mapError(e) {
@@ -107,6 +141,37 @@ function mapError(e) {
     return { status: e.status, message: e.message, type: "invalid_request_error", code: null };
   }
   return { status: 500, message: e?.message ?? String(e), type: "api_error", code: "internal_error" };
+}
+
+/** Explicit client session id for side-chat affinity, if the client sends one. */
+function sessionKeyOf(req, body) {
+  const candidates = [
+    req.headers["x-session-id"], req.headers["x-conversation-id"],
+    body?.metadata?.session_id, body?.metadata?.conversation_id, body?.metadata?.sessionId,
+    body?.session_id, body?.conversation_id,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim()) return c.trim().slice(0, 200);
+  }
+  return null;
+}
+
+/** Who is calling, for side-chat titles: explicit client name, key name, tool fingerprints, then User-Agent. */
+function clientNameOf(req, body, keyName) {
+  const clean = (v) => typeof v === "string" ? v.replace(/[\r\n\t]+/g, " ").trim().slice(0, 40) : "";
+  const explicit = clean(req.headers["x-client-name"]) || clean(req.headers["x-app-name"])
+    || clean(body?.metadata?.client) || clean(body?.metadata?.client_name) || clean(body?.metadata?.app);
+  if (explicit) return explicit;
+  if (clean(keyName)) return clean(keyName);
+  // Generic MCP fingerprint: mcp__<client>_<hash>__<tool> names the calling app.
+  const toolNames = (Array.isArray(body?.tools) ? body.tools : []).map((t) => t?.function?.name ?? t?.name ?? "");
+  for (const n of toolNames) {
+    const m = /^mcp__([a-z][a-z0-9]*)_[0-9a-f]{6,}__/i.exec(n);
+    if (m) return m[1][0].toUpperCase() + m[1].slice(1);
+  }
+  const ua = clean(req.headers["user-agent"]);
+  const product = ua.split(/[\/\s(]/)[0];
+  return product && product.toLowerCase() !== "mozilla" ? product : "Muse App";
 }
 
 /**
@@ -153,17 +218,73 @@ export function startGateway(options = {}) {
     return gateway;
   };
 
-  const deleteSession = (sessionId, gateway = lastGateway) => {
-    if (!sessionId || !gateway || !shouldDeleteThreads()) return;
-    try { void Promise.resolve(gateway.deleteSession(sessionId)).catch(() => {}); } catch { /* ignore */ }
+  const sessionLedger = options.sessionLedger ?? null;
+  // Serialize pinned-session turns so parallel calls cannot race one chat's baseline.
+  const titledSessions = new Set();
+  const titleThread = (gateway, result, clientName) => {
+    if (!boolEnv("MUSE_APP_TITLE_THREADS", true)) return;
+    if (!result?.sessionId || result.ephemeral || titledSessions.has(result.sessionId)) return;
+    if (typeof gateway?.renameSession !== "function") return;
+    titledSessions.add(result.sessionId);
+    const title = `${clientName} session: ${result.sessionId.slice(0, 6)}`;
+    void gateway.renameSession(result.sessionId, title).catch(() => false);
   };
-
-  const pruneTimer = threadCache
-    ? setInterval(() => {
-        for (const sessionId of threadCache.prune()) deleteSession(sessionId);
-      }, 60_000)
-    : null;
+  const sessionLocks = new Map();
+  const runPinned = (sessionKey, fn) => {
+    if (!sessionKey) return fn();
+    const prior = sessionLocks.get(sessionKey) ?? Promise.resolve();
+    const run = prior.catch(() => {}).then(fn);
+    sessionLocks.set(sessionKey, run.catch(() => {}));
+    return run;
+  };
+  const threadTtlMs = numEnv("MUSE_APP_THREAD_TTL_MS", 10 * 60 * 1000);
+  const pendingDeletes = new Map(); // sessionId -> attempts
+  const attemptDelete = async (sessionId, gateway = lastGateway) => {
+    if (!sessionId) return true;
+    if (!shouldDeleteThreads()) { sessionLedger?.remove(sessionId); return true; }
+    if (!gateway || typeof gateway.deleteSession !== "function") {
+      pendingDeletes.set(sessionId, (pendingDeletes.get(sessionId) ?? 0) + 1);
+      return false;
+    }
+    try {
+      const ok = await gateway.deleteSession(sessionId);
+      if (ok === false) throw new Error("delete rejected");
+      pendingDeletes.delete(sessionId);
+      sessionLedger?.remove(sessionId);
+      return true;
+    } catch {
+      pendingDeletes.set(sessionId, (pendingDeletes.get(sessionId) ?? 0) + 1);
+      return false;
+    }
+  };
+  const deleteSession = (sessionId, gateway = lastGateway) => {
+    void attemptDelete(sessionId, gateway);
+  };
+  const onSession = (sessionId) => {
+    if (shouldDeleteThreads()) sessionLedger?.add(sessionId);
+  };
+  // Bounded cleanup: expired cache entries, failed deletes (retried), and
+  // ledger leftovers from crashed gateway processes. Active cached chats
+  // are never swept, so conversation quality is unaffected.
+  const cleanupSessions = async () => {
+    if (threadCache) {
+      for (const sessionId of threadCache.prune()) await attemptDelete(sessionId);
+    }
+    for (const sessionId of [...pendingDeletes.keys()]) {
+      if ((pendingDeletes.get(sessionId) ?? 0) < 20) await attemptDelete(sessionId);
+    }
+    if (sessionLedger && shouldDeleteThreads()) {
+      const active = threadCache?.entries;
+      for (const row of sessionLedger.stale(threadTtlMs)) {
+        if (active?.has(row.id) || pendingDeletes.has(row.id)) continue;
+        const gateway = lastGateway ?? await resolveGateway().catch(() => null);
+        if (gateway) await attemptDelete(row.id, gateway);
+      }
+    }
+  };
+  const pruneTimer = setInterval(() => { void cleanupSessions().catch(() => {}); }, 60_000);
   pruneTimer?.unref?.();
+  if (sessionLedger) void cleanupSessions().catch(() => {});
 
   const server = http.createServer(async (req, res) => {
     const started = Date.now();
@@ -171,6 +292,11 @@ export function startGateway(options = {}) {
     const isAdminPath = url.pathname === "/admin" || url.pathname.startsWith("/admin/");
     let status = 200;
     let meta = {};
+    let apiKeyName = "";
+    // Client disconnect (e.g. a stop button) cancels the Muse turn
+    // instead of leaving it running to completion in the background.
+    const abort = new AbortController();
+    res.on("close", () => { if (!res.writableEnded) abort.abort(); });
     const sendJson = (code, value, headers) => { status = code; json(res, code, value, headers); };
     const sendError = (code, message, opts) => { status = code; openaiError(res, code, message, opts); };
     try {
@@ -240,6 +366,7 @@ export function startGateway(options = {}) {
         if (!ok && keyStore && token) {
           const record = keyStore.verify(token);
           ok = Boolean(record);
+          apiKeyName = record?.name ?? "";
         }
         if (!ok) {
           return sendError(401, "Invalid API key.", { type: "authentication_error", code: "invalid_api_key" });
@@ -278,7 +405,7 @@ export function startGateway(options = {}) {
           res.writeHead(200, {
             "Content-Type": "text/event-stream; charset=utf-8",
             "Cache-Control": "no-cache, no-transform",
-            Connection: "keep-alive",
+            Connection: "close",
             "X-Accel-Buffering": "no",
           });
           status = 200;
@@ -298,12 +425,25 @@ export function startGateway(options = {}) {
               });
             }
           : undefined;
+        const onStatus = stream && !reasoningSuppressed(body)
+          ? (statusText) => {
+              if (typeof statusText !== "string" || !statusText.trim()) return;
+              startStream();
+              writeSse(res, {
+                id, object: "chat.completion.chunk", created, model,
+                choices: [{ index: 0, delta: { reasoning_content: statusText.trim() + "\n" }, finish_reason: null }],
+              });
+            }
+          : undefined;
         let result;
         try {
-          result = await completeChat({
-            gateway, request: { ...body, model }, threadCache, onTextDelta,
-          });
+          const sessionKey = sessionKeyOf(req, body);
+          if (sessionKey) meta.session = true;
+          result = await runPinned(Array.isArray(body.tools) && body.tools.length ? sessionKey : null, () => completeChat({
+            gateway, request: { ...body, model }, threadCache, onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
+          }));
         } catch (e) {
+          if (abort.signal.aborted) { status = 499; return; }
           const mapped = mapError(e);
           if (!sseStarted) return sendError(mapped.status, mapped.message, { type: mapped.type, code: mapped.code });
           writeSse(res, { error: { message: mapped.message, type: mapped.type, code: mapped.code } });
@@ -314,7 +454,8 @@ export function startGateway(options = {}) {
         meta.completionTokens = result.usage.completion_tokens;
         meta.cached = Boolean(result.cached);
         for (const sessionId of result.evictedSessions ?? []) deleteSession(sessionId, gateway);
-        if (!threadCache && shouldDeleteThreads() && result.sessionId) deleteSession(result.sessionId, gateway);
+        if ((!threadCache || result.ephemeral) && shouldDeleteThreads() && result.sessionId) deleteSession(result.sessionId, gateway);
+        titleThread(gateway, result, clientNameOf(req, body, apiKeyName));
 
         if (!stream) {
           const message = { role: "assistant", content: result.text ?? null };
@@ -326,8 +467,12 @@ export function startGateway(options = {}) {
           });
         }
         startStream();
+        // One final write for content/tool-calls + finish + usage + [DONE]:
+        // separate small writes let clients render the reply while the
+        // finish chunk lags behind, leaving the thinking header spinning.
+        const tail = [];
         if (result.toolCalls) {
-          writeSse(res, {
+          tail.push(sseData({
             id, object: "chat.completion.chunk", created, model,
             choices: [{
               index: 0,
@@ -340,34 +485,27 @@ export function startGateway(options = {}) {
               },
               finish_reason: null,
             }],
-          });
+          }));
         } else {
           const finalText = result.text ?? "";
-          if (finalText && finalText.startsWith(sentText)) {
-            for (const part of chunkText(finalText.slice(sentText.length))) {
-              writeSse(res, {
-                id, object: "chat.completion.chunk", created, model,
-                choices: [{ index: 0, delta: { content: part }, finish_reason: null }],
-              });
-            }
-          } else if (!sentText) {
-            for (const part of chunkText(finalText)) {
-              writeSse(res, {
-                id, object: "chat.completion.chunk", created, model,
-                choices: [{ index: 0, delta: { content: part }, finish_reason: null }],
-              });
-            }
+          const rest = finalText.startsWith(sentText) ? finalText.slice(sentText.length)
+            : sentText ? "" : finalText;
+          for (const part of chunkText(rest)) {
+            tail.push(sseData({
+              id, object: "chat.completion.chunk", created, model,
+              choices: [{ index: 0, delta: { content: part }, finish_reason: null }],
+            }));
           }
         }
-        writeSse(res, {
+        tail.push(sseData({
           id, object: "chat.completion.chunk", created, model,
           choices: [{ index: 0, delta: {}, finish_reason: result.finishReason }],
-        });
+        }));
         if (withUsage) {
-          writeSse(res, { id, object: "chat.completion.chunk", created, model, choices: [], usage: result.usage });
+          tail.push(sseData({ id, object: "chat.completion.chunk", created, model, choices: [], usage: result.usage }));
         }
-        res.write("data: [DONE]\n\n");
-        res.end();
+        tail.push("data: [DONE]\n\n");
+        res.end(tail.join(""));
         return;
       }
 
@@ -407,7 +545,7 @@ export function startGateway(options = {}) {
           res.writeHead(200, {
             "Content-Type": "text/event-stream; charset=utf-8",
             "Cache-Control": "no-cache, no-transform",
-            Connection: "keep-alive",
+            Connection: "close",
             "X-Accel-Buffering": "no",
           });
           status = 200;
@@ -420,12 +558,22 @@ export function startGateway(options = {}) {
               streamer.textDelta(delta);
             }
           : undefined;
+        const onStatus = stream && !reasoningSuppressed(body)
+          ? (statusText) => {
+              if (typeof statusText !== "string" || !statusText.trim()) return;
+              startStream();
+              streamer.reasoningDelta(statusText);
+            }
+          : undefined;
         let result;
         try {
-          result = await completeChat({
-            gateway, request: chatRequest, threadCache, onTextDelta,
-          });
+          const sessionKey = sessionKeyOf(req, body);
+          if (sessionKey) meta.session = true;
+          result = await runPinned(Array.isArray(chatRequest.tools) && chatRequest.tools.length ? sessionKey : null, () => completeChat({
+            gateway, request: chatRequest, threadCache, onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
+          }));
         } catch (e) {
+          if (abort.signal.aborted) { status = 499; return; }
           const mapped = mapError(e);
           if (!sseStarted) return sendError(mapped.status, mapped.message, { type: mapped.type, code: mapped.code });
           writeSseEvent(res, "error", {
@@ -438,7 +586,8 @@ export function startGateway(options = {}) {
         meta.completionTokens = result.usage.completion_tokens;
         meta.cached = Boolean(result.cached);
         for (const sessionId of result.evictedSessions ?? []) deleteSession(sessionId, gateway);
-        if (!threadCache && shouldDeleteThreads() && result.sessionId) deleteSession(result.sessionId, gateway);
+        if ((!threadCache || result.ephemeral) && shouldDeleteThreads() && result.sessionId) deleteSession(result.sessionId, gateway);
+        titleThread(gateway, result, clientNameOf(req, body, apiKeyName));
         if (store) {
           responseStore.put(id, {
             id,
@@ -480,10 +629,12 @@ export function startGateway(options = {}) {
   });
   const dispose = async () => {
     clearTimer();
-    const ids = cachedSessions();
-    if (ids.length && lastGateway && shouldDeleteThreads()) {
-      await Promise.allSettled(ids.map((id) => Promise.resolve(lastGateway.deleteSession(id)).catch(() => {})));
-    }
+    const ids = new Set([
+      ...cachedSessions(),
+      ...pendingDeletes.keys(),
+      ...(sessionLedger?.list() ?? []).filter((row) => row.pid === process.pid).map((row) => row.id),
+    ]);
+    await Promise.allSettled([...ids].map((id) => attemptDelete(id)));
     responseStore.clear();
   };
   return new Promise((resolve, reject) => {
@@ -493,7 +644,7 @@ export function startGateway(options = {}) {
       const actualPort = typeof address === "object" && address ? address.port : port;
       resolve({
         server, host, port: actualPort, url: `http://${host}:${actualPort}`,
-        threadCache, responseStore, requestLog, accounts, dispose,
+        threadCache, responseStore, requestLog, accounts, dispose, cleanupSessions, sessionLedger,
       });
     });
   });

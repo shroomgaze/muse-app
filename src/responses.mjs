@@ -348,8 +348,12 @@ export function buildResponsesObject({ id, createdAt, model, request, result, pr
   });
 }
 
+export function sseEventData(type, data) {
+  return `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+}
+
 export function writeSseEvent(res, type, data) {
-  res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  res.write(sseEventData(type, data));
 }
 
 /** Streams Responses SSE events for a completed result (or live text deltas in plain mode). */
@@ -367,10 +371,18 @@ export class ResponsesStreamer {
     this.textItem = null;
     this.text = "";
     this.textStarted = false;
+    this.textIndex = 0;
+    this.reasoningItem = null;
+    this.reasoningText = "";
+    this.reasoningIndex = -1;
+    this.nextIndex = 0;
+    this.buffer = null;
   }
 
   #event(type, data) {
-    writeSseEvent(this.res, type, { sequence_number: this.seq++, ...data });
+    const chunk = sseEventData(type, { sequence_number: this.seq++, ...data });
+    if (this.buffer) this.buffer.push(chunk);
+    else this.res.write(chunk);
   }
 
   start() {
@@ -384,14 +396,54 @@ export class ResponsesStreamer {
     this.#event("response.in_progress", { response });
   }
 
+  /** Muse activity / synthesized progress as a reasoning summary item. */
+  reasoningDelta(line) {
+    const text = typeof line === "string" ? line.trim() : "";
+    if (!text) return;
+    this.start();
+    if (!this.reasoningItem) {
+      this.reasoningIndex = this.nextIndex++;
+      this.reasoningItem = { id: `rs_${randomUUID().replace(/-/g, "")}`, type: "reasoning", summary: [] };
+      this.#event("response.output_item.added", { output_index: this.reasoningIndex, item: this.reasoningItem });
+      this.#event("response.reasoning_summary_part.added", {
+        item_id: this.reasoningItem.id, output_index: this.reasoningIndex, summary_index: 0,
+        part: { type: "summary_text", text: "" },
+      });
+    }
+    const delta = (this.reasoningText ? "\n" : "") + text;
+    this.reasoningText += delta;
+    this.#event("response.reasoning_summary_text.delta", {
+      item_id: this.reasoningItem.id, output_index: this.reasoningIndex, summary_index: 0, delta,
+    });
+  }
+
+  #closeReasoning() {
+    if (!this.reasoningItem) return null;
+    const item = {
+      ...this.reasoningItem,
+      summary: [{ type: "summary_text", text: this.reasoningText }],
+    };
+    this.#event("response.reasoning_summary_text.done", {
+      item_id: item.id, output_index: this.reasoningIndex, summary_index: 0, text: this.reasoningText,
+    });
+    this.#event("response.reasoning_summary_part.done", {
+      item_id: item.id, output_index: this.reasoningIndex, summary_index: 0,
+      part: { type: "summary_text", text: this.reasoningText },
+    });
+    this.#event("response.output_item.done", { output_index: this.reasoningIndex, item });
+    this.reasoningItem = null;
+    return { index: this.reasoningIndex, item };
+  }
+
   ensureTextItem() {
     this.start();
     if (this.textStarted) return;
     this.textStarted = true;
+    this.textIndex = this.nextIndex++;
     this.textItem = { id: msgId(), type: "message", status: "in_progress", role: "assistant", content: [] };
-    this.#event("response.output_item.added", { output_index: 0, item: this.textItem });
+    this.#event("response.output_item.added", { output_index: this.textIndex, item: this.textItem });
     this.#event("response.content_part.added", {
-      item_id: this.textItem.id, output_index: 0, content_index: 0,
+      item_id: this.textItem.id, output_index: this.textIndex, content_index: 0,
       part: { type: "output_text", text: "", annotations: [] },
     });
   }
@@ -401,17 +453,34 @@ export class ResponsesStreamer {
     this.ensureTextItem();
     this.text += delta;
     this.#event("response.output_text.delta", {
-      item_id: this.textItem.id, output_index: 0, content_index: 0, delta,
+      item_id: this.textItem.id, output_index: this.textIndex, content_index: 0, delta,
     });
   }
 
   /** Emit final item events and response.completed. */
   complete(result) {
+    // One write for the whole completion burst: separate small writes let
+    // clients render the reply while response.completed lags behind,
+    // leaving the thinking header spinning.
+    this.buffer = [];
+    try {
+      this.#completeNow(result);
+    } finally {
+      const out = this.buffer.join("");
+      this.buffer = null;
+      if (out) this.res.write(out);
+    }
+  }
+
+  #completeNow(result) {
     this.start();
+    const reasoning = this.#closeReasoning();
     let finalItems;
     if (result.toolCalls?.length) {
-      finalItems = buildOutputItems(result);
-      finalItems.forEach((item, index) => {
+      const toolItems = buildOutputItems(result);
+      const base = this.nextIndex;
+      toolItems.forEach((item, i) => {
+        const index = base + i;
         this.#event("response.output_item.added", {
           output_index: index,
           item: { ...item, status: "in_progress", arguments: "" },
@@ -426,6 +495,7 @@ export class ResponsesStreamer {
         });
         this.#event("response.output_item.done", { output_index: index, item });
       });
+      finalItems = [...(reasoning ? [reasoning.item] : []), ...toolItems];
     } else {
       const fullText = result.text ?? "";
       const hadStarted = this.textStarted;
@@ -434,14 +504,14 @@ export class ResponsesStreamer {
         if (fullText) {
           this.text += fullText;
           this.#event("response.output_text.delta", {
-            item_id: this.textItem.id, output_index: 0, content_index: 0, delta: fullText,
+            item_id: this.textItem.id, output_index: this.textIndex, content_index: 0, delta: fullText,
           });
         }
       } else if (fullText.length > this.text.length && fullText.startsWith(this.text)) {
         const rest = fullText.slice(this.text.length);
         this.text += rest;
         this.#event("response.output_text.delta", {
-          item_id: this.textItem.id, output_index: 0, content_index: 0, delta: rest,
+          item_id: this.textItem.id, output_index: this.textIndex, content_index: 0, delta: rest,
         });
       }
       const finalItem = {
@@ -451,15 +521,17 @@ export class ResponsesStreamer {
         role: "assistant",
         content: [{ type: "output_text", text: fullText, annotations: [] }],
       };
-      finalItems = [finalItem];
+      finalItems = reasoning && reasoning.index < this.textIndex
+        ? [reasoning.item, finalItem]
+        : [finalItem, ...(reasoning ? [reasoning.item] : [])];
       this.#event("response.output_text.done", {
-        item_id: this.textItem.id, output_index: 0, content_index: 0, text: fullText,
+        item_id: this.textItem.id, output_index: this.textIndex, content_index: 0, text: fullText,
       });
       this.#event("response.content_part.done", {
-        item_id: this.textItem.id, output_index: 0, content_index: 0,
+        item_id: this.textItem.id, output_index: this.textIndex, content_index: 0,
         part: { type: "output_text", text: fullText, annotations: [] },
       });
-      this.#event("response.output_item.done", { output_index: 0, item: finalItem });
+      this.#event("response.output_item.done", { output_index: this.textIndex, item: finalItem });
     }
     const response = responseBase({
       id: this.id, createdAt: this.createdAt, model: this.model, request: this.request,

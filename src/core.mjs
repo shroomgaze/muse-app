@@ -58,6 +58,7 @@ function protocolHeader({ tools, toolChoice, responseFormat, parallel }) {
       '{"type":"tool_call","name":"<tool>","arguments":{...}}',
       '{"type":"tool_calls","calls":[{"name":"<tool>","arguments":{...}}, ...]}',
       `Use at most ${MAX_BATCH} calls in one tool_calls batch. Only call tools listed below. Arguments must validate against the tool JSON Schema.`,
+      "Batch only independent read-only calls whose results do not affect each other. Send any call that writes, edits, deletes, sends, or otherwise changes state as a single tool_call, never in a batch.",
       "Use final when no tool call is needed.",
     );
     if (toolChoice === "required") lines.push("You MUST call at least one tool in this reply.");
@@ -82,12 +83,14 @@ function protocolHeader({ tools, toolChoice, responseFormat, parallel }) {
   return lines.join("\n");
 }
 
-function buildPrompt({ messages, tools, toolChoice, responseFormat, parallel, update = false }) {
+function buildPrompt({ messages, tools, toolChoice, responseFormat, parallel, update = false, resync = false }) {
   const { transcript, attachments } = serializeMessages(messages);
   const baseHeader = protocolHeader({ tools, toolChoice, responseFormat, parallel });
-  const header = update
-    ? `${baseHeader}\n\n[CONVERSATION UPDATE]\nContinue the same conversation; these are the new messages since the previous turn:`
-    : `${baseHeader}\n\n[CONVERSATION]`;
+  const header = resync
+    ? `${baseHeader}\n\n[CONVERSATION RESYNC]\nThe client context changed (edited, compacted, or restarted). Treat the conversation below as the complete current context and ignore anything earlier in this chat that conflicts with it:`
+    : update
+      ? `${baseHeader}\n\n[CONVERSATION UPDATE]\nContinue the same conversation; these are the new messages since the previous turn:`
+      : `${baseHeader}\n\n[CONVERSATION]`;
   const maxChars = numEnv("MUSE_APP_MAX_PROMPT_CHARS", 180_000);
   const body = fitPrompt(transcript, Math.max(4_000, maxChars - header.length - 120));
   return {
@@ -150,13 +153,22 @@ export async function completeChat(options) {
   const headerKey = createHash("sha256").update(headerText).digest("hex");
   let cacheHit = null;
   let pendingEvictions = [];
+  // Explicit client session affinity (x-session-id / metadata.session_id),
+  // Session affinity: pin the main tool conversation to one Muse side chat.
+  // No-tool auxiliary calls never pin, so titles/memory/evaluation cannot
+  // pollute or collide with the main agent loop even if they share the id.
+  const sessionKey = tools.length && typeof options.sessionKey === "string" && options.sessionKey ? options.sessionKey : null;
   if (options.threadCache && !options.sessionId) {
     const found = options.threadCache.find(rawMessages, headerKey);
     cacheHit = found.hit;
     pendingEvictions = found.evicted;
+    if (!cacheHit && sessionKey) {
+      const pinned = options.threadCache.findBySessionKey(sessionKey);
+      if (pinned) cacheHit = { ...pinned, resync: true };
+    }
   }
-  const fullPrompt = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel });
-  const deltaMessages = cacheHit && rawMessages.length > cacheHit.messagesCount ? rawMessages.slice(cacheHit.messagesCount) : null;
+  const fullPrompt = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, resync: Boolean(cacheHit?.resync) });
+  const deltaMessages = cacheHit && !cacheHit.resync && rawMessages.length > cacheHit.messagesCount ? rawMessages.slice(cacheHit.messagesCount) : null;
   const promptData = deltaMessages
     ? buildPrompt({ messages: deltaMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, update: true })
     : fullPrompt;
@@ -190,12 +202,69 @@ export async function completeChat(options) {
   }
 
   const sessionId = options.sessionId ?? cacheHit?.sessionId ?? randomUUID();
+  // Record before sending so a crash mid-turn still leaves a cleanup trail.
+  try { options.onSession?.(sessionId); } catch { /* ignore */ }
   let baseline = options.baseline ?? cacheHit?.baselineSeq ?? 0;
   let rawReply = "";
   let finalParsed;
   let repairs = 0;
   let replySeq = 0;
   const streamPlain = Boolean(options.onTextDelta) && tools.length === 0 && !effectiveFormat;
+
+  // Muse often emits no agent.status during tool turns, which leaves
+  // reasoning-rendering clients with no thinking block at all
+  // for that step. Synthesize one honest progress line per tool turn,
+  // derived from the tool results being reviewed; real Muse activity
+  // lines still stream in after it via onStatus.
+  // Status gate: buffer progress lines for a short threshold so fast turns
+  // (a plain hello) finish before any thinking block is created. Lines
+  // still buffered at reply time are dropped; after the threshold they
+  // flush and stream live. Generic presence/planning lines never pass.
+  const statusGate = (() => {
+    const seen = new Set();
+    const queue = [];
+    let flushed = numEnv("MUSE_APP_STATUS_DELAY_MS", 2_500) <= 0;
+    let timer = null;
+    const generic = /^(planning next step|thinking|is working|is responding|working|responding)[.…]*$/i;
+    const flush = () => { flushed = true; for (const t of queue.splice(0)) options.onStatus?.(t); };
+    return {
+      emit(line) {
+        const text = typeof line === "string" ? line.trim() : "";
+        if (!text || seen.has(text) || !options.onStatus || generic.test(text)) return;
+        seen.add(text);
+        if (flushed) { options.onStatus(text); return; }
+        queue.push(text);
+        if (!timer) { timer = setTimeout(flush, numEnv("MUSE_APP_STATUS_DELAY_MS", 2_500)); timer.unref?.(); }
+      },
+      close() { if (timer) clearTimeout(timer); queue.length = 0; },
+    };
+  })();
+  const emitStatus = statusGate.emit;
+  signal?.addEventListener?.("abort", () => statusGate.close(), { once: true });
+  if (tools.length && options.onStatus) {
+    const callNames = new Map();
+    for (const m of rawMessages ?? []) {
+      for (const call of Array.isArray(m?.tool_calls) ? m.tool_calls : []) {
+        const name = call?.function?.name ?? call?.name;
+        if (call?.id && name) callNames.set(call.id, name);
+      }
+    }
+    const trailing = [];
+    for (let i = (rawMessages?.length ?? 0) - 1; i >= 0; i--) {
+      const m = rawMessages[i];
+      if (m?.role !== "tool" && m?.role !== "function") break;
+      trailing.unshift(m.name || callNames.get(m.tool_call_id) || "tool");
+    }
+    // Include the step ordinal: repeated calls to the same tool otherwise
+    // produce byte-identical thinking blocks every step, and clients that
+    // dedupe/group identical thinking stop showing the
+    // multistep collapsible for them.
+    const step = (rawMessages ?? []).filter((m) => m?.role === "tool" || m?.role === "function").length;
+    if (trailing.length === 1) emitStatus(`Reviewing ${trailing[0]} result (step ${step}), planning next step`);
+    else if (trailing.length > 1) emitStatus(`Reviewing ${trailing.length} tool results (${trailing.join(", ")}) at step ${step}, planning next step`);
+    // First step: no synthesized line. A plain answer should not grow a
+    // thinking block just because tools were available.
+  }
 
   const sendTurn = async (text, { stream = false } = {}) => {
     const sent = await gateway.sendChat({ text, items: [{ type: "text", text }, ...sentAttachments], sessionId, signal });
@@ -205,7 +274,10 @@ export async function completeChat(options) {
           options.onTextDelta(delta, full);
         }
       : undefined;
-    const reply = await waitForReply(gateway, sessionId, baseline, { signal, timeoutMs, pollMs: stream ? 250 : 700, onUpdate });
+    const reply = await waitForReply(gateway, sessionId, baseline, {
+      signal, timeoutMs, pollMs: stream ? 250 : 700, onUpdate,
+      onStatus: emitStatus,
+    });
     baseline = reply.seq;
     replySeq = reply.seq;
     return { ...reply, ack: sent };
@@ -218,6 +290,7 @@ export async function completeChat(options) {
     const parsed = parseReply(rawReply, {
       tools,
       parallel,
+      maxBatch: MAX_BATCH,
       toolChoice,
       requireJson: Boolean(effectiveFormat) && tools.length === 0 && protocolSignal(rawReply) !== undefined,
     });
@@ -245,6 +318,7 @@ export async function completeChat(options) {
       );
     }
     repairs++;
+    emitStatus("Previous reply was invalid, retrying");
     const fixInstruction = effectiveFormat
       ? `Your previous reply was invalid and was not used:\n- ${errorList.join("\n- ")}\nReply again with only valid JSON${effectiveFormat.type === "json_schema" ? " matching the schema" : ""}. Do not add prose or code fences.`
       : `Your previous reply was invalid and was not used:\n- ${errorList.join("\n- ")}\nReply with exactly one corrected JSON object now.`;
@@ -252,6 +326,7 @@ export async function completeChat(options) {
     rawReply = turn.text;
   }
 
+  statusGate.close();
   let toolCalls;
   let finishReason = "stop";
   let text = null;
@@ -266,12 +341,24 @@ export async function completeChat(options) {
     text = finalParsed.text;
   }
 
-  if (options.threadCache) {
+  // Structured-output no-tool calls are one-shot auxiliaries (title, memory
+  // extraction, evaluation): never cache them, delete the side chat as soon
+  // as the reply lands. MUSE_APP_ONESHOT_TTL_MS=0 extends that to every
+  // no-tool call. A prefix-cache hit is a real continuation, never ephemeral.
+  const oneshotTtlMs = numEnv("MUSE_APP_ONESHOT_TTL_MS", 60_000);
+  const ephemeral = !tools.length && !cacheHit && (oneshotTtlMs <= 0 || Boolean(effectiveFormat));
+  if (options.threadCache && !ephemeral) {
     const remembered = options.threadCache.remember({
       sessionId,
       messages: rawMessages,
       headerKey,
       baselineSeq: replySeq,
+      // Tool conversations are the client's main agent loop and stay cached
+      // for the full TTL. No-tool calls are usually one-shot auxiliaries
+      // (title generation, memory extraction, evaluation), so their side
+      // chats expire quickly instead of lingering in the Muse chat list.
+      ttlMs: tools.length ? undefined : oneshotTtlMs,
+      sessionKey: sessionKey ?? undefined,
     });
     pendingEvictions = [...pendingEvictions, ...remembered.evicted];
   }
@@ -293,6 +380,7 @@ export async function completeChat(options) {
     replySeq,
     repairs,
     cached: Boolean(cacheHit),
+    ephemeral,
     evictedSessions: [...new Set(pendingEvictions)],
     structured: finalParsed.kind === "final" ? finalParsed.structured : undefined,
   };
