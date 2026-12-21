@@ -1,0 +1,13 @@
+{
+  "name": "opencode-muse-app",
+  "version": "0.9.3",
+  "description": "Talk to your Muse personal agent from OpenCode, in-process over the shared muse-app core.",
+  "license": "MIT",
+  "keywords": ["opencode", "provider", "muse"],
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "main": "./index.mjs",
+  "exports": { ".": "./index.mjs" },
+  "files": ["index.mjs", "README.md"],
+  "repository": { "type": "git", "url": "https://github.com/shroomgaze/muse-app", "directory": "extensions/opencode" }
+}
