@@ -11,7 +11,8 @@ import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
-import { getSettings, openDb, setSettings } from "./db.mjs";
+import { getSettings, listDbAccounts, openDb, recordUsage, removeDbAccount, setSettings, upsertDbAccount, usageSummary } from "./db.mjs";
+import { parseCookieInput } from "./cookies.mjs";
 import {
   changePassword, clearSessionCookie, cookieToken, ensureDefaultAdmin,
   login as adminLogin, logout as adminLogout, sessionCookie, sessionUser,
@@ -334,7 +335,7 @@ export function startGateway(options = {}) {
             version: VERSION,
             uptimeMs: Date.now() - startedAt,
             authRequired: authRequiredNow(),
-            accounts: accounts ? accounts.describe() : [],
+            accounts: accounts ? accounts.describe() : listDbAccounts(adminDb()).map((a) => ({ id: a.id, label: a.label, enabled: a.enabled, quota: null })),
             threadCache: { enabled: Boolean(threadCache), size: threadCache?.size ?? 0 },
             responses: { stored: responseStore.size },
             keys: { fileBacked: Boolean(keyStore), count: keyStore?.size ?? 0, envKeys: apiKeys.size },
@@ -346,12 +347,37 @@ export function startGateway(options = {}) {
           return sendJson(200, { object: "list", total: requestLog.total, data: requestLog.list(limit) });
         }
         if (req.method === "GET" && url.pathname === "/admin/accounts") {
-          return sendJson(200, { object: "list", data: accounts ? accounts.describe() : [] });
+          const data = accounts ? accounts.describe()
+            : listDbAccounts(adminDb()).map((a) => ({ id: a.id, label: a.label, enabled: a.enabled, quota: null }));
+          return sendJson(200, { object: "list", data });
         }
         if (req.method === "POST" && url.pathname === "/admin/accounts/quota") {
           if (!accounts) return sendJson(200, { object: "list", data: [] });
           const results = await accounts.refreshQuota();
           return sendJson(200, { object: "list", data: results });
+        }
+        if (req.method === "POST" && url.pathname === "/admin/accounts") {
+          let body;
+          try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
+          const cookie = parseCookieInput(body?.cookie);
+          if (!cookie) return sendError(400, "A Muse cookie is required.", { code: "cookie_required" });
+          const label = String(body?.label || "Account").slice(0, 60);
+          const id = String(body?.id || label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `account-${Date.now()}`);
+          const account = upsertDbAccount({ id, label, cookie }, adminDb());
+          accounts?.addAccount(account);
+          void accounts?.refreshQuota(id).catch(() => {});
+          return sendJson(201, { id: account.id, label: account.label });
+        }
+        const accountMatch = /^\/admin\/accounts\/([^/]+)$/.exec(url.pathname);
+        if (req.method === "DELETE" && accountMatch) {
+          const id = decodeURIComponent(accountMatch[1]);
+          const removed = removeDbAccount(id, adminDb());
+          accounts?.removeAccount(id);
+          if (!removed) return sendError(404, "Account not found.", { code: "not_found" });
+          return sendJson(200, { deleted: true, id });
+        }
+        if (req.method === "GET" && url.pathname === "/admin/usage") {
+          return sendJson(200, usageSummary(adminDb()));
         }
         if (req.method === "GET" && url.pathname === "/admin/keys") {
           return sendJson(200, { object: "list", data: keyStore ? keyStore.list() : [] });
@@ -624,7 +650,9 @@ export function startGateway(options = {}) {
       else res.end();
     } finally {
       if (!isAdminPath) {
-        requestLog.add({ method: req.method, path: url.pathname, status, ms: Date.now() - started, ...meta });
+        const entry = { method: req.method, path: url.pathname, status, ms: Date.now() - started, apiKeyName, ...meta };
+        requestLog.add(entry);
+        if (db && url.pathname.startsWith("/v1/")) recordUsage(entry, db);
       }
       log("http", { method: req.method, path: url.pathname, status, ms: Date.now() - started });
     }

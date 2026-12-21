@@ -19,6 +19,7 @@ import { MuseGateway, MuseGatewayError, sleep } from "../src/core/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
 import { KeyStore } from "../src/keystore.mjs";
 import { DbSessionLedger } from "../src/db-ledger.mjs";
+import { openDb } from "../src/db.mjs";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
@@ -433,7 +434,8 @@ async function cmdServe(flags) {
     ? (tag, data) => process.stderr.write(`[muse-app] ${tag} ${JSON.stringify(data)}\n`)
     : undefined;
   const loaded = loadAccounts();
-  const usePool = loaded.fromFile || loaded.accounts.length > 1;
+  const usePool = loaded.accounts.length >= 1;
+  const multiAccount = loaded.accounts.length > 1;
   let accounts = null;
   let gatewayPromise;
   let getGateway;
@@ -457,9 +459,9 @@ async function cmdServe(flags) {
   const keyStore = new KeyStore();
   // A multi-account pool may route the next request to a different account, so
   // keep the single-account prefix/thread cache off unless explicitly requested.
-  const threadCache = usePool ? (process.env.MUSE_APP_THREAD_CACHE === "1" ? undefined : null) : undefined;
+  const threadCache = multiAccount ? (process.env.MUSE_APP_THREAD_CACHE === "1" ? undefined : null) : undefined;
   const serverInfo = await startGateway({
-    host, port, apiKey, adminKey, keyStore,
+    host, port, apiKey, adminKey, keyStore, db: openDb(),
     accounts: accounts ?? undefined,
     getGateway,
     threadCache,
@@ -467,7 +469,7 @@ async function cmdServe(flags) {
     log: debug,
   });
   process.stdout.write(`muse-app ${VERSION} listening on ${serverInfo.url} (OpenAI-compatible base: ${serverInfo.url}/v1)\n`);
-  if (usePool) process.stdout.write(`Accounts: ${loaded.accounts.length} loaded from ${loaded.file}\n`);
+  if (usePool) process.stdout.write(`Accounts: ${loaded.accounts.length} loaded from database\n`);
   if (!apiKey && keyStore.size === 0 && !process.env.MUSE_APP_API_KEYS) {
     process.stderr.write("Note: no API key is configured; clients may send any or no key. Use `muse-app keys create` or MUSE_APP_API_KEY to require one.\n");
   }

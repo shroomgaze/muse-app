@@ -15,7 +15,7 @@ import { ThreadCache } from "./core/threads.mjs";
 
 function defaultGetGateway(log) {
   const loaded = loadAccounts();
-  if (loaded.fromFile || loaded.accounts.length > 1) {
+  if (loaded.accounts.length >= 1) {
     if (!loaded.accounts.length) throw new Error(`No accounts found in ${loaded.file}`);
     const pool = new AccountPool({ accounts: loaded.accounts, log });
     void pool.refreshQuota().catch(() => {});
