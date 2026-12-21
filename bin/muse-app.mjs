@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { accessTokenFor, fetchVms } from "../src/core/auth.mjs";
@@ -16,7 +16,7 @@ import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/core/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
 import { KeyStore } from "../src/keystore.mjs";
-import { SessionLedger } from "../src/session-ledger.mjs";
+import { SessionLedger } from "../src/core/session-ledger.mjs";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
@@ -335,7 +335,7 @@ async function cmdAsk(flags, positional) {
         process.stdout.write(delta);
       }
     : undefined;
-  const sessionLedger = new SessionLedger();
+  const sessionLedger = new SessionLedger({ file: join(DATA_DIR, "sessions.json") });
   const onSession = (id) => { if (shouldDeleteThreads()) sessionLedger.add(id); };
   const deleteAndForget = async (id) => {
     if (!shouldDeleteThreads()) return;
@@ -460,7 +460,7 @@ async function cmdServe(flags) {
     accounts: accounts ?? undefined,
     getGateway,
     threadCache,
-    sessionLedger: new SessionLedger(),
+    sessionLedger: new SessionLedger({ file: join(DATA_DIR, "sessions.json") }),
     log: debug,
   });
   process.stdout.write(`muse-app ${VERSION} listening on ${serverInfo.url} (OpenAI-compatible base: ${serverInfo.url}/v1)\n`);

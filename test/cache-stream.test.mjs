@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { completeChat } from "../src/core.mjs";
 import { startGateway } from "../src/gateway.mjs";
-import { ThreadCache } from "../src/threads.mjs";
+import { ThreadCache } from "../src/core/threads.mjs";
 
 class FakeGateway {
   constructor(replies) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SessionLedger } from "../src/session-ledger.mjs";
+import { SessionLedger } from "../src/core/session-ledger.mjs";
 import { startGateway } from "../src/gateway.mjs";
 
 test("SessionLedger records, removes, and flags dead-owner leftovers", () => {
@@ -59,7 +59,7 @@ test("Gateway ledgers sessions, retries failed deletes, sweeps leftovers", async
 });
 
 test("Gateway titles cached side chats by client", async () => {
-  const { ThreadCache } = await import("../src/threads.mjs");
+  const { ThreadCache } = await import("../src/core/threads.mjs");
   const renamed = [];
   const gw = {
     seq: 0,

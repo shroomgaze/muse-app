@@ -12,7 +12,8 @@ import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
 import { RequestLog } from "./request-log.mjs";
-import { ThreadCache } from "./threads.mjs";
+import { ThreadCache } from "./core/threads.mjs";
+import { SessionManager } from "./core/session-manager.mjs";
 import {
   assistantMessageForStore, buildResponsesObject, convertResponsesRequest, ResponsesError,
   ResponseStore, ResponsesStreamer, writeSseEvent,
@@ -210,11 +211,9 @@ export function startGateway(options = {}) {
       : null);
   const authRequiredNow = () => apiKeys.size > 0 || Boolean(keyStore && (keyStore.size > 0 || keyStore.configured));
   const startedAt = Date.now();
-  let lastGateway = null;
 
   const resolveGateway = async () => {
     const gateway = await getGateway();
-    lastGateway = gateway;
     return gateway;
   };
 
@@ -229,62 +228,20 @@ export function startGateway(options = {}) {
     const title = `${clientName} session: ${result.sessionId.slice(0, 6)}`;
     void gateway.renameSession(result.sessionId, title).catch(() => false);
   };
-  const sessionLocks = new Map();
-  const runPinned = (sessionKey, fn) => {
-    if (!sessionKey) return fn();
-    const prior = sessionLocks.get(sessionKey) ?? Promise.resolve();
-    const run = prior.catch(() => {}).then(fn);
-    sessionLocks.set(sessionKey, run.catch(() => {}));
-    return run;
+  const sessions = new SessionManager({
+    threadCache,
+    ledger: sessionLedger,
+    shouldDelete: shouldDeleteThreads,
+    threadTtlMs: numEnv("MUSE_APP_THREAD_TTL_MS", 10 * 60 * 1000),
+  });
+  const resolveForSweep = async () => {
+    const gateway = await resolveGateway();
+    return gateway;
   };
-  const threadTtlMs = numEnv("MUSE_APP_THREAD_TTL_MS", 10 * 60 * 1000);
-  const pendingDeletes = new Map(); // sessionId -> attempts
-  const attemptDelete = async (sessionId, gateway = lastGateway) => {
-    if (!sessionId) return true;
-    if (!shouldDeleteThreads()) { sessionLedger?.remove(sessionId); return true; }
-    if (!gateway || typeof gateway.deleteSession !== "function") {
-      pendingDeletes.set(sessionId, (pendingDeletes.get(sessionId) ?? 0) + 1);
-      return false;
-    }
-    try {
-      const ok = await gateway.deleteSession(sessionId);
-      if (ok === false) throw new Error("delete rejected");
-      pendingDeletes.delete(sessionId);
-      sessionLedger?.remove(sessionId);
-      return true;
-    } catch {
-      pendingDeletes.set(sessionId, (pendingDeletes.get(sessionId) ?? 0) + 1);
-      return false;
-    }
-  };
-  const deleteSession = (sessionId, gateway = lastGateway) => {
-    void attemptDelete(sessionId, gateway);
-  };
-  const onSession = (sessionId) => {
-    if (shouldDeleteThreads()) sessionLedger?.add(sessionId);
-  };
-  // Bounded cleanup: expired cache entries, failed deletes (retried), and
-  // ledger leftovers from crashed gateway processes. Active cached chats
-  // are never swept, so conversation quality is unaffected.
-  const cleanupSessions = async () => {
-    if (threadCache) {
-      for (const sessionId of threadCache.prune()) await attemptDelete(sessionId);
-    }
-    for (const sessionId of [...pendingDeletes.keys()]) {
-      if ((pendingDeletes.get(sessionId) ?? 0) < 20) await attemptDelete(sessionId);
-    }
-    if (sessionLedger && shouldDeleteThreads()) {
-      const active = threadCache?.entries;
-      for (const row of sessionLedger.stale(threadTtlMs)) {
-        if (active?.has(row.id) || pendingDeletes.has(row.id)) continue;
-        const gateway = lastGateway ?? await resolveGateway().catch(() => null);
-        if (gateway) await attemptDelete(row.id, gateway);
-      }
-    }
-  };
-  const pruneTimer = setInterval(() => { void cleanupSessions().catch(() => {}); }, 60_000);
-  pruneTimer?.unref?.();
-  if (sessionLedger) void cleanupSessions().catch(() => {});
+  const runPinned = (sessionKey, fn) => sessions.runPinned(sessionKey, fn);
+  const onSession = (sessionId) => sessions.onSession(sessionId);
+  const cleanupSessions = () => sessions.sweep(resolveForSweep);
+  sessions.start(resolveForSweep);
 
   const server = http.createServer(async (req, res) => {
     const started = Date.now();
@@ -453,8 +410,7 @@ export function startGateway(options = {}) {
         meta.promptTokens = result.usage.prompt_tokens;
         meta.completionTokens = result.usage.completion_tokens;
         meta.cached = Boolean(result.cached);
-        for (const sessionId of result.evictedSessions ?? []) deleteSession(sessionId, gateway);
-        if ((!threadCache || result.ephemeral) && shouldDeleteThreads() && result.sessionId) deleteSession(result.sessionId, gateway);
+        sessions.finish(result, gateway);
         titleThread(gateway, result, clientNameOf(req, body, apiKeyName));
 
         if (!stream) {
@@ -585,8 +541,7 @@ export function startGateway(options = {}) {
         meta.promptTokens = result.usage.prompt_tokens;
         meta.completionTokens = result.usage.completion_tokens;
         meta.cached = Boolean(result.cached);
-        for (const sessionId of result.evictedSessions ?? []) deleteSession(sessionId, gateway);
-        if ((!threadCache || result.ephemeral) && shouldDeleteThreads() && result.sessionId) deleteSession(result.sessionId, gateway);
+        sessions.finish(result, gateway);
         titleThread(gateway, result, clientNameOf(req, body, apiKeyName));
         if (store) {
           responseStore.put(id, {
@@ -621,20 +576,12 @@ export function startGateway(options = {}) {
   server.on("clientError", (err, socket) => {
     socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
   });
-  const cachedSessions = () => (threadCache ? threadCache.clear() : []);
-  const clearTimer = () => { if (pruneTimer) clearInterval(pruneTimer); };
   server.on("close", () => {
-    clearTimer();
-    for (const sessionId of cachedSessions()) deleteSession(sessionId);
+    sessions.stop();
+    for (const sessionId of threadCache ? threadCache.clear() : []) sessions.deleteSession(sessionId);
   });
   const dispose = async () => {
-    clearTimer();
-    const ids = new Set([
-      ...cachedSessions(),
-      ...pendingDeletes.keys(),
-      ...(sessionLedger?.list() ?? []).filter((row) => row.pid === process.pid).map((row) => row.id),
-    ]);
-    await Promise.allSettled([...ids].map((id) => attemptDelete(id)));
+    await sessions.dispose();
     responseStore.clear();
   };
   return new Promise((resolve, reject) => {
@@ -644,7 +591,7 @@ export function startGateway(options = {}) {
       const actualPort = typeof address === "object" && address ? address.port : port;
       resolve({
         server, host, port: actualPort, url: `http://${host}:${actualPort}`,
-        threadCache, responseStore, requestLog, accounts, dispose, cleanupSessions, sessionLedger,
+        threadCache, responseStore, requestLog, accounts, dispose, cleanupSessions, sessionLedger, sessionManager: sessions,
       });
     });
   });

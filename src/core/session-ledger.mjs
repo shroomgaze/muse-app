@@ -6,23 +6,23 @@
 // carry the owning pid so another gateway instance never deletes a
 // still-active chat.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { DATA_DIR } from "./config.mjs";
+import { dirname } from "node:path";
 
 export class SessionLedger {
-  constructor({ file = join(DATA_DIR, "sessions.json"), now = Date.now } = {}) {
+  constructor({ file = null, now = Date.now } = {}) {
     this.file = file;
     this.now = now;
   }
   list() {
     try {
-      if (!existsSync(this.file)) return [];
+      if (!this.file || !existsSync(this.file)) return [];
       const data = JSON.parse(readFileSync(this.file, "utf8"));
       const rows = Array.isArray(data?.sessions) ? data.sessions : [];
       return rows.filter((row) => row && typeof row.id === "string" && row.id);
     } catch { return []; }
   }
   #write(rows) {
+    if (!this.file) return;
     try {
       mkdirSync(dirname(this.file), { recursive: true });
       const tmp = `${this.file}.tmp-${process.pid}`;
