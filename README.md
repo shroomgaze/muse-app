@@ -40,9 +40,10 @@ Your Muse cloud agent
   - Bounded in-memory LRU with TTL; evicted chats are deleted
 - **Multi-account pool**
   - Load several Muse logins from a JSON file, route requests by cached quota/health, cool down failing accounts, and expose status through the admin API
-- **API keys and admin API**
+- **API keys, admin API, and browser dashboard**
   - Env keys and file-backed keys (SHA-256 hashes only, `0600`)
   - Admin endpoints for status, request log, accounts, quota refresh, and key create/list/revoke
+  - Built-in dashboard at `GET /admin` (zero external assets): overview, accounts with quota refresh, recent requests, and key creation/revocation
 - **Standalone CLI**
   - Global command `muse-app`
   - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`, `keys`
@@ -180,18 +181,27 @@ Create `accounts.json` in the data directory (or set `MUSE_APP_ACCOUNTS_FILE`):
 
 The pool prefers accounts with healthy cached quota, deprioritizes tight and exhausted accounts, rotates by least-recent usage, and cools down accounts that fail to connect. Startup and `POST /admin/accounts/quota` refresh quota data. Admin responses never include cookies or tokens.
 
-### API keys and admin API
+### API keys, admin API, and browser dashboard
 
-Enable admin endpoints with `MUSE_APP_ADMIN_KEY`:
+Enable the admin API and dashboard with `MUSE_APP_ADMIN_KEY`:
 
 ```bash
 MUSE_APP_ADMIN_KEY=change-me muse-app serve --port 18765
+# open http://127.0.0.1:18765/admin
 ```
 
-All `/admin/*` requests require `Authorization: Bearer $MUSE_APP_ADMIN_KEY`. If no admin key is set, `/admin/*` returns `403 admin_disabled`.
+The dashboard shell is served without secrets and asks for the admin key in the page. The key stays only in that
+tab's `sessionStorage` and is sent to the admin endpoints as an `Authorization: Bearer` header. It shows
+version/uptime, auth state, thread cache, response store and request counters, accounts with quota refresh,
+recent requests with status/duration/tokens/cache flags, and API key create/revoke (the new secret is shown once).
+The page has no external scripts, fonts, or images.
+
+All `/admin/*` JSON endpoints require `Authorization: Bearer $MUSE_APP_ADMIN_KEY`. If no admin key is set,
+`/admin/*` returns `403 admin_disabled`.
 
 | Endpoint | Description |
 |---|---|
+| `GET /admin` | Built-in browser dashboard (HTML; admin key entered in the page) |
 | `GET /admin/status` | Version, uptime, auth state, cache/session counts, key counts |
 | `GET /admin/requests?limit=50` | Recent request log (method, path, status, latency, model, usage, account) |
 | `GET /admin/accounts` | Pool account status (no secrets) |

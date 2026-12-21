@@ -1,6 +1,7 @@
 // OpenAI-compatible HTTP gateway (zero runtime dependencies).
 import http from "node:http";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { boolEnv, DEFAULT_MODEL, MODEL_ALIASES, numEnv, VERSION } from "./config.mjs";
 import { MuseAuthError } from "./cookies.mjs";
 import { completeChat, MuseReplyError, shouldDeleteThreads } from "./core.mjs";
@@ -16,6 +17,7 @@ import {
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const CREATED = 1735689600;
+const DASHBOARD_HTML = readFileSync(new URL("./dashboard.html", import.meta.url), "utf8");
 
 function json(res, status, value, extraHeaders = {}) {
   const body = JSON.stringify(value);
@@ -24,6 +26,19 @@ function json(res, status, value, extraHeaders = {}) {
     "Content-Length": Buffer.byteLength(body),
     "Cache-Control": "no-store",
     ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function html(res, status, body) {
+  res.writeHead(status, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Length": Buffer.byteLength(body),
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
   });
   res.end(body);
 }
@@ -139,6 +154,7 @@ export function startGateway(options = {}) {
   const server = http.createServer(async (req, res) => {
     const started = Date.now();
     const url = new URL(req.url ?? "/", "http://localhost");
+    const isAdminPath = url.pathname === "/admin" || url.pathname.startsWith("/admin/");
     let status = 200;
     let meta = {};
     const sendJson = (code, value, headers) => { status = code; json(res, code, value, headers); };
@@ -148,8 +164,14 @@ export function startGateway(options = {}) {
         return sendJson(200, { ok: true, service: "muse-app", version: VERSION });
       }
 
+      // Browser dashboard shell. It contains no secrets; the admin key is entered in the page
+      // and sent as a Bearer header to the JSON admin endpoints below.
+      if (req.method === "GET" && (url.pathname === "/admin" || url.pathname === "/admin/")) {
+        return html(res, 200, DASHBOARD_HTML);
+      }
+
       // Admin API (separate admin key, disabled when no admin key is configured).
-      if (url.pathname.startsWith("/admin/")) {
+      if (isAdminPath) {
         if (!adminKey) return sendError(403, "Admin API is disabled. Set MUSE_APP_ADMIN_KEY to enable it.", { type: "permission_error", code: "admin_disabled" });
         if (bearerToken(req) !== adminKey) return sendError(401, "Invalid admin key.", { type: "authentication_error", code: "invalid_admin_key" });
         meta = { admin: true };
@@ -427,7 +449,7 @@ export function startGateway(options = {}) {
       if (!res.headersSent) sendError(mapped.status, mapped.message, { type: mapped.type, code: mapped.code });
       else res.end();
     } finally {
-      if (!url.pathname.startsWith("/admin/")) {
+      if (!isAdminPath) {
         requestLog.add({ method: req.method, path: url.pathname, status, ms: Date.now() - started, ...meta });
       }
       log("http", { method: req.method, path: url.pathname, status, ms: Date.now() - started });
