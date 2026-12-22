@@ -23,7 +23,7 @@ import { DbSessionLedger } from "../src/db-ledger.mjs";
 import { openDb } from "../src/db.mjs";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
 import { daemonLogs, daemonStatus, daemonStop, serveBackground } from "../src/daemon.mjs";
-import { green, step } from "../src/progress.mjs";
+import { done, green, step } from "../src/progress.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
 
@@ -228,27 +228,27 @@ async function cmdLogin(flags) {
 
 function cmdLogout() {
   const removed = clearSavedCookie();
-  process.stdout.write(removed ? "Logged out — saved Muse login removed.\n" : "No saved Muse login found.\n");
+  if (removed) done("Logged out — saved Muse login removed"); else process.stdout.write("No saved Muse login found.\n");
 }
 
 async function cmdWhoami(flags) {
   const cookie = findCookie();
-  const access = await accessTokenFor(cookie);
-  const vms = await fetchVms(access);
+  const access = await step("Validating login with Muse", () => accessTokenFor(cookie), { quiet: !!flags.json });
+  const vms = await step("Fetching your Muse workspace", () => fetchVms(access), { quiet: !!flags.json });
   const vm = vms.find((v) => v.isDefault) ?? vms[0];
   if (flags.json) {
     process.stdout.write(JSON.stringify({ loggedIn: true, vm: vm ? { vmId: vm.vmId, state: vm.state, isDefault: vm.isDefault } : null, vms: vms.length }, null, 2) + "\n");
   } else {
-    process.stdout.write(`Logged in to Muse.\nVM: ${vm?.vmId ?? "(none)"}\nState: ${vm?.state ?? "unknown"}${vm?.isDefault ? " (default)" : ""}\nVMs: ${vms.length}\n`);
+    process.stdout.write(`\n${green("✓")} Logged in to Muse\n\n  VM         ${vm?.vmId ?? "(none)"}${vm?.isDefault ? " (default)" : ""}\n  State      ${vm?.state ?? "unknown"}\n  Workspaces ${vms.length}\n`);
   }
 }
 
 async function cmdQuota(flags) {
   const cookie = findCookie();
-  const access = await accessTokenFor(cookie);
-  const quota = await fetchQuota(access);
+  const access = await step("Validating login with Muse", () => accessTokenFor(cookie), { quiet: !!flags.json });
+  const quota = await step("Checking quota", () => fetchQuota(access), { quiet: !!flags.json });
   if (flags.json) process.stdout.write(JSON.stringify(quota, null, 2) + "\n");
-  else process.stdout.write(formatQuota(quota) + "\n");
+  else process.stdout.write("\n" + formatQuota(quota) + "\n");
 }
 
 function cmdModels(flags) {
@@ -344,7 +344,7 @@ async function cmdAsk(flags, positional) {
   const timeoutMs = Number(flags.timeout ?? coreEnvOptions().timeoutMs / 1000) * 1000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("--timeout must be a positive number of seconds");
 
-  const gateway = await connectGateway(cookie);
+  const gateway = await step("Connecting to Muse", () => connectGateway(cookie), { ttyOnly: true, quiet: !!(flags.json || flags.output) });
   const stream = !flags.json && !flags["no-stream"] && !flags.schema && !toolsMode && !flags.output;
   let finalText;
   let streamedText = "";
@@ -530,14 +530,14 @@ function cmdKeys(flags, positional) {
   if (action === "create") {
     const created = store.create(positional.slice(1).join(" "));
     if (flags.json) process.stdout.write(JSON.stringify(created, null, 2) + "\n");
-    else process.stdout.write(`API key created (${created.id}): ${created.key}\nStore it now; it is shown only once.\n`);
+    else { done(`API key created (${created.id})`); process.stdout.write(`\n  ${created.key}\n\n  Store it now; it is shown only once.\n`); }
     return;
   }
   if (action === "revoke" || action === "delete") {
     const id = positional[1];
     if (!id) throw new Error("Usage: muse-app keys revoke <id>");
     if (!store.revoke(id)) throw new Error(`No key with id ${id}`);
-    process.stdout.write(`Revoked ${id}\n`);
+    done(`Revoked API key ${id}`);
     return;
   }
   throw new Error(`Unknown keys action ${JSON.stringify(action)}. Use list, create or revoke.`);

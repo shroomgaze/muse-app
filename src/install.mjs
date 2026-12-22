@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { done, step as progressStep } from "./progress.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -77,13 +78,16 @@ export async function runInstall(target, { dryRun = false, log = console.log, sp
   const plan = planInstall(target, opts);
   for (const step of plan.steps) {
     log(`$ ${step.cmd} ${step.args.join(" ")}`);
-    if (!dryRun) await runStep(step, spawnFn);
+    if (!dryRun) {
+      if (log === console.log) await progressStep(`Installing for ${target}`, () => runStep(step, spawnFn));
+      else await runStep(step, spawnFn);
+    }
   }
   if (plan.config) {
     if (dryRun) log(`Would merge provider into ${plan.configPath}:\n${JSON.stringify(plan.config, null, 2)}`);
     else {
       const result = writeOpenCodeConfig(plan);
-      if (result.action === "written") log(`Wrote muse-app provider to ${result.path}`);
+      if (result.action === "written") { if (log === console.log) done(`Wrote muse-app provider to ${result.path}`); else log(`Wrote muse-app provider to ${result.path}`); }
       else log(`Existing config at ${result.path} is not plain JSON; merge this manually:\n${JSON.stringify(plan.config, null, 2)}`);
     }
   }

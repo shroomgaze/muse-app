@@ -7,7 +7,8 @@ const green = (s) => (color ? `\x1b[32m${s}\x1b[0m` : s);
 const red = (s) => (color ? `\x1b[31m${s}\x1b[0m` : s);
 const dim = (s) => (color ? `\x1b[2m${s}\x1b[0m` : s);
 
-export async function step(label, fn) {
+export async function step(label, fn, { quiet = false, ttyOnly = false } = {}) {
+  if (quiet || (ttyOnly && !process.stdout.isTTY)) return fn();
   if (!process.stdout.isTTY) {
     const result = await fn();
     process.stdout.write(`${green("✓")} ${label}\n`);
@@ -33,3 +34,4 @@ export async function step(label, fn) {
 }
 
 export { green };
+export const done = (msg) => process.stdout.write(`${green("✓")} ${msg}\n`);
