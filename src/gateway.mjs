@@ -11,7 +11,7 @@ import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
-import { getSettings, listDbAccounts, openDb, recordUsage, removeDbAccount, SETTINGS_SCHEMA, setSettings, updateDbAccount, upsertDbAccount, usageSummary, validateSettingsPatch } from "./db.mjs";
+import { getSettings, listDbAccounts, nextAccountLabel, openDb, recordUsage, removeDbAccount, SETTINGS_SCHEMA, setSettings, updateDbAccount, upsertDbAccount, usageSummary, validateSettingsPatch } from "./db.mjs";
 import { parseCookieInput } from "./cookies.mjs";
 import { readBrowserCookie } from "./browser-cookies.mjs";
 import { accessTokenFor } from "./core/auth.mjs";
@@ -484,10 +484,10 @@ export function startGateway(options = {}) {
           try { await accessTokenFor(cookie, { force: true }); }
           catch { return sendError(401, "That cookie was not accepted by Muse. Copy a fresh hatch_sess from a signed-in muse.ai session.", { code: "cookie_rejected" }); }
           const existing = listDbAccounts(adminDb());
-          const label = String(body?.label || existing.find((a) => a.cookie === cookie)?.label || (existing.length ? "Account" : "Default")).slice(0, 60);
+          const same = existing.find((a) => a.cookie === cookie);
+          const label = String(body?.label || same?.label || nextAccountLabel(existing)).slice(0, 60);
           // First account becomes "default" so CLI login/logout and the
           // no-pool gateway path manage the same row.
-          const same = existing.find((a) => a.cookie === cookie);
           const id = String(body?.id || same?.id || (!existing.length ? "default"
             : label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `account-${Date.now()}`));
           const account = upsertDbAccount({ id, label, cookie }, adminDb());

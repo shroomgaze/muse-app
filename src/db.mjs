@@ -82,6 +82,7 @@ export function openDb(dataDir = defaultDataDir()) {
   db.exec("UPDATE sessions SET last_used_at = created_at WHERE last_used_at IS NULL");
   try { chmodSync(file, 0o600); } catch { /* ignore */ }
   migrateJson(db, dataDir);
+  normalizeLegacyDefaultLabels(db);
   cache.set(file, db);
   return db;
 }
@@ -94,6 +95,18 @@ export function closeDb(dataDir = defaultDataDir()) {
   if (!db) return;
   cache.delete(file);
   try { db.close(); } catch { /* already closed */ }
+}
+
+function normalizeLegacyDefaultLabels(db) {
+  const legacy = db.prepare("SELECT id FROM accounts WHERE label = 'Default' ORDER BY created_at").all();
+  if (!legacy.length) return;
+  let highest = 0;
+  for (const row of db.prepare("SELECT label FROM accounts").all()) {
+    const match = /^Account (\d+)$/.exec(String(row.label ?? ""));
+    if (match) highest = Math.max(highest, Number(match[1]));
+  }
+  const update = db.prepare("UPDATE accounts SET label = ? WHERE id = ?");
+  for (const row of legacy) update.run(`Account ${++highest}`, row.id);
 }
 
 function readJson(path) {
@@ -203,6 +216,17 @@ export function listDbAccounts(db = openDb()) {
     id: r.id, label: r.label, cookie: r.cookie, enabled: r.enabled !== 0,
     weight: r.weight, createdAt: r.created_at,
   }));
+}
+
+/** Next available auto-generated label: Account 1, Account 2, ... */
+export function nextAccountLabel(existing = listDbAccounts()) {
+  const list = Array.isArray(existing) ? existing : listDbAccounts(existing);
+  let highest = 0;
+  for (const account of list) {
+    const match = /^Account (\d+)$/.exec(String(account?.label ?? ""));
+    if (match) highest = Math.max(highest, Number(match[1]));
+  }
+  return `Account ${highest + 1}`;
 }
 
 export function upsertDbAccount({ id, label, cookie, enabled = true, weight = 1 }, db = openDb()) {

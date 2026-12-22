@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { COOKIE_FILE, DATA_DIR, HOME } from "./config.mjs";
-import { listDbAccounts, openDb, removeDbAccount, upsertDbAccount } from "./db.mjs";
+import { listDbAccounts, nextAccountLabel, openDb, removeDbAccount, upsertDbAccount } from "./db.mjs";
 import { clearBrowserCookieCache, readBrowserCookie } from "./browser-cookies.mjs";
 import { MuseAuthError } from "./core/errors.mjs";
 
@@ -92,7 +92,9 @@ export function findCookie({ browser = false } = {}) {
 
 export function saveCookie(cookieInput) {
   const cookie = parseCookieInput(cookieInput);
-  upsertDbAccount({ id: "default", label: "Default", cookie }, openDb(DATA_DIR));
+  const db = openDb(DATA_DIR);
+  const current = listDbAccounts(db).find((account) => account.id === "default");
+  upsertDbAccount({ id: "default", label: current?.label || nextAccountLabel(db), cookie }, db);
   try { unlinkSync(COOKIE_FILE); } catch { /* legacy file already gone */ }
   clearBrowserCookieCache();
   return cookie;

@@ -1,6 +1,6 @@
 {
   "name": "pi-muse-app",
-  "version": "0.15.2",
+  "version": "0.15.3",
   "description": "Talk to your Muse personal agent from Pi, in-process over the shared muse-app core.",
   "license": "MIT",
   "keywords": ["pi-package", "pi-extension", "muse"],

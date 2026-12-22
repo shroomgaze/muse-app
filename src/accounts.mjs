@@ -6,7 +6,7 @@ import { fetchQuota } from "./core/quota.mjs";
 import { accessTokenFor } from "./core/auth.mjs";
 import { parseCookieInput, findCookie } from "./cookies.mjs";
 import { MuseGateway } from "./core/link.mjs";
-import { listDbAccounts, openDb, upsertDbAccount } from "./db.mjs";
+import { listDbAccounts, nextAccountLabel, openDb, upsertDbAccount } from "./db.mjs";
 
 /**
  * Load Muse accounts from SQLite (DATA_DIR/muse-app.db). Legacy
@@ -38,7 +38,7 @@ export function loadAccounts(options = {}) {
     let cookie;
     try { cookie = findCookie(); } catch { cookie = undefined; }
     if (cookie) {
-      upsertDbAccount({ id: "default", label: "Default", cookie }, db);
+      upsertDbAccount({ id: "default", label: nextAccountLabel(db), cookie }, db);
       list = listDbAccounts(db);
     }
   }
