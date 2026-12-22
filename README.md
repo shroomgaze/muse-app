@@ -38,10 +38,9 @@
 
 ## Contents
 
-- [Quick start](#quick-start)
-- [Choose your frontend](#choose-your-frontend)
-- [Install](#install)
-- [How to use](#how-to-use)
+- [Getting started](#getting-started)
+- [Choose an integration](#choose-an-integration)
+- [Add another integration](#add-another-integration)
 - [Admin dashboard](#admin-dashboard)
 - [How sessions work](#how-sessions-work)
 - [Features](#features)
@@ -54,168 +53,88 @@
 - [Development](#development)
 - [License](#license)
 
-## Quick start
+## Getting started
 
-```bash
+You need **Node.js 22 or newer**. Install muse-app globally, then start it:
+
+```sh
 npm install -g muse-app
 muse-app
-# The local gateway starts in the background and the dashboard opens.
-# First visit shows the setup wizard; connect Muse, then configure a harness.
+```
+
+The gateway starts in the background and the dashboard opens in your browser. On
+first visit, use the setup wizard to connect a Muse account and choose an agent
+integration. The dashboard is at `http://127.0.0.1:18765/admin`.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/dashboard.webp" alt="muse-app dashboard with gateway health, account status, and setup checklist" width="760">
+  <br><sub>Dashboard preview. Your first visit opens the setup wizard.</sub>
+</p>
+
+Once an account is connected, try a terminal request:
+
+```sh
 muse-app ask "Say hello in one sentence"
 ```
 
-Run the gateway for any OpenAI-compatible client:
+To check the gateway or stop it later:
 
-```bash
-muse-app serve
+```sh
+muse-app status
+muse-app logs
+muse-app stop
 ```
 
-- **Base URL:** `http://127.0.0.1:18765/v1`
-- **Model:** `muse-spark-1.3`
-- **Dashboard:** `http://127.0.0.1:18765/admin`
-- **Server controls:** `muse-app status`, `muse-app logs`, `muse-app stop`, or `muse-app restart`
+`muse-app restart` restarts it. To run the gateway in the foreground instead,
+use `muse-app serve`.
 
-## Choose your frontend
+## Choose an integration
 
-One codebase, five ways in. The gateway and native Pi/OpenCode providers
-share core code and SQLite-backed login/settings. Each running process owns
-its own live prompt cache and session manager; SQLite session records let
-cleanup coordinate across processes, but do not make the live caches shared.
+Pick one path to start; you can add the others later.
 
-| Frontend | Integration path | Muse-side tool behavior | Session/cache ownership |
-|---|---|---|---|
-| **Gateway client** | OpenAI-compatible HTTP; requires `muse-app serve` | Client runs returned tool calls; gateway validates them | Gateway process owns cache; sessions are account-affine |
-| **CLI** | Native command-line client; no server | Optional sandboxed, read-only local tools | CLI engine and SQLite ledger; one-shot chats are cleaned up |
-| **Pi** | Native Pi provider (in-process), or built-in OpenAI-compatible provider through gateway | Pi runs tools returned in provider-native tool-call events | Native mode: Pi process; endpoint mode: gateway cache |
-| **OpenCode** | Built-in OpenAI-compatible provider through gateway (recommended now); native provider code also exists | OpenCode runs tools returned by AI SDK tool-call events | Endpoint mode: gateway cache; native process has its own cache |
-| **Antigravity** | MCP plugin / stdio; no gateway required | Antigravity calls Muse as an MCP tool and controls delegation | MCP session key is optional |
-
-### Gateway endpoint or native integration?
-
-Pi and OpenCode can also call the gateway as an ordinary OpenAI-compatible
-provider. That path is useful when you already run `muse-app serve` or want
-multiple OpenAI-compatible clients to use one gateway process. Configure the
-base URL as `http://127.0.0.1:18765/v1`, the model as `muse-spark-1.3`, and
-send a gateway API key if authentication is enabled.
-
-A generic endpoint does not install a Pi or OpenCode integration. The harness
-uses its standard OpenAI-compatible protocol and handles its own tools. The Pi
-extension translates Pi's provider protocol to the shared Muse core. OpenCode's
-current recommended path is its built-in OpenAI-compatible provider calling the
-gateway. The repository also contains an in-process OpenCode provider, but its
-package integration and installer need correction before it is a reliable
-default.
-
-Antigravity is different: its integration is MCP, not an OpenAI-compatible
-chat endpoint. Use the Antigravity plugin or another MCP host configuration.
-
-Rule of thumb:
-
-- Use the **native Pi extension** when you want Pi's provider integration
-  without managing a gateway process.
-- Use the **gateway endpoint** for OpenCode today, or when you want one shared
-  running service for multiple OpenAI-compatible clients.
-- Use the **CLI** for scripts and terminal questions.
-- Use **Antigravity/MCP** when Muse should be a delegate, not the driver.
-
-## Install
-
-| Frontend | Install | Then |
+| If you want to… | Choose | First step |
 |---|---|---|
-| Gateway and CLI | `npm install -g muse-app` | Run `muse-app` to start the gateway and open the dashboard setup wizard, or `muse-app ask "…"` for CLI use |
-| Pi | `muse-app install pi` | `/login` in Pi, pick `muse-app/muse-spark-1.3` |
-| OpenCode | Manual gateway provider setup; see [`extensions/opencode/README.md`](extensions/opencode/README.md) | Start `muse-app serve`, then select `muse-app/muse-spark-1.3` |
-| Antigravity | `muse-app install antigravity` | Ask for `muse-worker`, or call `ask_muse` |
-| Any MCP host | `muse-app install mcp` | Tools: `ask_muse`, `muse_quota` |
+| Ask Muse from a terminal or script | **CLI** | `muse-app ask "Your question"` |
+| Use Muse as a model in Pi | **Pi** | Run `muse-app install pi`, then `/login` in Pi and select `muse-app/muse-spark-1.3` |
+| Use Muse in OpenCode | **Gateway provider** | Run `muse-app` (or `muse-app serve`), then follow the [OpenCode gateway setup](extensions/opencode/README.md#gateway-endpoint-openai-compatible) |
+| Delegate a task to Muse from Antigravity | **Antigravity** | Run `muse-app install antigravity`, then ask for `muse-worker` or call `ask_muse` |
+| Connect another OpenAI-compatible app | **Gateway** | Point it at `http://127.0.0.1:18765/v1` with model `muse-spark-1.3` |
 
-From a checkout:
+The CLI and OpenAI-compatible gateway use the shared muse-app core. The gateway
+must be running for OpenCode and other endpoint clients. Pi can use its native
+extension without a gateway. Antigravity connects through MCP.
 
-```bash
+## Add another integration
+
+After installing muse-app, install integrations as needed:
+
+```sh
+muse-app install pi
+muse-app install antigravity
+muse-app install mcp
+```
+
+`muse-app install opencode` writes the in-process provider config, but its
+package integration is not currently a reliable default. For OpenCode, use the
+recommended gateway setup in the [OpenCode guide](extensions/opencode/README.md#gateway-endpoint-openai-compatible).
+
+Installer options:
+
+- `--dry-run` prints the plan without changing files.
+- `--local` uses the current repository checkout instead of the published package.
+
+To run from a source checkout:
+
+```sh
 git clone https://github.com/shroomgaze/muse-app.git
 cd muse-app
 npm link
 npm test
 ```
 
-Install commands run the harness installer for you:
-
-- `--local` uses this checkout instead of the published package.
-- `--dry-run` prints the plan without changing anything.
-
-## How to use
-
-### 1. Log in once
-
-```bash
-muse-app login
-muse-app whoami
-muse-app quota
-```
-
-The login is shared by every frontend. See [Login](#login) for how the
-cookie is found and stored.
-
-### 2. Ask from the terminal
-
-```bash
-muse-app ask "Explain this repo in one paragraph"
-cat error.log | muse-app ask "What went wrong?"
-muse-app ask --tools readonly "Where is auth handled?"
-muse-app ask "Describe this screenshot" -i ./shot.png
-muse-app ask "Summarize this PDF" -f ./report.pdf
-```
-
-More CLI examples:
-
-```bash
-muse-app ask -m muse-spark-1.3 -s "Be concise." "Explain Noise XX in two sentences"
-muse-app ask --system-file prompts/reviewer.txt "Review this module"
-muse-app ask "Return JSON with color blue" \
-  --schema '{"type":"object","properties":{"color":{"type":"string"}},"required":["color"]}'
-muse-app ask --tools readonly --cwd . --verbose "Read package.json and tell me the package name"
-muse-app ask "Transcribe or describe this audio" -f ./clip.mp3
-muse-app ask "Describe this video" -f ./clip.mp4
-muse-app ask "Summarize this file" -f ./notes.md --json
-muse-app ask --no-stream -o review.md "Write a short review"
-muse-app models
-muse-app keys list
-muse-app keys create laptop
-muse-app keys revoke key_xxxxxxxxxxxx
-```
-
-### 3. Serve any OpenAI-compatible client
-
-```bash
-muse-app serve
-```
-
-```bash
-curl http://127.0.0.1:18765/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hello"}]}'
-```
-
-Point your client at:
-
-- **Base URL:** `http://127.0.0.1:18765/v1` (keep the `/v1` suffix)
-- **Model:** `muse-spark-1.3`
-- **API key:** any value when no key is configured; a real key once you create one
-
-### 4. Use a coding agent
-
-For Pi, install the native extension and select `muse-app/muse-spark-1.3`.
-For OpenCode, start the gateway and use the built-in OpenAI-compatible
-provider configuration in [`extensions/opencode/README.md`](extensions/opencode/README.md).
-In Antigravity, delegate to the bundled `muse-worker` subagent or call
-`ask_muse` directly.
-
 ## Admin dashboard
 
 Open `http://127.0.0.1:18765/admin` while the gateway is serving.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/dashboard.webp" alt="muse-app admin dashboard" width="760">
-</p>
 
 Login is password-only. The first run seeds the default password
 **`admin`**:
