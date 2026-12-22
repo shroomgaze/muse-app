@@ -21,7 +21,7 @@ test("migration copies missing legacy state once, never overwrites", () => {
     assert.deepEqual(copied.sort(), ["cookie.txt", "legacy-config.json"]);
     assert.equal(readFileSync(join(dataDir, "cookie.txt"), "utf8"), "hatch_sess=legacy\n");
     assert.equal(readFileSync(join(dataDir, "identity.json"), "utf8"), "{\"id\":\"current\"}", "existing file untouched");
-    assert.equal(statSync(join(dataDir, "cookie.txt")).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(statSync(join(dataDir, "cookie.txt")).mode & 0o777, 0o600);
     assert.ok(existsSync(join(legacy, "cookie.txt")), "legacy copy kept during transition");
     assert.deepEqual(migrateLegacyState({ dataDir, legacyDirs: [legacy] }), [], "second run is a no-op");
   } finally {

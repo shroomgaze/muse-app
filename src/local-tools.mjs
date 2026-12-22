@@ -142,7 +142,7 @@ export function createReadonlyTools(rootDir) {
       const { abs, rel, base } = await resolveInside(args.path ?? ".");
       const entries = await readdir(abs, { withFileTypes: true });
       entries.sort((a, b) => a.name.localeCompare(b.name));
-      const lines = entries.slice(0, 300).map((e) => `${e.isDirectory() ? "d" : "f"} ${relative(base, resolve(abs, e.name))}${e.isDirectory() ? "/" : ""}`);
+      const lines = entries.slice(0, 300).map((e) => `${e.isDirectory() ? "d" : "f"} ${relative(base, resolve(abs, e.name)).split(sep).join("/")}${e.isDirectory() ? "/" : ""}`);
       return clip(`${rel}:\n${lines.join("\n") || "(empty)"}${entries.length > 300 ? `\n[truncated: showing 300 of ${entries.length} entries]` : ""}`);
     },
     async find(args) {
@@ -158,7 +158,7 @@ export function createReadonlyTools(rootDir) {
       }
       matched.sort((a, b) => b.mtime - a.mtime);
       const max = Math.min(200, Math.max(1, Number(args.max_results ?? 100)));
-      const shown = matched.slice(0, max).map((m) => relative(base, m.file));
+      const shown = matched.slice(0, max).map((m) => relative(base, m.file).split(sep).join("/"));
       return clip(shown.join("\n") || "(no matches)") + (matched.length > max ? `\n[truncated: showing ${max} of ${matched.length} matches]` : "");
     },
     async grep(args) {
@@ -186,7 +186,7 @@ export function createReadonlyTools(rootDir) {
         const lines = text.split(/\r?\n/);
         for (let i = 0; i < lines.length; i++) {
           if (!re.test(lines[i])) continue;
-          out.push(`${relative(base, file)}:${i + 1}:${lines[i].slice(0, 300)}`);
+          out.push(`${relative(base, file).split(sep).join("/")}:${i + 1}:${lines[i].slice(0, 300)}`);
           if (out.length >= max) break;
         }
         if (out.length >= max) break;
