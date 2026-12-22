@@ -36,7 +36,7 @@ const TOOLS = [
  */
 export function createMcpHandler(options = {}) {
   let engine = options.engine;
-  const getEngine = () => (engine ??= createEngine());
+  const getEngine = () => (engine ??= createEngine({ clientName: "MCP" }));
   const quota = options.quota ?? (async () => formatQuota(await fetchQuota(await accessTokenFor(findCookie()))));
 
   async function callTool(name, args = {}) {
@@ -48,7 +48,7 @@ export function createMcpHandler(options = {}) {
       messages.push({ role: "user", content: prompt });
       const result = await getEngine().complete(
         { model: DEFAULT_MODEL, messages },
-        { sessionKey: args.session ? `mcp:${args.session}` : null },
+        { sessionKey: args.session ? `mcp:${args.session}` : null, clientSessionId: args.session ? String(args.session) : null },
       );
       return result.text ?? "";
     }

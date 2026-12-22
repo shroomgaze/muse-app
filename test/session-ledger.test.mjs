@@ -79,7 +79,7 @@ test("Gateway titles cached side chats by client", async () => {
     assert.equal((await post([{ role: "user", content: "hi" }, { role: "assistant", content: "ok" }, { role: "user", content: "again" }])).status, 200);
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(renamed.length, 1);
-    assert.match(renamed[0][1], /^Acmeapp session: [0-9a-f-]{6}$/);
+    assert.match(renamed[0][1], /^Acmeapp session: [0-9a-f-]{36}$/);
   } finally {
     await info.dispose();
     await new Promise((r) => info.server.close(r));

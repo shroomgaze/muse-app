@@ -8,7 +8,8 @@ import { createEngine } from "../../src/engine.mjs";
 
 let engine;
 let currentSessionKey = `pi:${process.pid}`;
-const getEngine = () => (engine ??= createEngine());
+let currentSessionId = null;
+const getEngine = () => (engine ??= createEngine({ clientName: "Pi" }));
 
 const textOf = (content) => {
   if (typeof content === "string") return content;
@@ -93,6 +94,7 @@ function streamMuse(model, context, options) {
       stream.push({ type: "start", partial: output });
       const result = await getEngine().complete(toRequest(model, context), {
         sessionKey: currentSessionKey,
+        clientSessionId: currentSessionId,
         signal: options?.signal,
         onStatus,
       });
@@ -180,7 +182,8 @@ export default function (pi) {
     api: { stream: streamMuse, streamSimple: streamMuse },
   }));
   pi.on("session_start", async (_event, ctx) => {
-    currentSessionKey = ctx.sessionManager?.getSessionFile?.() ?? ctx.sessionManager?.getSessionId?.() ?? `pi:${process.pid}`;
+    currentSessionId = ctx.sessionManager?.getSessionId?.() ?? null;
+    currentSessionKey = ctx.sessionManager?.getSessionFile?.() ?? currentSessionId ?? `pi:${process.pid}`;
   });
   pi.on("session_shutdown", async () => {
     await engine?.dispose().catch(() => {});

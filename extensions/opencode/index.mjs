@@ -6,7 +6,7 @@
 import { createEngine } from "../../src/engine.mjs";
 
 let engine;
-const getEngine = () => (engine ??= createEngine());
+const getEngine = () => (engine ??= createEngine({ clientName: "OpenCode" }));
 
 /** AI SDK prompt -> OpenAI-shaped request for the shared core. */
 export function toRequest(modelId, options) {

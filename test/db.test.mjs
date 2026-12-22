@@ -100,3 +100,22 @@ test("Session ledger lease, delete claim, and persisted thread cache", async () 
   assert.equal(hit.accountId, "main");
   assert.equal(restored.findBySessionKey("sess-1").sessionId, "chat-cached", "hashed session key restores pinning");
 });
+
+test("Session ledger records client identity and chat title", () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-db-"));
+  const db = openDb(dir);
+  const ledger = new DbSessionLedger({ db });
+  ledger.add("db-session-1", { accountId: "main" });
+  ledger.recordTitle("db-session-1", {
+    clientName: "OpenBot",
+    clientSessionId: "cfa01e62-0709-40ec-b47a-38d80b800b06",
+    title: "OpenBot session: cfa01e62-0709-40ec-b47a-38d80b800b06",
+  });
+  assert.equal(ledger.titleOf("db-session-1").titledAt, null);
+  ledger.markTitled("db-session-1");
+  const row = ledger.list()[0];
+  assert.equal(row.clientName, "OpenBot");
+  assert.equal(row.clientSessionId, "cfa01e62-0709-40ec-b47a-38d80b800b06");
+  assert.equal(row.title, "OpenBot session: cfa01e62-0709-40ec-b47a-38d80b800b06");
+  assert.ok(row.titledAt);
+});

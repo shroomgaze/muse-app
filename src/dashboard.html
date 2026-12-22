@@ -665,7 +665,7 @@ document.querySelectorAll("[data-activity-tab]").forEach(btn=>btn.onclick=()=>{
 async function loadSessions(){
   const r = await api("/admin/api/sessions");
   $("sessions-table").innerHTML = table(["Session","Account","State","Last used","Delete attempts",""], r.data.map(s=>
-    `<tr><td class="mono" title="${esc(s.id)}">${esc(String(s.id).slice(0,8))}…</td><td>${esc(s.accountId||"—")}</td><td><span class="pill ${s.state==="delete_failed"?"bad":"dim"}">${esc((s.state||"active").replaceAll("_"," "))}</span>${s.lastError?`<br><span class="small-text">${esc(s.lastError)}</span>`:""}</td><td title="${esc(fmtTime(s.lastUsedAt||s.createdAt))}">${esc(fmtRelative(s.lastUsedAt||s.createdAt))}</td><td>${num(s.deleteAttempts)}</td>`+
+    `<tr><td title="${esc(s.title||s.id)}">${esc(s.title||String(s.id).slice(0,8)+"…")}${s.clientSessionId&&s.clientSessionId!==s.id?`<br><span class="small-text mono">${esc(s.id)}</span>`:""}</td><td>${esc(s.accountId||"—")}</td><td><span class="pill ${s.state==="delete_failed"?"bad":"dim"}">${esc((s.state||"active").replaceAll("_"," "))}</span>${s.lastError?`<br><span class="small-text">${esc(s.lastError)}</span>`:""}</td><td title="${esc(fmtTime(s.lastUsedAt||s.createdAt))}">${esc(fmtRelative(s.lastUsedAt||s.createdAt))}</td><td>${num(s.deleteAttempts)}</td>`+
     `<td style="text-align:right"><button class="danger small" data-del-session="${esc(s.id)}">Delete chat</button></td></tr>`),
     emptyState("No side chats right now", "Chats appear here while a conversation is cached, then clean themselves up."));
 }
@@ -731,7 +731,7 @@ const SETTING_FIELDS=[
   ["threadCacheMax","num","Thread cache size","Maximum cached side chats at once. Oldest are deleted when full.","Sessions",1,"chats"],
   ["threadTtlMs","num","Session TTL","Idle side chats are deleted after this long.","Sessions",60000,"minutes"],
   ["keepThreads","bool","Keep side chats","Leave Muse side chats in your chat list after use. Off is recommended — cleanup is the point.","Sessions",1,""],
-  ["titleThreads","bool","Title side chats","Name cached side chats so they are recognizable in Muse.","Sessions",1,""],
+  ["titleThreads","bool","Title side chats","Name cached side chats <client> session: <DB session id> so Muse and this dashboard agree.","Sessions",1,""],
   ["oneshotTtlMs","num","One-shot TTL","Lifetime for auxiliary chats such as titles and evaluation. 0 deletes immediately.","Sessions",1000,"seconds"],
   ["reasoningStatus","bool","Reasoning status","Stream Muse activity as reasoning progress. Off also stops advertising reasoning efforts.","Streaming",1,""],
   ["statusDelayMs","num","Status delay","Quiet period before progress lines stream. Fast turns finish with no thinking block.","Streaming",1000,"seconds"],

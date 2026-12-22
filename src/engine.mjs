@@ -75,7 +75,7 @@ export function createEngine(options = {}) {
   };
   sessions.start(resolveForSweep);
 
-  async function complete(request, { sessionKey = null, signal, onTextDelta, onStatus } = {}) {
+  async function complete(request, { sessionKey = null, clientName = options.clientName ?? "Muse App", clientSessionId = null, signal, onTextDelta, onStatus } = {}) {
     let gateway = null;
     const resolveGateway = async (cacheHit) => {
       if (cacheHit?.accountId && source.getGatewayForAccount) {
@@ -98,6 +98,11 @@ export function createEngine(options = {}) {
       sessionKey,
     }));
     sessions.finish(result, gateway);
+    sessions.title(result, gateway, {
+      clientName,
+      clientSessionId: clientSessionId ?? (sessionKey && !sessionKey.includes("/") ? sessionKey : null),
+      enabled: configBool("titleThreads", true),
+    });
     return result;
   }
 

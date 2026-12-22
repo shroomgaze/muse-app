@@ -15,6 +15,7 @@ export class SessionManager {
     this.resolveAccountGateway = resolveAccountGateway;
     this.persistCache = persistCache;
     this.pendingDeletes = new Map(); // sessionId -> attempts
+    this.titledSessions = new Map(); // sessionId -> title applied this process
     this.sessionLocks = new Map(); // sessionKey -> promise chain
     this.timer = null;
     this.heartbeatTimer = null;
@@ -40,6 +41,38 @@ export class SessionManager {
 
   touch(sessionId, meta = {}) {
     try { this.ledger?.touch?.(sessionId, meta); } catch { /* best effort */ }
+  }
+
+  /**
+   * Title a cached Muse side chat from its database session ID, e.g.
+   * "OpenBot session: <DB session id>". Record the client identity and
+   * title in SQLite first, so dashboard activity and Muse chat names agree.
+   * A restart does not rename a chat that is already titled correctly.
+   */
+  title(result, gateway, { clientName = "Muse App", clientSessionId = null, enabled = true } = {}) {
+    if (!enabled || !result?.sessionId || result.ephemeral) return null;
+    if (typeof gateway?.renameSession !== "function") return null;
+    const clean = (v, max) => typeof v === "string" ? v.replace(/[\r\n\t]+/g, " ").trim().slice(0, max) : "";
+    const client = clean(clientName, 40) || "Muse App";
+    const externalId = clean(clientSessionId, 200) || null;
+    const title = `${client} session: ${result.sessionId}`.slice(0, 240);
+    if (this.titledSessions.get(result.sessionId) === title) return title;
+    try {
+      const recorded = this.ledger?.titleOf?.(result.sessionId);
+      if (recorded?.title === title && recorded?.titledAt) {
+        this.titledSessions.set(result.sessionId, title);
+        return title;
+      }
+      this.ledger?.recordTitle?.(result.sessionId, { clientName: client, clientSessionId: externalId, title });
+    } catch { /* title metadata is best effort */ }
+    this.titledSessions.set(result.sessionId, title);
+    void gateway.renameSession(result.sessionId, title)
+      .then((ok) => {
+        if (ok === false) { this.titledSessions.delete(result.sessionId); return; }
+        try { this.ledger?.markTitled?.(result.sessionId, { clientName: client, clientSessionId: externalId, title }); } catch { /* ignore */ }
+      })
+      .catch(() => { this.titledSessions.delete(result.sessionId); });
+    return title;
   }
 
   async gatewayFor(entry, fallback = this.lastGateway) {

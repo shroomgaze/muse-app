@@ -163,8 +163,8 @@ function mapError(e) {
 /** Explicit client session id for side-chat affinity, if the client sends one. */
 function sessionKeyOf(req, body) {
   const candidates = [
-    req.headers["x-session-id"], req.headers["x-conversation-id"],
-    body?.metadata?.session_id, body?.metadata?.conversation_id, body?.metadata?.sessionId,
+    req.headers["x-session-id"], req.headers["x-conversation-id"], req.headers["x-opencode-session-id"],
+    body?.metadata?.session_id, body?.metadata?.conversation_id, body?.metadata?.sessionId, body?.metadata?.opencode_session_id,
     body?.session_id, body?.conversation_id,
   ];
   for (const c of candidates) {
@@ -240,19 +240,6 @@ export function startGateway(options = {}) {
   const sessionLedger = options.sessionLedger ?? null;
   const persistCache = Boolean(threadCache && sessionLedger?.bindCache && configBool("persistThreads", true));
   if (persistCache) { try { sessionLedger.bindCache(threadCache); } catch { /* restore is best effort */ } }
-  // Serialize pinned-session turns so parallel calls cannot race one chat's baseline.
-  const titledSessions = new Set();
-  const titleThread = (gateway, result, clientName) => {
-    if (!configBool("titleThreads", true)) return;
-    if (!result?.sessionId || result.ephemeral || titledSessions.has(result.sessionId)) return;
-    try { if (sessionLedger?.isTitled?.(result.sessionId)) { titledSessions.add(result.sessionId); return; } } catch { /* ignore */ }
-    if (typeof gateway?.renameSession !== "function") return;
-    titledSessions.add(result.sessionId);
-    const title = `${clientName} session: ${result.sessionId.slice(0, 6)}`;
-    void gateway.renameSession(result.sessionId, title)
-      .then((ok) => { if (ok !== false) { try { sessionLedger?.markTitled?.(result.sessionId); } catch { /* ignore */ } } })
-      .catch(() => false);
-  };
   const sessions = new SessionManager({
     threadCache,
     ledger: sessionLedger,
@@ -627,8 +614,8 @@ export function startGateway(options = {}) {
             }
           : undefined;
         let result;
+        const sessionKey = sessionKeyOf(req, body);
         try {
-          const sessionKey = sessionKeyOf(req, body);
           if (sessionKey) meta.session = true;
           result = await runPinned(Array.isArray(body.tools) && body.tools.length ? sessionKey : null, () => completeChat({
             resolveGateway: turn.resolve, request: { ...body, model }, threadCache, ...coreEnvOptions(), ...(options.coreOptions ?? {}), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
@@ -646,7 +633,7 @@ export function startGateway(options = {}) {
         meta.cached = Boolean(result.cached);
         if (result.accountId) meta.account = result.accountId;
         sessions.finish(result, turn.gateway);
-        titleThread(turn.gateway, result, clientNameOf(req, body, apiKeyName));
+        sessions.title(result, turn.gateway, { clientName: clientNameOf(req, body, apiKeyName), clientSessionId: sessionKey, enabled: configBool("titleThreads", true) });
 
         if (!stream) {
           const message = { role: "assistant", content: result.text ?? null };
@@ -756,8 +743,8 @@ export function startGateway(options = {}) {
             }
           : undefined;
         let result;
+        const sessionKey = sessionKeyOf(req, body);
         try {
-          const sessionKey = sessionKeyOf(req, body);
           if (sessionKey) meta.session = true;
           result = await runPinned(Array.isArray(chatRequest.tools) && chatRequest.tools.length ? sessionKey : null, () => completeChat({
             resolveGateway: turn.resolve, request: chatRequest, threadCache, ...coreEnvOptions(), ...(options.coreOptions ?? {}), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
@@ -777,7 +764,7 @@ export function startGateway(options = {}) {
         meta.cached = Boolean(result.cached);
         if (result.accountId) meta.account = result.accountId;
         sessions.finish(result, turn.gateway);
-        titleThread(turn.gateway, result, clientNameOf(req, body, apiKeyName));
+        sessions.title(result, turn.gateway, { clientName: clientNameOf(req, body, apiKeyName), clientSessionId: sessionKey, enabled: configBool("titleThreads", true) });
         if (store) {
           responseStore.put(id, {
             id,

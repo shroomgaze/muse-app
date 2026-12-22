@@ -24,7 +24,7 @@ import { openDb } from "../src/db.mjs";
 import { resetPassword } from "../src/admin-auth.mjs";
 import { randomBytes } from "node:crypto";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
-import { daemonLogs, daemonStatus, daemonStop, serveBackground } from "../src/daemon.mjs";
+import { daemonLogs, daemonRestart, daemonStatus, daemonStop, serveBackground } from "../src/daemon.mjs";
 import { done, green, step } from "../src/progress.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
@@ -37,8 +37,9 @@ Usage:
   muse-app models [--json]
   muse-app ask [prompt] [options]
   muse-app serve [--host HOST] [--port PORT] [--api-key KEY] [--admin-key KEY]
+  muse-app                       Start the background server and open setup
   muse-app serve --background   Run detached; logs to DATA_DIR/serve.log
-  muse-app status | logs [--lines N] | stop   Manage the background server
+  muse-app status | logs [--lines N] | stop | restart   Manage the server
   muse-app mcp            MCP stdio server (ask_muse, muse_quota) for MCP hosts
   muse-app install <pi|opencode|antigravity|mcp> [--local] [--dry-run]
   muse-app keys list
@@ -552,7 +553,8 @@ function cmdKeys(flags, positional) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  if (!argv.length || argv[0] === "-h" || argv[0] === "--help") { process.stdout.write(HELP); return; }
+  if (!argv.length) return await serveBackground({ openDashboard: true });
+  if (argv[0] === "-h" || argv[0] === "--help") { process.stdout.write(HELP); return; }
   if (argv[0] === "--version" || argv[0] === "version") { process.stdout.write(`${VERSION}\n`); return; }
   const [command, ...rest] = argv;
   const { flags, positional } = parseArgs(rest);
@@ -570,6 +572,7 @@ async function main() {
       case "serve": return await cmdServe(flags);
       case "status": return daemonStatus();
       case "stop": return await daemonStop();
+      case "restart": return await daemonRestart(flags);
       case "logs": return daemonLogs(flags);
       case "mcp": return await serveMcp();
       case "install": return await runInstall(positional[0], { local: !!flags.local, dryRun: !!flags["dry-run"] });

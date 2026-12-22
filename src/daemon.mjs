@@ -23,19 +23,35 @@ export function pidAlive(pid) {
 
 const hostOf = (flags) => flags.host ?? process.env.MUSE_APP_HOST ?? "127.0.0.1";
 const portOf = (flags) => flags.port ?? process.env.MUSE_APP_PORT ?? 18765;
+const dashboardUrl = (flags) => `http://${hostOf(flags)}:${portOf(flags)}/admin`;
 
-export async function serveBackground(flags) {
+/** Open a local URL without shell interpolation; failure is non-fatal. */
+export function openDashboard(url = "http://127.0.0.1:18765/admin", spawnFn = spawn) {
+  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  try {
+    const child = spawnFn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+    child.on?.("error", () => {});
+    child.unref?.();
+    return true;
+  } catch { return false; }
+}
+
+export async function serveBackground(flags = {}) {
   const url = `http://${hostOf(flags)}:${portOf(flags)}`;
   const existing = readPid();
   if (pidAlive(existing)) {
     process.stdout.write(
       `muse-app is already running in the background (pid ${existing}).\n` +
       `  Gateway    ${url}/v1\n  Dashboard  ${url}/admin\n  Stop it with: muse-app stop\n`);
+    if (flags.openDashboard) openDashboard(dashboardUrl(flags));
     return;
   }
   mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const logFd = openSync(LOG_FILE, "a", 0o600);
   const args = process.argv.slice(2).filter((a) => a !== "--background" && a !== "--daemon" && a !== "-d");
+  if (!args.length) args.push("serve");
+  else if (args[0] === "restart") args[0] = "serve";
   const child = spawn(process.execPath, [process.argv[1], ...args], {
     detached: true, stdio: ["ignore", logFd, logFd], env: process.env,
   });
@@ -61,13 +77,19 @@ export async function serveBackground(flags) {
           `  Dashboard  ${url}/admin  (password: admin until changed in Settings)`,
           `  Logs       ${LOG_FILE}  (muse-app logs)`,
           "",
-          "  Stop: muse-app stop   Status: muse-app status",
+          "  Stop: muse-app stop   Restart: muse-app restart   Status: muse-app status",
           "",
         ].join("\n"));
+    if (flags.openDashboard) openDashboard(dashboardUrl(flags));
     return;
   }
   try { unlinkSync(PID_FILE); } catch { /* ignore */ }
   throw new Error(`Background server did not come up. Check the log: muse-app logs (${LOG_FILE})`);
+}
+
+export async function daemonRestart(flags = {}) {
+  await daemonStop();
+  await serveBackground(flags);
 }
 
 export function daemonStatus() {

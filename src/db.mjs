@@ -74,6 +74,9 @@ export function openDb(dataDir = defaultDataDir()) {
     expires_at: "ALTER TABLE sessions ADD COLUMN expires_at INTEGER",
     ttl_ms: "ALTER TABLE sessions ADD COLUMN ttl_ms INTEGER",
     titled_at: "ALTER TABLE sessions ADD COLUMN titled_at INTEGER",
+    client_name: "ALTER TABLE sessions ADD COLUMN client_name TEXT",
+    client_session_id: "ALTER TABLE sessions ADD COLUMN client_session_id TEXT",
+    title: "ALTER TABLE sessions ADD COLUMN title TEXT",
   };
   for (const [col, sql] of Object.entries(sessionMigrations)) if (!sessionCols.includes(col)) db.exec(sql);
   db.exec("UPDATE sessions SET last_used_at = created_at WHERE last_used_at IS NULL");

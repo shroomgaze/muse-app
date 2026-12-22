@@ -78,7 +78,36 @@ export class DbSessionLedger {
     return Boolean(row?.titled_at);
   }
 
-  markTitled(id) {
+  /** Title metadata for one session row, if recorded. */
+  titleOf(id) {
+    const row = this.db.prepare(`SELECT client_name, client_session_id, title, titled_at
+      FROM sessions WHERE id = ?`).get(String(id));
+    if (!row) return null;
+    return {
+      clientName: row.client_name ?? null,
+      clientSessionId: row.client_session_id ?? null,
+      title: row.title ?? null,
+      titledAt: row.titled_at ?? null,
+    };
+  }
+
+  /** Record the intended Muse chat title in DB activity before renaming. */
+  recordTitle(id, { clientName = null, clientSessionId = null, title = null } = {}) {
+    const now = this.now();
+    this.db.prepare(`INSERT INTO sessions (id, pid, created_at, state, last_used_at, owner_id, heartbeat_at,
+        client_name, client_session_id, title)
+      VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        client_name = COALESCE(excluded.client_name, sessions.client_name),
+        client_session_id = COALESCE(excluded.client_session_id, sessions.client_session_id),
+        title = COALESCE(excluded.title, sessions.title),
+        titled_at = CASE WHEN excluded.title IS NOT NULL AND excluded.title <> sessions.title
+          THEN NULL ELSE sessions.titled_at END`)
+      .run(String(id), process.pid, now, now, this.instanceId, now, clientName, clientSessionId, title);
+  }
+
+  markTitled(id, meta = {}) {
+    if (meta.title || meta.clientName || meta.clientSessionId) this.recordTitle(id, meta);
     this.db.prepare("UPDATE sessions SET titled_at = ? WHERE id = ?").run(this.now(), String(id));
   }
 
@@ -135,7 +164,8 @@ export class DbSessionLedger {
   list() {
     return this.db.prepare(`SELECT id, pid, created_at, account_id, state,
         last_used_at, delete_attempts, last_error, owner_id, heartbeat_at,
-        expires_at, titled_at FROM sessions ORDER BY created_at`)
+        expires_at, titled_at, client_name, client_session_id, title
+        FROM sessions ORDER BY created_at`)
       .all().map((r) => ({
         id: r.id, pid: r.pid, createdAt: r.created_at,
         accountId: r.account_id ?? null, state: r.state ?? "active",
@@ -143,6 +173,8 @@ export class DbSessionLedger {
         deleteAttempts: r.delete_attempts ?? 0, lastError: r.last_error ?? null,
         ownerId: r.owner_id ?? null, heartbeatAt: r.heartbeat_at ?? null,
         expiresAt: r.expires_at ?? null, titledAt: r.titled_at ?? null,
+        clientName: r.client_name ?? null, clientSessionId: r.client_session_id ?? null,
+        title: r.title ?? null,
       }));
   }
 

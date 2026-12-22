@@ -58,7 +58,9 @@
 
 ```bash
 npm install -g muse-app
-muse-app login
+muse-app
+# The local gateway starts in the background and the setup dashboard opens.
+# Connect your Muse account there, then configure a harness.
 muse-app ask "Say hello in one sentence"
 ```
 
@@ -71,35 +73,58 @@ muse-app serve
 - **Base URL:** `http://127.0.0.1:18765/v1`
 - **Model:** `muse-spark-1.3`
 - **Dashboard:** `http://127.0.0.1:18765/admin`
-- **Detached mode:** `muse-app serve --background`, then `muse-app status`, `muse-app logs`, or `muse-app stop`
+- **Server controls:** `muse-app status`, `muse-app logs`, `muse-app stop`, or `muse-app restart`
 
 ## Choose your frontend
 
-One shared core, five ways in. Every frontend uses the same login, the
-same SQLite state, the same account pool, and the same session lifecycle.
+One codebase, five ways in. The gateway and native Pi/OpenCode providers
+share core code and SQLite-backed login/settings. Each running process owns
+its own live prompt cache and session manager; SQLite session records let
+cleanup coordinate across processes, but do not make the live caches shared.
 
-| Frontend | Best for | Server | Tools | Streaming | Sessions |
-|---|---|---|---|---|---|
-| **Gateway** | Any OpenAI-compatible client or app | Yes, `muse-app serve` | Emulated and validated | SSE | Persistent prefix cache, account-affine |
-| **CLI** | Scripts, quick questions, pipes | No | `--tools readonly` | Token stream | One-shot, deleted after |
-| **Pi** | Coding in Pi with Muse as the model | No, in-process | Pi tools | Yes | One Pi session, one pinned side chat |
-| **OpenCode** | Coding in OpenCode with Muse as the model | No, in-process | OpenCode tools | Yes | Persistent prefix cache |
-| **Antigravity** | Delegating reviews and second opinions | No, MCP stdio | Muse as a tool result | No | Optional named session |
+| Frontend | Integration path | Muse-side tool behavior | Session/cache ownership |
+|---|---|---|---|
+| **Gateway client** | OpenAI-compatible HTTP; requires `muse-app serve` | Client runs returned tool calls; gateway validates them | Gateway process owns cache; sessions are account-affine |
+| **CLI** | Native command-line client; no server | Optional sandboxed, read-only local tools | CLI engine and SQLite ledger; one-shot chats are cleaned up |
+| **Pi** | Native Pi provider (in-process), or built-in OpenAI-compatible provider through gateway | Pi runs tools returned in provider-native tool-call events | Native mode: Pi process; endpoint mode: gateway cache |
+| **OpenCode** | Built-in OpenAI-compatible provider through gateway (recommended now); native provider code also exists | OpenCode runs tools returned by AI SDK tool-call events | Endpoint mode: gateway cache; native process has its own cache |
+| **Antigravity** | MCP plugin / stdio; no gateway required | Antigravity calls Muse as an MCP tool and controls delegation | MCP session key is optional |
+
+### Gateway endpoint or native integration?
+
+Pi and OpenCode can also call the gateway as an ordinary OpenAI-compatible
+provider. That path is useful when you already run `muse-app serve` or want
+multiple OpenAI-compatible clients to use one gateway process. Configure the
+base URL as `http://127.0.0.1:18765/v1`, the model as `muse-spark-1.3`, and
+send a gateway API key if authentication is enabled.
+
+A generic endpoint does not install a Pi or OpenCode integration. The harness
+uses its standard OpenAI-compatible protocol and handles its own tools. The Pi
+extension translates Pi's provider protocol to the shared Muse core. OpenCode's
+current recommended path is its built-in OpenAI-compatible provider calling the
+gateway. The repository also contains an in-process OpenCode provider, but its
+package integration and installer need correction before it is a reliable
+default.
+
+Antigravity is different: its integration is MCP, not an OpenAI-compatible
+chat endpoint. Use the Antigravity plugin or another MCP host configuration.
 
 Rule of thumb:
 
-- Use the **native extension** for your coding agent.
-- Use the **gateway** for everything else that speaks OpenAI.
+- Use the **native Pi extension** when you want Pi's provider integration
+  without managing a gateway process.
+- Use the **gateway endpoint** for OpenCode today, or when you want one shared
+  running service for multiple OpenAI-compatible clients.
 - Use the **CLI** for scripts and terminal questions.
-- Use **Antigravity** when Muse should be a delegate, not the driver.
+- Use **Antigravity/MCP** when Muse should be a delegate, not the driver.
 
 ## Install
 
 | Frontend | Install | Then |
 |---|---|---|
-| Gateway and CLI | `npm install -g muse-app` | `muse-app login`, then `muse-app serve` or `muse-app ask "…"` |
+| Gateway and CLI | `npm install -g muse-app` | Run `muse-app` to open setup, or `muse-app ask "…"` for CLI use |
 | Pi | `muse-app install pi` | `/login` in Pi, pick `muse-app/muse-spark-1.3` |
-| OpenCode | `muse-app install opencode` | Pick `muse-app/muse-spark-1.3` |
+| OpenCode | Manual gateway provider setup; see [`extensions/opencode/README.md`](extensions/opencode/README.md) | Start `muse-app serve`, then select `muse-app/muse-spark-1.3` |
 | Antigravity | `muse-app install antigravity` | Ask for `muse-worker`, or call `ask_muse` |
 | Any MCP host | `muse-app install mcp` | Tools: `ask_muse`, `muse_quota` |
 
@@ -178,9 +203,11 @@ Point your client at:
 
 ### 4. Use a coding agent
 
-Install the Pi or OpenCode extension and select
-`muse-app/muse-spark-1.3` as the model. In Antigravity, delegate to the
-bundled `muse-worker` subagent or call `ask_muse` directly.
+For Pi, install the native extension and select `muse-app/muse-spark-1.3`.
+For OpenCode, start the gateway and use the built-in OpenAI-compatible
+provider configuration in [`extensions/opencode/README.md`](extensions/opencode/README.md).
+In Antigravity, delegate to the bundled `muse-worker` subagent or call
+`ask_muse` directly.
 
 ## Admin dashboard
 
@@ -244,6 +271,11 @@ up nor lose context:
   memory extraction, evaluation) are never cached and are deleted as
   soon as the reply lands. Other no-tool calls use the short
   `oneshotTtlMs` lifetime instead of the full thread TTL.
+- **Recognizable titles.** Cached chats are titled
+  `<client> session: <DB session id>` in Muse (for example
+  `OpenBot session: 4e371514-…`). Client name, client session id, and
+  title are recorded in SQLite, so dashboard activity matches the Muse
+  chat list.
 - **Session pinning.** Clients that send an explicit session id
   (`x-session-id` or `x-conversation-id` header, or
   `metadata.session_id` / `session_id` in the body) pin their tool
@@ -353,7 +385,8 @@ it back, but every request runs on the same upstream agent.
 ### CLI
 
 - Commands: `login`, `logout`, `whoami`, `quota`, `models`, `ask`,
-  `serve`, `mcp`, `install`, `keys`, `reset-admin-password`
+  `serve`, `status`, `logs`, `stop`, `restart`, `mcp`, `install`, `keys`,
+  `reset-admin-password`
 - `ask` streams plain text by default
 - `ask` options: `-m/--model`, `-s/--system`, `--system-file`,
   `--schema`, `--json`, `-o/--output`, `--stream` / `--no-stream`,
@@ -528,7 +561,7 @@ Dashboard settings (SQLite `settings` table):
 | `threadTtlMs` | `600000` | Idle side chats are deleted after this long |
 | `oneshotTtlMs` | `60000` | Lifetime for auxiliary chats; `0` deletes immediately |
 | `keepThreads` | off | Keep side chats after use (debugging) |
-| `titleThreads` | on | Title cached side chats `<client> session: <id>` |
+| `titleThreads` | on | Title cached side chats `<client> session: <DB session id>` |
 | `reasoningStatus` | on | Stream activity as reasoning progress |
 | `statusDelayMs` | `2500` | Quiet period before progress lines stream |
 | `replyTimeoutSeconds` | `240` | Seconds to wait for a Muse reply |
@@ -600,7 +633,7 @@ Removing `~/.config/muse-app` also deletes the saved login and database.
 npm test
 ```
 
-Offline tests use Node's test runner (113 tests) and cover:
+Offline tests use Node's test runner (114 tests) and cover:
 
 - Contract fixtures and the core import boundary
 - Cookie parsing and browser import
@@ -620,7 +653,8 @@ MUSE_APP_LIVE=1 node scripts/live-check.mjs
 
 Architecture and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). One shared
 core (`src/core/`) with thin frontends: gateway and CLI, Pi and OpenCode
-in-process providers, and an Antigravity MCP plugin.
+in-process providers (or the gateway endpoint when configured manually),
+and an Antigravity MCP plugin.
 
 ## License
 
