@@ -22,6 +22,7 @@ import { KeyStore } from "../src/keystore.mjs";
 import { DbSessionLedger } from "../src/db-ledger.mjs";
 import { openDb } from "../src/db.mjs";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
+import { daemonLogs, daemonStatus, daemonStop, serveBackground } from "../src/daemon.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
 
@@ -33,6 +34,8 @@ Usage:
   muse-app models [--json]
   muse-app ask [prompt] [options]
   muse-app serve [--host HOST] [--port PORT] [--api-key KEY] [--admin-key KEY]
+  muse-app serve --background   Run detached; logs to DATA_DIR/serve.log
+  muse-app status | logs [--lines N] | stop   Manage the background server
   muse-app mcp            MCP stdio server (ask_muse, muse_quota) for MCP hosts
   muse-app install <pi|opencode|antigravity|mcp> [--local] [--dry-run]
   muse-app keys list
@@ -100,7 +103,7 @@ function parseArgs(argv) {
         key = aliases[arg] ? `--${aliases[arg]}` : arg;
       }
       const name = key.replace(/^--?/, "");
-      if (["json", "no-stream", "help", "version", "stream", "verbose", "local", "dry-run"].includes(name)) {
+      if (["json", "no-stream", "help", "version", "stream", "verbose", "local", "dry-run", "background", "daemon"].includes(name)) {
         flags[name] = true;
         continue;
       }
@@ -426,6 +429,7 @@ async function cmdAsk(flags, positional) {
 }
 
 async function cmdServe(flags) {
+  if (flags.background || flags.daemon) return serveBackground(flags);
   const host = flags.host ?? process.env.MUSE_APP_HOST ?? "127.0.0.1";
   const port = Number(flags.port ?? process.env.MUSE_APP_PORT ?? 18765);
   const apiKey = flags["api-key"] ?? process.env.MUSE_APP_API_KEY ?? "";
@@ -468,12 +472,20 @@ async function cmdServe(flags) {
     sessionLedger: new DbSessionLedger(),
     log: debug,
   });
-  process.stdout.write(`muse-app ${VERSION} listening on ${serverInfo.url} (OpenAI-compatible base: ${serverInfo.url}/v1)\n`);
-  if (usePool) process.stdout.write(`Accounts: ${loaded.accounts.length} loaded from database\n`);
-  if (!apiKey && keyStore.size === 0 && !process.env.MUSE_APP_API_KEYS) {
-    process.stderr.write("Note: no API key is configured; clients may send any or no key. Use `muse-app keys create` or MUSE_APP_API_KEY to require one.\n");
-  }
-  process.stdout.write(`Admin dashboard: ${serverInfo.url}/admin (default password: admin — change it in Settings)\n`);
+  const authNote = apiKey || keyStore.size > 0 || process.env.MUSE_APP_API_KEYS
+    ? "API key required"
+    : "open (no API key — create one: muse-app keys create)";
+  process.stdout.write([
+    `muse-app ${VERSION} — Your Muse Agent, Everywhere`,
+    "",
+    `  Gateway    ${serverInfo.url}/v1  (OpenAI-compatible, model ${DEFAULT_MODEL})`,
+    `  Dashboard  ${serverInfo.url}/admin  (password: admin until changed in Settings)`,
+    `  Accounts   ${loaded.accounts.length} loaded from database`,
+    `  Auth       ${authNote}`,
+    "",
+    "  Press Ctrl+C to stop. Background: muse-app serve --background",
+    "",
+  ].join("\n"));
   const shutdown = async () => {
     serverInfo.server.close();
     try { await serverInfo.dispose(); } catch { /* ignore */ }
@@ -533,6 +545,9 @@ async function main() {
       case "models": return cmdModels(flags);
       case "ask": return await cmdAsk(flags, positional);
       case "serve": return await cmdServe(flags);
+      case "status": return daemonStatus();
+      case "stop": return await daemonStop();
+      case "logs": return daemonLogs(flags);
       case "mcp": return await serveMcp();
       case "install": return await runInstall(positional[0], { local: !!flags.local, dryRun: !!flags["dry-run"] });
       case "keys": return cmdKeys(flags, positional);

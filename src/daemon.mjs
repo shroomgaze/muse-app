@@ -1,0 +1,97 @@
+// Background server management: detached spawn, pid file, log file.
+import { spawn } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DATA_DIR, DEFAULT_MODEL, VERSION } from "./config.mjs";
+import { sleep } from "./core/link.mjs";
+
+export const PID_FILE = join(DATA_DIR, "serve.pid");
+export const LOG_FILE = join(DATA_DIR, "serve.log");
+
+export function readPid() {
+  try {
+    const pid = Number(readFileSync(PID_FILE, "utf8").trim());
+    return pid > 0 ? pid : null;
+  } catch { return null; }
+}
+
+export function pidAlive(pid) {
+  if (!pid) return false;
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+const hostOf = (flags) => flags.host ?? process.env.MUSE_APP_HOST ?? "127.0.0.1";
+const portOf = (flags) => flags.port ?? process.env.MUSE_APP_PORT ?? 18765;
+
+export async function serveBackground(flags) {
+  const url = `http://${hostOf(flags)}:${portOf(flags)}`;
+  const existing = readPid();
+  if (pidAlive(existing)) {
+    process.stdout.write(
+      `muse-app is already running in the background (pid ${existing}).\n` +
+      `  Gateway    ${url}/v1\n  Dashboard  ${url}/admin\n  Stop it with: muse-app stop\n`);
+    return;
+  }
+  mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  const logFd = openSync(LOG_FILE, "a", 0o600);
+  const args = process.argv.slice(2).filter((a) => a !== "--background" && a !== "--daemon" && a !== "-d");
+  const child = spawn(process.execPath, [process.argv[1], ...args], {
+    detached: true, stdio: ["ignore", logFd, logFd], env: process.env,
+  });
+  closeSync(logFd);
+  writeFileSync(PID_FILE, `${child.pid}\n`, { mode: 0o600 });
+  child.unref();
+  for (let i = 0; i < 50; i++) {
+    if (!pidAlive(child.pid)) break;
+    try {
+      const res = await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(500) });
+      if (res.ok) {
+        process.stdout.write([
+          `muse-app ${VERSION} running in the background (pid ${child.pid})`,
+          "",
+          `  Gateway    ${url}/v1  (OpenAI-compatible, model ${DEFAULT_MODEL})`,
+          `  Dashboard  ${url}/admin  (password: admin until changed in Settings)`,
+          `  Logs       ${LOG_FILE}  (muse-app logs)`,
+          "",
+          "  Stop: muse-app stop   Status: muse-app status",
+          "",
+        ].join("\n"));
+        return;
+      }
+    } catch { /* not up yet */ }
+    await sleep(200);
+  }
+  try { unlinkSync(PID_FILE); } catch { /* ignore */ }
+  throw new Error(`Background server did not come up. Check the log: muse-app logs (${LOG_FILE})`);
+}
+
+export function daemonStatus() {
+  const pid = readPid();
+  if (pidAlive(pid)) {
+    process.stdout.write(`muse-app is running in the background (pid ${pid}).\nLogs: ${LOG_FILE}\nStop: muse-app stop\n`);
+  } else {
+    process.stdout.write("muse-app is not running in the background. Start it with: muse-app serve --background\n");
+  }
+}
+
+export async function daemonStop() {
+  const pid = readPid();
+  if (!pidAlive(pid)) { process.stdout.write("No background server is running.\n"); return; }
+  process.kill(pid, "SIGTERM");
+  for (let i = 0; i < 50 && pidAlive(pid); i++) await sleep(100);
+  try { unlinkSync(PID_FILE); } catch { /* ignore */ }
+  process.stdout.write(pidAlive(pid)
+    ? `Sent SIGTERM to pid ${pid}; still shutting down.\n`
+    : `Stopped muse-app (pid ${pid}).\n`);
+}
+
+export function daemonLogs(flags) {
+  if (!existsSync(LOG_FILE)) {
+    process.stdout.write("No log yet. Start the background server: muse-app serve --background\n");
+    return;
+  }
+  const lines = readFileSync(LOG_FILE, "utf8").split("\n");
+  const n = Number(flags.lines ?? 50) || 50;
+  process.stdout.write(lines.slice(-n).join("\n"));
+  if (lines.at(-1)) process.stdout.write("\n");
+}

@@ -62,6 +62,7 @@ Run the gateway for any OpenAI-compatible client:
 
 ```bash
 muse-app serve
+# or detached: muse-app serve --background  (then: muse-app status | logs | stop)
 # OpenAI base URL: http://127.0.0.1:18765/v1
 # model: muse-spark-1.3
 ```
