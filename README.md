@@ -34,13 +34,21 @@ and anything else that speaks OpenAI.
 
 ## Contents
 
-[Quick start](#quick-start) · [Choose your frontend](#choose-your-frontend) ·
-[Install](#install) · [How to use](#how-to-use) · [Why](#why) ·
-[Model](#model) · [Features](#features) · [Login](#login) ·
-[CLI examples](#cli-examples) · [Gateway](#gateway) ·
-[Configuration](#configuration) · [Troubleshooting](#troubleshooting) ·
-[Important limits](#important-limits) · [Tests](#tests) ·
-[Contributing](#contributing)
+- [Quick start](#quick-start)
+- [Choose your frontend](#choose-your-frontend)
+- [Install](#install)
+- [How to use](#how-to-use)
+- [Why](#why)
+- [Model](#model)
+- [Features](#features)
+- [Login](#login)
+- [CLI examples](#cli-examples)
+- [Gateway](#gateway)
+- [Configuration](#configuration)
+- [Troubleshooting](#troubleshooting)
+- [Important limits](#important-limits)
+- [Tests](#tests)
+- [Contributing](#contributing)
 
 ## Quick start
 
