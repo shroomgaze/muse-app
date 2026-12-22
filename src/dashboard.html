@@ -227,15 +227,15 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
 
     <div class="view hidden" id="view-accounts">
       <h1>Accounts</h1><p class="sub">Muse accounts saved in the database. Cookies are stored only on this machine and never shown again.</p>
-      <div class="acct-grid">
-        <div class="card acct-opt">
+      <div class="acct-grid" id="acct-grid">
+        <div class="card acct-opt" id="acct-import-card">
           <strong>Import from browser</strong>
           <p class="hint">Reads your signed-in muse.ai session from Chrome, Brave, Edge, Arc, or Firefox on this machine — same as <code>muse-app login</code>. No cookie copying.</p>
           <div class="spacer"></div>
           <button id="account-import">Import from browser</button>
         </div>
-        <div class="card acct-opt">
-          <strong>Add with cookie</strong>
+        <div class="card acct-opt hidden" id="acct-cookie-card">
+          <strong>Add another account</strong>
           <p class="hint">For a second account or another machine. Validated with Muse before saving.</p>
           <label for="account-label">Label</label>
           <input id="account-label" placeholder="Main">
@@ -245,7 +245,7 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
           <button id="account-add" style="margin-top:16px">Add account</button>
         </div>
       </div>
-      <div class="card" style="margin-top:14px">
+      <div class="card hidden" id="acct-saved-card" style="margin-top:14px">
         <strong>Saved accounts</strong>
         <p class="hint">New accounts join the pool immediately; quota is checked in the background.</p>
         <div id="accounts-table"></div>
@@ -415,7 +415,15 @@ $("quota-btn").onclick = async (e) => {
   finally{ btn.disabled = false; btn.textContent = "Refresh quota"; }
 };
 async function loadAccounts(){
-  const r = await api("/admin/accounts"); renderAccounts($("accounts-table"), r.data, true);
+  const r = await api("/admin/accounts");
+  const has = (r.data||[]).length > 0;
+  // No account yet: only the one-click import. Once one exists, hide it
+  // and show the cookie form for adding a second/multiple account.
+  $("acct-import-card").classList.toggle("hidden", has);
+  $("acct-cookie-card").classList.toggle("hidden", !has);
+  $("acct-saved-card").classList.toggle("hidden", !has);
+  $("acct-grid").style.gridTemplateColumns = has ? "1fr 1fr" : "1fr";
+  renderAccounts($("accounts-table"), r.data, true);
 }
 async function busy(btn, label, fn){
   const old = btn.textContent; btn.disabled = true; btn.textContent = label;
