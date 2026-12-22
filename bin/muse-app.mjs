@@ -23,6 +23,7 @@ import { DbSessionLedger } from "../src/db-ledger.mjs";
 import { openDb } from "../src/db.mjs";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
 import { daemonLogs, daemonStatus, daemonStop, serveBackground } from "../src/daemon.mjs";
+import { green, step } from "../src/progress.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
 
@@ -161,20 +162,20 @@ function openBrowser(url) {
 async function cmdLogin(flags) {
   const finish = async (inputCookie, sourceLabel) => {
     const cookie = parseCookieInput(inputCookie);
-    const access = await accessTokenFor(cookie, { force: true });
-    saveCookie(cookie);
+    const access = await step("Validating login with Muse", () => accessTokenFor(cookie, { force: true }));
+    await step(`Saving login to ${join(DATA_DIR, "cookie.txt")}`, async () => saveCookie(cookie));
     let quotaLine = "";
     try {
-      const q = await fetchQuota(access);
+      const q = await step("Checking quota", () => fetchQuota(access));
       const plan = q.isPaid === false ? "Free plan" : q.isPaid === true ? "Paid plan" : (q.tierName || "Plan");
       const extra = q.topupTokensLeft ? ` · +${Intl.NumberFormat("en", { notation: "compact" }).format(q.topupTokensLeft)} additional tokens` : "";
       quotaLine = `  Quota      ${plan} · ${Math.round(q.percentUsed)}% weekly used${extra}`;
     } catch { /* quota is a nicety, login already validated */ }
     process.stdout.write([
-      `Logged in to Muse${sourceLabel ? ` (from ${sourceLabel})` : ""} — login validated and saved.`,
+      "",
+      `${green("✓")} Logged in to Muse${sourceLabel ? ` (from ${sourceLabel})` : ""}`,
       "",
       ...(quotaLine ? [quotaLine] : []),
-      `  Saved to   ${join(DATA_DIR, "cookie.txt")} (mode 0600)`,
       "",
       "  Next:  muse-app serve --background   gateway + dashboard",
       '         muse-app ask "Say hello"       one-shot chat',
@@ -183,7 +184,7 @@ async function cmdLogin(flags) {
     ].join("\n"));
   };
   const fromBrowser = async () => {
-    const found = readBrowserCookie({ refresh: true });
+    const found = await step("Looking for a browser login", async () => readBrowserCookie({ refresh: true })).catch(() => null);
     if (!found) return false;
     try {
       await finish(found.cookie, found.source);
