@@ -209,6 +209,7 @@ export class AccountPool {
           usedPercent: s.quota.usedPercent ?? s.quota.usage?.percent_used ?? null,
           plan: s.quota.tierName || s.quota.planLabel || s.quota.plan || s.quota.tier || null,
           resetsAt: s.quota.resetsAt ?? null,
+          isPaid: s.quota.isPaid ?? null,
           additionalTokens: typeof s.quota.topupBalance === "number" ? s.quota.topupBalance : null,
           additionalTokensTotal: typeof s.quota.topupTotal === "number" ? s.quota.topupTotal : null,
           additionalTokensLabel: s.quota.topupValueLabel || null,

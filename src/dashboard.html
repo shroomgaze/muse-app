@@ -363,13 +363,22 @@ async function loadOverview(){
 function quotaCell(a){
   const q = a.quota;
   if(!q || q.remainingPercent == null) return '<span style="color:var(--muted)">not checked yet</span>';
-  const pct = Math.max(0, Math.min(100, q.remainingPercent));
-  const reset = q.resetsAt ? `<div class="hint" style="margin:5px 0 0">Weekly resets ${esc(new Date(q.resetsAt).toLocaleDateString(undefined,{day:"numeric",month:"short"}))}</div>` : "";
-  const extra = q.additionalTokens != null
-    ? `<div class="hint" style="margin:5px 0 0">+${compact(q.additionalTokens)} additional tokens` +
-      (q.additionalTokensLabel ? ` · ${esc(q.additionalTokensLabel)}` : "") + "</div>" : "";
-  return `<div class="row"><div class="bar${pct<20 && !q.additionalTokens ? " low":""}"><i style="width:${pct}%"></i></div>`+
-    `<span>${pct.toFixed(0)}% left${q.plan ? " · " + esc(q.plan) : ""}</span></div>` + reset + extra;
+  const used = Math.max(0, Math.min(100, q.usedPercent ?? (100 - q.remainingPercent)));
+  const plan = q.isPaid === false ? "Free plan" : q.isPaid === true ? "Paid plan" : (q.plan || "Plan");
+  const reset = q.resetsAt ? "Weekly limit resets " + new Date(q.resetsAt).toLocaleDateString("en",{month:"short",day:"numeric"}) : "Weekly limit";
+  let html = `<div style="min-width:280px">` +
+    `<div class="row spread"><span>${esc(plan)}</span><span style="color:var(--muted)">${used.toFixed(0)}% used</span></div>` +
+    `<div class="hint" style="margin:1px 0 6px">${esc(reset)}</div>` +
+    `<div class="bar${used>95 && !q.additionalTokens ? " low":""}" style="min-width:0"><i style="width:${used}%"></i></div>`;
+  if(q.additionalTokens != null){
+    const total = q.additionalTokensTotal || q.additionalTokens;
+    const extraUsed = total > 0 ? Math.max(0, Math.min(100, (1 - q.additionalTokens/total) * 100)) : 0;
+    html += `<div class="row spread" style="margin-top:14px"><span>Additional tokens</span>` +
+      `<span style="color:var(--muted)">${extraUsed.toFixed(0)}% used (${compact(q.additionalTokens)} tokens left)</span></div>` +
+      `<div class="hint" style="margin:1px 0 6px">Never expires</div>` +
+      `<div class="bar" style="min-width:0"><i style="width:${extraUsed}%"></i></div>`;
+  }
+  return html + "</div>";
 }
 function renderAccounts(el, accounts, deletable){
   el.innerHTML = table(["Account","Status","Quota usage","Uses", deletable ? "" : ""].filter(Boolean),
