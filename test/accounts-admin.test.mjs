@@ -114,7 +114,7 @@ test("KeyStore stores only hashes and supports create/list/verify/revoke", () =>
   assert.equal(store.verify("wrong"), undefined);
   const saved = readFileSync(file, "utf8");
   assert.ok(!saved.includes(created.key), "plaintext key is never persisted");
-  assert.equal(statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.equal(store.revoke(created.id), true);
   assert.equal(store.verify(created.key), undefined);
   assert.equal(store.revoke(created.id), false);

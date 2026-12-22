@@ -178,7 +178,7 @@ to the bundled `muse-worker` subagent or call `ask_muse` directly.
 ## Why
 
 - **No chat pile-up.** Every side chat created on your Muse account is recorded in a persistent ledger and deleted when its session ends or expires. Auxiliary one-shot calls (titles, memory, evaluation) are ephemeral and deleted immediately.
-- **Zero runtime dependencies.** Node.js `>= 22`, pure ESM, no browser automation, no sidecar. The wire protocol (Noise XX, protobuf envelopes, WebSocket transport) is implemented from scratch in `src/`.
+- **Zero runtime dependencies.** Node.js `>= 22` on macOS, Linux, and Windows, pure ESM, no browser automation, no sidecar. The wire protocol (Noise XX, protobuf envelopes, WebSocket transport) is implemented from scratch in `src/`.
 - **Real tool calling.** Prompt-emulated, JSON-Schema-validated, with bounded repair. Malformed tool envelopes never leak to the user as raw text.
 - **Quiet by default.** Fast turns produce no thinking block; progress appears only when a turn actually runs long, and can be turned off.
 - **One core, every harness.** Native Pi/OpenCode providers, an Antigravity MCP plugin, this gateway, and a CLI — all over one shared core. See [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -549,7 +549,7 @@ if you also want the saved login and database gone.
 npm test
 ```
 
-Offline tests use Node's test runner (103 tests) and cover the contract fixtures, core import boundary, cookie parsing, schema validation, reply parsing, prompt serialization, read-only tools, repair loops, thread cache and session acceptance, streaming, Chat Completions and Responses endpoints, tool loops, multi-account routing, SQLite state, dashboard/admin API, MCP server, and install plans.
+Offline tests use Node's test runner (105 tests) and cover the contract fixtures, core import boundary, cookie parsing, schema validation, reply parsing, prompt serialization, read-only tools, repair loops, thread cache and session acceptance, streaming, Chat Completions and Responses endpoints, tool loops, multi-account routing, SQLite state, dashboard/admin API, MCP server, and install plans.
 
 An opt-in live acceptance script runs against your saved login:
 

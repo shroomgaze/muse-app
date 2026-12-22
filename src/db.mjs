@@ -59,6 +59,16 @@ export function openDb(dataDir = defaultDataDir()) {
   return db;
 }
 
+/** Close and forget a cached database (tests, engine dispose; Windows
+ * cannot delete an open SQLite file). */
+export function closeDb(dataDir = defaultDataDir()) {
+  const file = join(dataDir, "muse-app.db");
+  const db = cache.get(file);
+  if (!db) return;
+  cache.delete(file);
+  try { db.close(); } catch { /* already closed */ }
+}
+
 function readJson(path) {
   try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
 }

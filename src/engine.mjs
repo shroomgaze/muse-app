@@ -9,7 +9,7 @@ import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGateway } from "./core/link.mjs";
 import { migrateLegacyState } from "./migrate.mjs";
 import { DbSessionLedger } from "./db-ledger.mjs";
-import { openDb } from "./db.mjs";
+import { closeDb, openDb } from "./db.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 
@@ -85,6 +85,6 @@ export function createEngine(options = {}) {
   return {
     complete,
     sessions,
-    dispose: () => sessions.dispose(),
+    dispose: async () => { await sessions.dispose(); closeDb(options.dataDir ?? DATA_DIR); },
   };
 }

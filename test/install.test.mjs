@@ -7,7 +7,7 @@ import { planInstall, runInstall, writeOpenCodeConfig } from "../src/install.mjs
 
 test("install plans per harness", () => {
   assert.deepEqual(planInstall("pi").steps, [{ cmd: "pi", args: ["install", "git:github.com/shroomgaze/muse-app"] }]);
-  assert.match(planInstall("pi", { local: true, root: "/repo" }).steps[0].args[1], /\/repo\/extensions\/pi/);
+  assert.match(planInstall("pi", { local: true, root: "/repo" }).steps[0].args[1], /repo[\\/]extensions[\\/]pi/);
   assert.equal(planInstall("antigravity").steps[0].cmd, "agy");
   assert.match(planInstall("mcp").snippet, /ask_muse|muse-app/);
   assert.throws(() => planInstall("nope"), /Unknown install target/);
@@ -22,7 +22,7 @@ test("opencode config merge preserves existing providers", () => {
   assert.equal(writeOpenCodeConfig(plan).action, "written");
   const saved = JSON.parse(readFileSync(join(dir, "opencode.json"), "utf8"));
   assert.ok(saved.providers.other);
-  assert.match(saved.providers["muse-app"].package, /extensions\/opencode\/index\.mjs/);
+  assert.match(saved.providers["muse-app"].package, /extensions[\\/]opencode[\\/]index\.mjs/);
 });
 
 test("dry-run executes nothing", async () => {
