@@ -51,7 +51,8 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /data-setup-step="welcome"/);
       assert.match(body, /Connect your Muse account/);
       assert.match(body, /Connect an agent/);
-      assert.match(body, /href="\/admin\/setup"/);
+      assert.equal(body.includes('href="/admin/setup"'), false, "no Setup guide button in the dashboard header");
+      assert.equal(body.includes("setup-entry"), false);
       assert.match(body, /async function loadRequests\(\)/);
       assert.match(body, /api\("\/admin\/requests\?limit="\+requestLimit\)/);
       assert.match(body, /Install to /);
@@ -74,6 +75,8 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /data-settings-panel="backup"/);
       assert.match(body, /id="settings-revert"/);
       assert.equal(body.includes("settings-jump"), false, "settings uses the sidebar submenu");
+      assert.ok(body.indexOf("id=\"default-password-warning\"") > body.indexOf("id=\"password-card\""), "default-password warning lives in Admin access");
+      assert.equal(body.includes("goto-settings"), false);
     }
     assert.equal(requestLog.size, 0, "dashboard/admin requests are not added to the request log");
 
