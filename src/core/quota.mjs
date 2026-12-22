@@ -27,6 +27,25 @@ function numberOrNull(v) {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/**
+ * The top-up balance is in internal units; the human token count only
+ * appears in the localized value label ("0% digunakan (sisa 3 M token)"
+ * in Indonesian, where M = miliar = 1e9; "0% used (3B tokens left)" in
+ * English). Parse it so displays match the official usage card.
+ */
+export function parseTopupTokensLeft(label) {
+  if (typeof label !== "string") return null;
+  const m = /(\d+(?:[.,]\d+)?)\s*(rb|jt|[KMBT])\b/i.exec(label);
+  if (!m) return null;
+  const indonesian = /digunakan|sisa|token tambahan/i.test(label);
+  const suffix = m[2].toLowerCase();
+  const mult = indonesian
+    ? { rb: 1e3, jt: 1e6, m: 1e9, t: 1e12 }[suffix]
+    : { k: 1e3, m: 1e6, b: 1e9, t: 1e12 }[suffix];
+  if (!mult) return null;
+  return Math.round(Number(m[1].replace(",", ".")) * mult);
+}
+
 export function decodeQuota(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new MuseQuotaError("Muse returned an unexpected quota response.");
   const sources = [data, data.subscription, data.data, data.result];
@@ -57,20 +76,21 @@ export function decodeQuota(data) {
     topupBalance: numberOrNull(pick("topup_balance", "topupBalance")),
     topupTotal: numberOrNull(pick("topup_total", "topupTotal")),
     topupValueLabel: typeof pick("topup_row_value_label", "topupRowValueLabel") === "string" ? pick("topup_row_value_label", "topupRowValueLabel").trim() : "",
+    topupTokensLeft: parseTopupTokensLeft(pick("topup_row_value_label", "topupRowValueLabel")),
   };
 }
 
 export function formatQuota(q) {
   const pct = (n) => `${n.toFixed(1)}%`;
-  const plan = [q.tierName || q.planLabel, q.tierCode, q.isPaid === true ? "paid" : q.isPaid === false ? "free" : ""].filter(Boolean).join(", ");
+  const plan = q.isPaid === false ? "Free plan" : q.isPaid === true ? "Paid plan" : (q.tierName || q.planLabel);
   const lines = [
     plan ? `Plan: ${plan}` : "",
     `Used: ${pct(q.percentUsed)}`,
     `Remaining: ${pct(q.remainingPercent)}`,
     q.quotaStatus || q.state ? `Status: ${[q.quotaStatus, q.state].filter(Boolean).join(" / ")}` : "",
-    q.resetsAt ? `Resets: ${q.resetsAt}${q.statusSubtitle ? ` (${q.statusSubtitle})` : ""}` : q.statusSubtitle ? `Reset info: ${q.statusSubtitle}` : "",
+    q.resetsAt ? `Weekly limit resets: ${q.resetsAt.slice(0, 10)}` : "",
     q.topupBalance !== null
-      ? `Additional tokens: ${q.topupBalance.toLocaleString("en-US")}${q.topupTotal !== null ? ` / ${q.topupTotal.toLocaleString("en-US")}` : ""}${q.topupValueLabel ? ` (${q.topupValueLabel})` : ""}`
+      ? `Additional tokens: ${q.topupTotal ? Math.round((1 - q.topupBalance / q.topupTotal) * 100) : 0}% used${q.topupTokensLeft !== null && q.topupTokensLeft !== undefined ? ` (${q.topupTokensLeft.toLocaleString("en-US")} tokens left)` : ""}, never expires`
       : "",
   ].filter(Boolean);
   return ["Muse Quota", "", ...lines].join("\n");
