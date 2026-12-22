@@ -316,6 +316,7 @@ select{font:inherit;color:var(--text);background:var(--inset);border:1px solid v
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = (n) => Number(n || 0).toLocaleString();
+const fmtMs=(ms)=>ms==null||!Number.isFinite(ms)?"—":ms>=1000?(ms/1000).toFixed(1)+" s":Math.round(ms)+" ms";
 const compact = (n) => Intl.NumberFormat("en", {notation:"compact", maximumFractionDigits:1}).format(Number(n || 0));
 let toastTimer;
 function toast(msg,type=""){ const t=$("toast"); t.textContent=msg; t.className="show"+(type?" "+type:""); t.setAttribute("role",type==="err"?"alert":"status");
@@ -451,7 +452,7 @@ async function loadOverview(){
   $("stats").innerHTML=statCards([
     ["Requests today",num(u?.today.requests),num(u?.today.tokens)+" tokens estimated"],
     ["Errors (14d)",num(u?.totals.errors),u?.totals.requests?Math.round(u.totals.errors/u.totals.requests*100)+"% of requests":"no requests yet"],
-    ["Avg latency (14d)",u?.totals.requests?Math.round(u.totals.avgMs)+" ms":"—",num(u?.totals.cached)+" cached-chat turns"],
+    ["Avg latency (14d)",u?.totals.requests?fmtMs(u.totals.avgMs):"—",num(u?.totals.cached)+" cached-chat turns"],
     ["Lowest weekly quota",lowest===null?"—":Math.round(lowest)+"% left",extraTotal?"+"+compact(extraTotal)+" additional tokens":"no additional tokens"],
   ]);
   const attention=[];
@@ -580,7 +581,7 @@ async function loadUsage(){
   $("usage-stats").innerHTML=statCards([
     ["Requests",num(u.totals.requests),num(u.totals.promptTokens+u.totals.completionTokens)+" tokens estimated"],
     ["Error rate",u.totals.requests?Math.round((u.totals.errorRate||0)*100)+"%":"—",num(u.totals.errors)+" errors"],
-    ["Latency p50 / p95",u.totals.requests?Math.round(u.totals.p50Ms||0)+" / "+Math.round(u.totals.p95Ms||0)+" ms":"—","average "+Math.round(u.totals.avgMs||0)+" ms"],
+    ["Latency p50 / p95",u.totals.requests?fmtMs(u.totals.p50Ms)+" / "+fmtMs(u.totals.p95Ms):"—","average "+fmtMs(u.totals.avgMs)],
     ["Cache hit rate",u.totals.requests?Math.round((u.totals.cacheRate||0)*100)+"%":"—",num(u.totals.cached)+" cached-chat turns"],
   ]);
   const max=Math.max(1,...u.daily.map(d=>d.requests));

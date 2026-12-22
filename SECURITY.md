@@ -27,3 +27,12 @@ before public disclosure.
 ## Supported versions
 
 Only the latest release on `main` / npm `latest` receives fixes.
+
+
+## Dashboard security
+
+- The gateway binds to loopback by default.
+- The first-run dashboard password is `admin`; remote binds require changing it before other admin access.
+- Login attempts are throttled, dashboard sessions use HttpOnly SameSite=Strict cookies, and cookie-authenticated mutations reject cross-site requests.
+- Use TLS or a trusted reverse proxy before exposing the gateway beyond a trusted network.
+- Reset a forgotten dashboard password locally with `muse-app reset-admin-password`.

@@ -168,8 +168,15 @@ API keys in the dashboard if other apps/people connect.
 
 <p align="center"><img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/dashboard.webp" alt="muse-app admin dashboard" width="760"></p>
 Password-only login, default password `admin` (change it in
-Settings). Manage accounts, quota, usage, sessions, API keys, and
-settings — all stored in SQLite.
+Settings). The dashboard has five real pages:
+
+- **Overview** — setup, health, quota, and attention items
+- **Activity** — usage summary, request filters, live tail, and CSV export
+- **Accounts** — import, rename, enable/disable, revalidate, and remove Muse accounts
+- **API keys** — create, expire, disable, rotate, and revoke client keys
+- **Settings** — grouped behavior settings, backup/diagnostics, and side-chat cleanup
+
+State is stored in SQLite.
 
 **2d. Coding agents:** install the Pi/OpenCode extension above and
 select `muse-app/muse-spark-1.3` as the model; in Antigravity, delegate
@@ -235,14 +242,17 @@ same upstream agent.
   - Enabled by default in single-account mode: exact message prefixes reuse the same Muse side chat and send only the appended messages
   - Bounded in-memory LRU with TTL; evicted chats are deleted
 - **Multi-account pool**
-  - Muse accounts saved in SQLite (legacy `accounts.json` imported), quota/health-aware routing, cooldown for failing accounts, add/remove from the dashboard
+  - Muse accounts saved in SQLite (legacy `accounts.json` imported), quota/health-aware routing, cooldown for failing accounts, and dashboard import/rename/enable/disable/revalidate/remove
 - **SQLite state, admin dashboard, and usage**
   - Settings, accounts, session ledger, API keys (SHA-256 hashes only), usage history, and admin login in `muse-app.db` (`node:sqlite`, zero dependencies)
-  - Dashboard at `GET /admin` (zero external assets, mascot included): overview, usage charts, accounts with quota bars, sessions, API keys, requests, settings
-  - Password-only admin login (default `admin`, change in Settings); legacy `MUSE_APP_ADMIN_KEY` Bearer still works for scripts
+  - Dashboard pages at `/admin/overview`, `/admin/activity`, `/admin/accounts`, `/admin/keys`, and `/admin/settings` (zero external assets, mascot included)
+  - Activity ranges, zero-filled daily charts, error/cache rates, p50/p95 latency, request search/filters, live tail, and CSV export
+  - API keys with expiry, disable/enable, rotation, duplicate-name protection, and one-time secret display
+  - Password-only admin login with throttling, CSRF/Origin checks, secure cookies over HTTPS, and mandatory default-password change for remote binds
+  - Legacy `MUSE_APP_ADMIN_KEY` Bearer still works for scripts
 - **Standalone CLI**
   - Global command `muse-app`
-  - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`, `mcp`, `install`, `keys`
+  - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`, `mcp`, `install`, `keys`, `reset-admin-password`
   - `ask` streams plain-text output by default; supports `-m/--model`, `-s/--system`, `--system-file`, `--schema`, `--json`, `-o/--output`, `--stream`/`--no-stream`, `-f/--file`, `-i/--image`, `--timeout`
   - `ask --tools readonly` enables sandboxed local read-only tools (`read`, `ls`, `find`, `grep`) with `--cwd`, `--max-turns`, and `--verbose`
 - **Direct protocol implementation**
@@ -409,7 +419,7 @@ on first load:
 }
 ```
 
-The pool prefers accounts with healthy cached quota, deprioritizes tight and exhausted accounts, rotates by least-recent usage, and cools down accounts that fail to connect. Startup and `POST /admin/accounts/quota` refresh quota data. Admin responses never include cookies or tokens.
+The pool prefers accounts with healthy cached quota, deprioritizes tight and exhausted accounts, rotates by least-recent usage, and cools down accounts that fail to connect. Startup and `POST /admin/api/accounts/quota` refresh quota data. Admin responses never include cookies or tokens.
 
 ### API keys, admin API, and browser dashboard
 
@@ -428,32 +438,47 @@ muse-app serve --port 18765
 ```
 
 Login is password-only. First run seeds the default password
-**`admin`**; the dashboard shows a warning until you change it in
-Settings (it never blocks you). The
-dashboard (zero external assets, light/dark) manages overview stats,
-accounts/quota, sessions from the ledger (delete side chats), API
-keys, recent requests, and settings. Sessions use an HttpOnly cookie;
-passwords are scrypt-hashed. `MUSE_APP_ADMIN_KEY` still works as a
-legacy Bearer alternative for scripts.
+**`admin`**:
+
+- On loopback, the dashboard warns until you change it in Settings.
+- On a non-loopback bind or remote forwarded request, changing it is required before other admin pages/API calls work.
+- Failed logins are throttled.
+- Cookie-authenticated mutations reject cross-site Origin/`Sec-Fetch-Site` requests.
+- Sessions use an HttpOnly, SameSite=Strict cookie, with `Secure` added over HTTPS.
+- Passwords are scrypt-hashed.
+- Forgot the password? Run `muse-app reset-admin-password` on the machine; omit the password argument to generate one.
+
+Dashboard pages are real URLs (`/admin/overview`, `/admin/activity`,
+`/admin/accounts`, `/admin/keys`, `/admin/settings`) so refresh,
+back/forward, and bookmarks work. JSON endpoints live under
+`/admin/api/*`; the previous `/admin/*` JSON paths remain as
+compatibility aliases for scripts. `MUSE_APP_ADMIN_KEY` still works
+as a legacy Bearer alternative.
 
 | Endpoint | Description |
 |---|---|
-| `GET /admin` | Built-in browser dashboard |
-| `POST /admin/login` / `POST /admin/logout` | Dashboard session |
-| `POST /admin/change-password` | Change admin password |
-| `GET /admin/status` | Version, uptime, auth state, cache/session counts, key counts |
-| `GET /admin/requests?limit=50` | Recent request log |
-| `GET /admin/accounts` | Accounts from the database with quota usage (no secrets) |
-| `POST /admin/accounts` | Add an account (`{"label":"Main","cookie":"hatch_sess=…"}`) |
-| `DELETE /admin/accounts/:id` | Remove an account |
-| `GET /admin/usage` | Usage totals, daily series, model/account/key breakdowns (14d) |
-| `POST /admin/accounts/quota` | Refresh cached quota for all accounts |
-| `GET /admin/sessions` | Session ledger rows from the database |
-| `DELETE /admin/sessions/:id` | Delete that Muse side chat |
-| `GET` / `PUT /admin/settings` | Read/update database settings |
-| `GET /admin/keys` | List stored API keys (prefix and metadata only) |
-| `POST /admin/keys` | Create a key (`{"name":"laptop"}`); the secret is returned once |
-| `DELETE /admin/keys/:id` | Revoke a stored key |
+| `GET /admin`, `/admin/overview`, `/admin/activity`, `/admin/accounts`, `/admin/keys`, `/admin/settings` | Built-in browser dashboard pages |
+| `POST /admin/api/login` / `POST /admin/api/logout` | Dashboard session |
+| `POST /admin/api/change-password` | Change admin password |
+| `GET /admin/api/status` | Version, uptime, bind, auth state, cache/session counts, key counts |
+| `GET /admin/api/diagnostics` | Version, bind, database file/size, settings, and counts |
+| `GET /admin/api/requests?limit=200` | Recent request log, newest first |
+| `GET /admin/api/accounts` | Accounts with quota/health, no secrets |
+| `POST /admin/api/accounts` | Add an account (`{"label":"Main","cookie":"hatch_sess=…"}`) |
+| `PATCH /admin/api/accounts/:id` | Rename, enable/disable, or change weight |
+| `POST /admin/api/accounts/:id/revalidate` | Validate the saved cookie with Muse |
+| `DELETE /admin/api/accounts/:id` | Remove an account |
+| `POST /admin/api/accounts/quota` | Refresh cached quota for all accounts |
+| `GET /admin/api/usage?days=14` | Usage totals, zero-filled daily series, percentiles, account/key breakdowns |
+| `GET /admin/api/sessions` | Session ledger rows |
+| `POST /admin/api/sessions/cleanup` | Delete stale side chats |
+| `DELETE /admin/api/sessions` / `DELETE /admin/api/sessions/:id` | Delete all or one side chat |
+| `GET` / `PUT /admin/api/settings` | Read/update validated database settings |
+| `GET /admin/api/keys` | List stored API keys, prefix and metadata only |
+| `POST /admin/api/keys` | Create a key (`{"name":"laptop","expiresInDays":90}`); secret returned once |
+| `PATCH /admin/api/keys/:id` | Rename, enable/disable, or change expiry |
+| `POST /admin/api/keys/:id/rotate` | Replace the secret; new secret returned once |
+| `DELETE /admin/api/keys/:id` | Revoke a stored key |
 
 Stored keys live in the database as SHA-256 hashes. Environment keys
 (`MUSE_APP_API_KEY`, `MUSE_APP_API_KEYS`) are never written to disk.
@@ -483,7 +508,7 @@ behavior settings live in SQLite and are edited in the admin dashboard
 | `MUSE_APP_HOST` / `MUSE_APP_PORT` | `127.0.0.1` / `18765` | Gateway bind address |
 | `MUSE_APP_API_KEY` | empty | Require this Bearer key on `/v1/*` |
 | `MUSE_APP_API_KEYS` | empty | Comma-separated extra Bearer keys |
-| `MUSE_APP_ADMIN_KEY` | empty | Legacy Bearer alternative for `/admin/*` scripts |
+| `MUSE_APP_ADMIN_KEY` | empty | Legacy Bearer alternative for `/admin/api/*` scripts |
 | `MUSE_APP_NO_ENV_FILE` | `0` | Set `1` to skip loading the variables above from `.env` (cwd, then package root) |
 | `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable local browser cookie import during login |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
@@ -508,9 +533,10 @@ Dashboard settings (SQLite `settings` table):
 ## Security notes
 
 - The gateway binds `127.0.0.1` by default. Before exposing it
-  (`--host 0.0.0.0`, LAN, tunnel): set an API key
-  (`MUSE_APP_API_KEY` or dashboard keys) **and** change the dashboard
-  password from the default `admin`.
+  (`--host 0.0.0.0`, LAN, tunnel), set an API key
+  (`MUSE_APP_API_KEY` or dashboard keys). The dashboard also forces
+  a default-password change for remote binds, but that is not a
+  substitute for TLS or a trusted reverse proxy.
 - Your Muse cookie is a full account credential. It is stored only
   in `DATA_DIR` (DB and cookie file, mode `0600`), never returned by
   the admin API, and never logged. Treat backups of `DATA_DIR` as
@@ -528,6 +554,7 @@ Dashboard settings (SQLite `settings` table):
 | No thinking block | Expected on fast turns; set the `statusDelayMs` setting to `0` to always show activity |
 | Chats piling up | Check the `keepThreads` setting is off; orphaned chats are swept on next start |
 | Dashboard account missing | Restart `serve` once so the default account seeds into SQLite |
+| Forgot dashboard password | Run `muse-app reset-admin-password` on the machine |
 | Port in use | `muse-app serve --port 18766` |
 
 Update: `npm install -g muse-app@latest` (Pi: `pi update`).
@@ -549,7 +576,7 @@ if you also want the saved login and database gone.
 npm test
 ```
 
-Offline tests use Node's test runner (105 tests) and cover the contract fixtures, core import boundary, cookie parsing, schema validation, reply parsing, prompt serialization, read-only tools, repair loops, thread cache and session acceptance, streaming, Chat Completions and Responses endpoints, tool loops, multi-account routing, SQLite state, dashboard/admin API, MCP server, and install plans.
+Offline tests use Node's test runner (108 tests) and cover the contract fixtures, core import boundary, cookie parsing, schema validation, reply parsing, prompt serialization, read-only tools, repair loops, thread cache and session acceptance, streaming, Chat Completions and Responses endpoints, tool loops, multi-account routing, SQLite state, dashboard/admin API, MCP server, and install plans.
 
 An opt-in live acceptance script runs against your saved login:
 
