@@ -27,7 +27,8 @@ agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/a
 agy plugin install ./extensions/antigravity
 ```
 
-Requires Node.js >= 22. The MCP server runs via `npx -y muse-app mcp`;
+Requires Node.js >= 22. The MCP server runs via `npx -y muse-app mcp`
+([npm package](https://www.npmjs.com/package/muse-app), no separate install);
 from a local checkout, point `mcp_config.json` at
 `node /path/to/muse-app/bin/muse-app.mjs mcp` instead.
 

@@ -9,8 +9,8 @@ Auxiliary one-shot calls are ephemeral.
 
 ## Configure
 
-Point OpenCode at this package (local checkout shown; the published name
-is `opencode-muse-app`):
+Clone [muse-app](https://github.com/shroomgaze/muse-app) and point OpenCode
+at the extension in the checkout:
 
 ```jsonc
 // opencode.jsonc

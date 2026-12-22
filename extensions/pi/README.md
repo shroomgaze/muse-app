@@ -10,9 +10,9 @@ one-shot calls are ephemeral.
 
 ## Install
 
-From this repo checkout:
-
 ```sh
+pi install git:github.com/shroomgaze/muse-app
+# or from a checkout:
 pi install /path/to/muse-app/extensions/pi
 ```
 

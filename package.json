@@ -17,6 +17,7 @@
   "files": [
     "bin",
     "src",
+    "extensions",
     "docs",
     "README.md",
     "DISCLAIMER.md",
@@ -29,7 +30,12 @@
     "gateway",
     "cli",
     "chat-completions",
-    "responses-api"
+    "responses-api",
+    "pi",
+    "opencode",
+    "antigravity",
+    "mcp",
+    "coding-agent"
   ],
   "repository": {
     "type": "git",
@@ -38,5 +44,10 @@
   "homepage": "https://github.com/shroomgaze/muse-app#readme",
   "bugs": {
     "url": "https://github.com/shroomgaze/muse-app/issues"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/pi/index.mjs"
+    ]
   }
 }

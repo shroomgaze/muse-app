@@ -11,8 +11,11 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/dm/muse-app" alt="npm downloads"></a>
+  <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/dt/muse-app?label=downloads" alt="npm downloads"></a>
+  <a href="https://github.com/shroomgaze/muse-app/releases/latest"><img src="https://img.shields.io/github/v/release/shroomgaze/muse-app" alt="GitHub release"></a>
+  <a href="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml"><img src="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/shroomgaze/muse-app/stargazers"><img src="https://img.shields.io/github/stars/shroomgaze/muse-app" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen" alt="Node >= 22">
   <img src="https://img.shields.io/badge/dependencies-0-blue" alt="Zero dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
@@ -61,11 +64,11 @@ when Muse should be a delegate rather than the driver.
 
 | Frontend | Install | Then |
 |---|---|---|
-| Gateway + CLI | `npm install -g muse-app` | `muse-app login`, then `muse-app serve` or `muse-app ask "…"` |
-| Pi | `pi install /path/to/muse-app/extensions/pi` (from a checkout) | `/login` in Pi, pick `meta/muse-spark-1.3` |
+| Gateway + CLI | `npm install -g muse-app` ([npm](https://www.npmjs.com/package/muse-app)) | `muse-app login`, then `muse-app serve` or `muse-app ask "…"` |
+| Pi | `pi install git:github.com/shroomgaze/muse-app` | `/login` in Pi, pick `meta/muse-spark-1.3` |
 | OpenCode | Add the provider to `opencode.jsonc` (below) | Pick `meta/muse-spark-1.3` |
 | Antigravity | `agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity` | Ask for `muse-worker`, or call `ask_muse` |
-| Any MCP host | `muse-app mcp` (stdio) | Tools: `ask_muse`, `muse_quota` |
+| Any MCP host | `npx -y muse-app mcp` (stdio) | Tools: `ask_muse`, `muse_quota` |
 
 From a checkout (all frontends):
 
