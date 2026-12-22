@@ -738,7 +738,36 @@ async function loadUsage(){
   breakdown($("usage-key"),u.byKey);
 }
 $("usage-range").onchange=()=>loadUsage().catch(err=>toast(err.message,"err"));
+let requestRows=[];
+let requestLimit=50;
+let requestPoll;
+async function loadRequests(){
+  const r=await api("/admin/requests?limit="+requestLimit);
+  requestRows=r.data||[];
+  $("requests-updated").textContent="Updated "+new Date().toLocaleTimeString()+" · "+num(r.total)+" requests this run";
+  renderRequests();
+}
+function renderRequests(){
+  const query=$("request-search").value.trim().toLowerCase();
+  const status=$("request-status").value;
+  const rows=requestRows.filter(row=>{
+    const haystack=[row.path,row.account,row.apiKeyName,row.model,row.status,row.ms].join(" ").toLowerCase();
+    return (!query||haystack.includes(query))&&(!status||(status==="error"?row.status>=400:row.status<400));
+  });
+  $("requests-table").innerHTML=table(["Time","Method","Path","Status","Duration","Account","Model"],rows.map(row=>
+    `<tr><td title="${esc(fmtTime(row.at))}">${esc(fmtRelative(row.at))}</td><td>${esc(row.method||"—")}</td><td class="mono">${esc(row.path||"—")}</td><td>${row.status>=400?'<span class="pill bad">'+esc(row.status)+'</span>':'<span class="pill">'+esc(row.status)+'</span>'}</td><td>${esc(fmtMs(row.ms))}</td><td>${esc(row.account||"—")}</td><td>${esc(row.model||"—")}</td></tr>`),emptyState("No matching requests","Requests made to this gateway appear here for the current run."));
+  $("request-more").classList.toggle("hidden",requestLimit>=200||requestRows.length<requestLimit);
+}
 async function loadActivity(){ await Promise.all([loadUsage(),loadRequests()]); }
+$("request-search").oninput=renderRequests;
+$("request-status").onchange=renderRequests;
+$("request-more").onclick=async()=>{requestLimit=Math.min(200,requestLimit+50);try{await loadRequests();}catch(err){toast(err.message,"err");}};
+$("request-export").onclick=()=>{
+  const headings=["at","method","path","status","ms","account","apiKeyName","model"];
+  const csv=[headings.join(","),...requestRows.map(row=>headings.map(key=>'"'+String(row[key]??"").replaceAll('"','""')+'"').join(","))].join("\\n");
+  const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));link.download="muse-app-requests.csv";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),0);
+};
+$("request-live").onchange=()=>{clearInterval(requestPoll);requestPoll=$("request-live").checked?setInterval(()=>loadRequests().catch(()=>{}),5000):null;};
 document.querySelectorAll("[data-activity-tab]").forEach(btn=>btn.onclick=()=>{
   document.querySelectorAll("[data-activity-tab]").forEach(b=>b.setAttribute("aria-selected",String(b===btn)));
   $("activity-summary").classList.toggle("hidden",btn.dataset.activityTab!=="summary");

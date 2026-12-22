@@ -51,6 +51,8 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /data-setup-step="welcome"/);
       assert.match(body, /Connect your Muse account/);
       assert.match(body, /Connect an agent/);
+      assert.match(body, /async function loadRequests\(\)/);
+      assert.match(body, /api\("\/admin\/requests\?limit="\+requestLimit\)/);
     }
     assert.equal(requestLog.size, 0, "dashboard/admin requests are not added to the request log");
 
