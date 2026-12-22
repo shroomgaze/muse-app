@@ -56,6 +56,26 @@ const colorTool = {
   },
 };
 
+test("completeChat rejects unsupported completion cardinality and malformed formats", async () => {
+  const request = { messages: [{ role: "user", content: "hi" }] };
+  await assert.rejects(
+    () => completeChat({ gateway: new FakeGateway([]), request: { ...request, n: 2 } }),
+    (error) => error instanceof MuseReplyError && error.status === 400 && error.code === "unsupported_parameter",
+  );
+  await assert.rejects(
+    () => completeChat({ gateway: new FakeGateway([]), request: { ...request, response_format: "json_object" } }),
+    (error) => error instanceof MuseReplyError && error.status === 400 && error.code === "invalid_request",
+  );
+  await assert.rejects(
+    () => completeChat({ gateway: new FakeGateway([]), request: { ...request, tool_choice: "required" } }),
+    (error) => error instanceof MuseReplyError && error.status === 400 && error.code === "invalid_request",
+  );
+  await assert.rejects(
+    () => completeChat({ gateway: new FakeGateway([]), request: { ...request, tool_choice: { type: "function", function: { name: "missing" } } } }),
+    (error) => error instanceof MuseReplyError && error.status === 400 && error.code === "invalid_request",
+  );
+});
+
 test("completeChat returns final text and sends full messages", async () => {
   const gw = new FakeGateway(['{"type":"final","text":"hello"}']);
   const result = await completeChat({

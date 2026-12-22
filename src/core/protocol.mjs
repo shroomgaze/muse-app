@@ -3,6 +3,7 @@
 // Pure functions only; transport and session state live elsewhere in core.
 import { fitPrompt, parseJsonOutput, serializeMessages, toolDefinitionsForPrompt } from "./prompt.mjs";
 import { validateSchema } from "./schema.mjs";
+import { MuseReplyError } from "./errors.mjs";
 
 export const MAX_REPAIRS = 2;
 export const MAX_BATCH = 8;
@@ -21,13 +22,24 @@ export function normalizeTools(tools) {
 }
 
 export function normalizeToolChoice(toolChoice, tools) {
-  if (!toolChoice) return "auto";
-  if (toolChoice === "auto" || toolChoice === "none" || toolChoice === "required") return toolChoice;
-  if (typeof toolChoice === "object") {
-    const name = toolChoice.function?.name ?? toolChoice.name;
-    if (name) return { type: "function", function: { name } };
+  if (toolChoice === undefined || toolChoice === null) return "auto";
+  if (toolChoice === "auto" || toolChoice === "none") return toolChoice;
+  if (toolChoice === "required") {
+    if (!tools.length) throw new MuseReplyError('tool_choice "required" needs at least one declared tool', { code: "invalid_request", status: 400 });
+    return toolChoice;
   }
-  return tools.length ? "auto" : "auto";
+  if (toolChoice && typeof toolChoice === "object" && !Array.isArray(toolChoice)) {
+    const name = toolChoice.function?.name ?? toolChoice.name;
+    const type = toolChoice.type;
+    if ((type === undefined || type === "function") && typeof name === "string" && name) {
+      if (!tools.length) throw new MuseReplyError("function tool_choice needs at least one declared tool", { code: "invalid_request", status: 400 });
+      if (!tools.some((tool) => tool.function.name === name)) {
+        throw new MuseReplyError(`tool_choice names unknown tool ${JSON.stringify(name)}`, { code: "invalid_request", status: 400 });
+      }
+      return { type: "function", function: { name } };
+    }
+  }
+  throw new MuseReplyError("tool_choice must be auto, none, required, or a function choice naming a declared tool", { code: "invalid_request", status: 400 });
 }
 
 export function protocolHeader({ tools, toolChoice, responseFormat, parallel }) {

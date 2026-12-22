@@ -39,7 +39,16 @@ export async function completeChat(options) {
     const names = new Set(tools.map((t) => t.function.name));
     if (names.size !== tools.length) throw new MuseReplyError("duplicate tool names in request", { code: "invalid_request", status: 400 });
   }
-  const responseFormat = request.response_format && typeof request.response_format === "object" ? request.response_format : undefined;
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+    throw new MuseReplyError("messages must be a non-empty array", { code: "invalid_request", status: 400 });
+  }
+  if (request.n !== undefined && request.n !== 1) {
+    throw new MuseReplyError("n must be 1; Muse returns one completion per request", { code: "unsupported_parameter", status: 400 });
+  }
+  const responseFormat = request.response_format === undefined ? undefined : request.response_format;
+  if (responseFormat !== undefined && (!responseFormat || typeof responseFormat !== "object" || Array.isArray(responseFormat))) {
+    throw new MuseReplyError("response_format must be an object", { code: "invalid_request", status: 400 });
+  }
   if (responseFormat && !["json_object", "json_schema", "text"].includes(responseFormat.type)) {
     throw new MuseReplyError(`unsupported response_format type ${JSON.stringify(responseFormat.type)}`, { code: "invalid_request", status: 400 });
   }

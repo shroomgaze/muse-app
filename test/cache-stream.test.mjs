@@ -240,9 +240,9 @@ test("completeChat streams subscription deltas and forwards Muse activity status
 test("completeChat subscribes before sending and heals a deleted cached chat", async () => {
   const order = [];
   class OrderGateway extends FakeGateway {
-    async subscribe(sessionId, onEvent) {
+    async subscribe() {
       order.push("subscribe");
-      return { close() {}, ended: new Promise(() => {}) };
+      throw new Error("subscription unavailable");
     }
     async sendChat(args) { order.push("send"); return super.sendChat(args); }
   }

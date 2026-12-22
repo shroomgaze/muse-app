@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseToolArguments, validateSchema } from "../src/core/schema.mjs";
+import { normalizeToolChoice } from "../src/core/protocol.mjs";
 import { parseReply } from "../src/core/reply.mjs";
 
 const colorTool = {
@@ -40,6 +41,18 @@ test("schema validation covers required, type, enum, additionalProperties, range
   assert.ok(parseToolArguments('{"user":"a"}').ok);
   assert.ok(!parseToolArguments("not json").ok);
   assert.ok(!parseToolArguments("[1,2]").ok);
+});
+
+test("tool_choice accepts OpenAI forms and rejects malformed or undeclared choices", () => {
+  assert.equal(normalizeToolChoice(undefined, [colorTool]), "auto");
+  assert.equal(normalizeToolChoice("required", [colorTool]), "required");
+  assert.throws(() => normalizeToolChoice("required", []), /at least one declared tool/);
+  assert.deepEqual(normalizeToolChoice({ type: "function", function: { name: "get_color" } }, [colorTool]), {
+    type: "function", function: { name: "get_color" },
+  });
+  assert.throws(() => normalizeToolChoice({ type: "function", function: { name: "missing" } }, [colorTool]), /unknown tool/);
+  assert.throws(() => normalizeToolChoice({ type: "provider_tool", name: "get_color" }, [colorTool]), /tool_choice must be/);
+  assert.throws(() => normalizeToolChoice("sometimes", [colorTool]), /tool_choice must be/);
 });
 
 test("parseReply handles final envelopes, plain prose and tool calls", () => {
