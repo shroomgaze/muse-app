@@ -46,6 +46,20 @@ test("Pi provider reads system prompt and tools from transcript protocol", () =>
   assert.match(request.messages[0].content, /be concise/);
   assert.equal(request.tools[0].function.name, "read_file");
   assert.deepEqual(request.tools[0].function.parameters.required, ["path"]);
+  assert.deepEqual(piRequest({ id: "muse-spark-1.3" }, {
+    messages: [{ role: "system", content: "", toolsAdded: [{ name: "read_file", description: "", parameters: { type: "object", properties: {} } }], timestamp: 0 }],
+  }, { toolChoice: "none" }).tools, undefined);
+});
+
+test("Pi provider maps assistant tool calls and results for replay", () => {
+  const request = piRequest({ id: "muse-spark-1.3" }, {
+    messages: [
+      { role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "read_file", arguments: { path: "README.md" } }], timestamp: 1 },
+      { role: "toolResult", toolCallId: "call-1", toolName: "read_file", content: [{ type: "text", text: "hello" }], isError: false, timestamp: 2 },
+    ],
+  });
+  assert.equal(request.messages[0].tool_calls[0].function.name, "read_file");
+  assert.deepEqual(request.messages[1], { role: "tool", tool_call_id: "call-1", content: "hello" });
 });
 
 test("opencode provider converts AI SDK prompt and tools", () => {

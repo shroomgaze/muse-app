@@ -17,7 +17,7 @@ const textOf = (content) => {
 };
 
 /** Pi context -> OpenAI-shaped request for the shared core. */
-export function toRequest(model, context) {
+export function toRequest(model, context, options = {}) {
   const messages = [];
   const systemPrompt = getCurrentSystemPrompt(context.messages ?? []);
   const tools = getCurrentTools(context.messages ?? []);
@@ -53,7 +53,7 @@ export function toRequest(model, context) {
       }
     }
   }
-  const requestTools = tools.map((tool) => ({
+  const requestTools = (options.toolChoice === "none" ? [] : tools).map((tool) => ({
     type: "function",
     function: {
       name: tool.name,
@@ -68,7 +68,7 @@ export function toRequest(model, context) {
   };
 }
 
-function streamMuse(model, context, options) {
+function streamMuse(model, context, options = {}) {
   const stream = createAssistantMessageEventStream();
   (async () => {
     const output = {
@@ -93,13 +93,31 @@ function streamMuse(model, context, options) {
       thinkIdx = -1;
     };
     try {
+      let request = toRequest(model, context, options);
+      const replacement = await options.onPayload?.(request, model);
+      if (replacement !== undefined) request = replacement;
       stream.push({ type: "start", partial: output });
-      const result = await getEngine().complete(toRequest(model, context), {
-        sessionKey: currentSessionKey,
-        clientSessionId: currentSessionId,
-        signal: options?.signal,
-        onStatus,
+      let textIndex = -1;
+      const result = await getEngine().complete(request, {
+        sessionKey: options.sessionId ?? currentSessionKey,
+        clientSessionId: options.sessionId ?? currentSessionId,
+        signal: options.signal,
+        onStatus: async (line) => {
+          onStatus(line);
+          await options.onProviderStreamEvent?.({ type: "status", text: line }, model);
+        },
+        onTextDelta: (delta) => {
+          if (textIndex < 0) {
+            textIndex = output.content.length;
+            output.content.push({ type: "text", text: "" });
+            stream.push({ type: "text_start", contentIndex: textIndex, partial: output });
+          }
+          output.content[textIndex].text += delta;
+          stream.push({ type: "text_delta", contentIndex: textIndex, delta, partial: output });
+        },
       });
+      await options.onResponse?.({ status: 200, headers: {} }, model);
+      await options.onProviderStreamEvent?.({ type: "muse.reply", text: result.rawReply ?? result.text ?? "", stopReason: result.finishReason }, model);
       endThinking();
       output.usage.input = result.usage?.prompt_tokens ?? 0;
       output.usage.output = result.usage?.completion_tokens ?? 0;
@@ -110,18 +128,23 @@ function streamMuse(model, context, options) {
           const idx = output.content.length;
           output.content.push({ type: "toolCall", id: call.id, name: call.function.name, arguments: {} });
           stream.push({ type: "toolcall_start", contentIndex: idx, partial: output });
-          stream.push({ type: "toolcall_delta", contentIndex: idx, delta: JSON.stringify(args), partial: output });
           output.content[idx].arguments = args;
+          stream.push({ type: "toolcall_delta", contentIndex: idx, delta: JSON.stringify(args), partial: output });
           stream.push({ type: "toolcall_end", contentIndex: idx, toolCall: { type: "toolCall", id: call.id, name: call.function.name, arguments: args }, partial: output });
         }
         output.stopReason = "toolUse";
       } else {
         const text = result.text ?? "";
-        const idx = output.content.length;
-        output.content.push({ type: "text", text });
-        stream.push({ type: "text_start", contentIndex: idx, partial: output });
-        if (text) stream.push({ type: "text_delta", contentIndex: idx, delta: text, partial: output });
-        stream.push({ type: "text_end", contentIndex: idx, content: text, partial: output });
+        if (textIndex < 0) {
+          textIndex = output.content.length;
+          output.content.push({ type: "text", text: "" });
+          stream.push({ type: "text_start", contentIndex: textIndex, partial: output });
+          if (text) {
+            output.content[textIndex].text = text;
+            stream.push({ type: "text_delta", contentIndex: textIndex, delta: text, partial: output });
+          }
+        }
+        stream.push({ type: "text_end", contentIndex: textIndex, content: output.content[textIndex].text, partial: output });
         output.stopReason = "stop";
       }
       stream.push({ type: "done", reason: output.stopReason, message: output });
