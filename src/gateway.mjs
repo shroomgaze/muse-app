@@ -3,8 +3,8 @@ import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
-  boolEnv, DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
-  MODEL_NAME, MODEL_REASONING_EFFORTS, numEnv, reasoningEnabled, shouldDeleteThreads, VERSION, configBool, configNum, coreEnvOptions,
+  DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
+  MODEL_NAME, MODEL_REASONING_EFFORTS, reasoningEnabled, shouldDeleteThreads, VERSION, configBool, configNum, coreEnvOptions,
 } from "./config.mjs";
 import { MuseAuthError, MuseReplyError } from "./core/errors.mjs";
 import { completeChat } from "./core/complete-chat.mjs";
@@ -25,7 +25,7 @@ import {
   ResponseStore, ResponsesStreamer, writeSseEvent,
 } from "./responses.mjs";
 
-const MAX_BODY_BYTES = numEnv("MUSE_APP_MAX_BODY_BYTES", 32 * 1024 * 1024);
+const maxBodyBytes = () => configNum("maxBodyBytes", 32 * 1024 * 1024);
 const CREATED = 1735689600;
 const DASHBOARD_HTML = readFileSync(new URL("./dashboard.html", import.meta.url), "utf8");
 
@@ -62,13 +62,13 @@ function makeId(prefix) {
 }
 
 /** Server toggle plus per-request effort: none/minimal/off suppresses status streaming. */
-function reasoningSuppressed(body) {
-  if (!reasoningEnabled()) return true;
+function reasoningSuppressed(body, enabled = reasoningEnabled()) {
+  if (!enabled) return true;
   const effort = body?.reasoning_effort ?? body?.reasoning?.effort;
   return ["none", "minimal", "off"].includes(String(effort ?? "").trim().toLowerCase());
 }
 
-function modelObject(id) {
+function modelObject(id, reasoning = reasoningEnabled()) {
   const displayName = id === DEFAULT_MODEL ? MODEL_NAME : id;
   // Capability fields are duplicated in the shapes model-list probes read:
   // limit.context/output, context_length,
@@ -93,11 +93,11 @@ function modelObject(id) {
     top_provider: { context_length: MODEL_CONTEXT_WINDOW, max_completion_tokens: MODEL_MAX_OUTPUT_TOKENS },
     modalities: { input: [...MODEL_INPUT_MODALITIES], output: ["text"] },
     architecture: { input_modalities: [...MODEL_INPUT_MODALITIES], output_modalities: ["text"] },
-    reasoning: { supported_efforts: reasoningEnabled() ? [...MODEL_REASONING_EFFORTS] : [] },
-    reasoning_efforts: reasoningEnabled() ? [...MODEL_REASONING_EFFORTS] : [],
+    reasoning: { supported_efforts: reasoning ? [...MODEL_REASONING_EFFORTS] : [] },
+    reasoning_efforts: reasoning ? [...MODEL_REASONING_EFFORTS] : [],
     supported_parameters: [
       "tools", "tool_choice", "parallel_tool_calls", "response_format",
-      ...(reasoningEnabled() ? ["reasoning", "reasoning_effort"] : []), "stream", "stream_options",
+      ...(reasoning ? ["reasoning", "reasoning_effort"] : []), "stream", "stream_options",
     ],
   };
 }
@@ -107,7 +107,7 @@ async function readBody(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw Object.assign(new Error("request body too large"), { status: 413 });
+    if (size > maxBodyBytes()) throw Object.assign(new Error("request body too large"), { status: 413 });
     chunks.push(chunk);
   }
   if (!size) return {};
@@ -211,14 +211,15 @@ export function startGateway(options = {}) {
   const responseStore = options.responseStore ?? new ResponseStore();
   const threadCache = options.threadCache !== undefined
     ? options.threadCache
-    : (configBool("MUSE_APP_THREAD_CACHE", "threadCache", true)
+    : (configBool("threadCache", true)
       ? new ThreadCache({
-          maxEntries: configNum("MUSE_APP_THREAD_CACHE_MAX", "threadCacheMax", 24),
-          ttlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
+          maxEntries: configNum("threadCacheMax", 24),
+          ttlMs: configNum("threadTtlMs", 10 * 60 * 1000),
         })
       : null);
   const authRequiredNow = () => apiKeys.size > 0 || Boolean(keyStore && (keyStore.size > 0 || keyStore.configured));
   const startedAt = Date.now();
+  const reasoningOn = () => options.reasoningStatus ?? reasoningEnabled();
 
   const resolveGateway = async () => {
     const gateway = await getGateway();
@@ -229,7 +230,7 @@ export function startGateway(options = {}) {
   // Serialize pinned-session turns so parallel calls cannot race one chat's baseline.
   const titledSessions = new Set();
   const titleThread = (gateway, result, clientName) => {
-    if (!boolEnv("MUSE_APP_TITLE_THREADS", true)) return;
+    if (!configBool("titleThreads", true)) return;
     if (!result?.sessionId || result.ephemeral || titledSessions.has(result.sessionId)) return;
     if (typeof gateway?.renameSession !== "function") return;
     titledSessions.add(result.sessionId);
@@ -240,7 +241,7 @@ export function startGateway(options = {}) {
     threadCache,
     ledger: sessionLedger,
     shouldDelete: shouldDeleteThreads,
-    threadTtlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
+    threadTtlMs: configNum("threadTtlMs", 10 * 60 * 1000),
   });
   const resolveForSweep = async () => {
     const gateway = await resolveGateway();
@@ -313,7 +314,7 @@ export function startGateway(options = {}) {
         if (req.method === "PUT" && url.pathname === "/admin/settings") {
           let body;
           try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
-          const allowed = ["keepThreads", "threadCache", "threadCacheMax", "threadTtlMs", "replyTimeoutSeconds", "maxPromptChars", "inlineFileMaxBytes", "statusDelayMs", "oneshotTtlMs"];
+          const allowed = ["keepThreads", "threadCache", "threadCacheMax", "threadTtlMs", "replyTimeoutSeconds", "maxPromptChars", "inlineFileMaxBytes", "statusDelayMs", "oneshotTtlMs", "titleThreads", "reasoningStatus", "maxBodyBytes"];
           const patch = {};
           for (const key of allowed) if (key in (body?.settings ?? {})) patch[key] = body.settings[key];
           return sendJson(200, { settings: setSettings(patch, adminDb()) });
@@ -414,12 +415,12 @@ export function startGateway(options = {}) {
       if (req.method === "GET" && url.pathname === "/v1/models") {
         return sendJson(200, {
           object: "list",
-          data: [modelObject(DEFAULT_MODEL)],
+          data: [modelObject(DEFAULT_MODEL, reasoningOn())],
         });
       }
       if (req.method === "GET" && url.pathname.startsWith("/v1/models/")) {
         const id = decodeURIComponent(url.pathname.slice("/v1/models/".length));
-        return sendJson(200, modelObject(id));
+        return sendJson(200, modelObject(id, reasoningOn()));
       }
 
       if (req.method === "POST" && url.pathname === "/v1/chat/completions") {
@@ -464,7 +465,7 @@ export function startGateway(options = {}) {
               });
             }
           : undefined;
-        const onStatus = stream && !reasoningSuppressed(body)
+        const onStatus = stream && !reasoningSuppressed(body, reasoningOn())
           ? (statusText) => {
               if (typeof statusText !== "string" || !statusText.trim()) return;
               startStream();
@@ -479,7 +480,7 @@ export function startGateway(options = {}) {
           const sessionKey = sessionKeyOf(req, body);
           if (sessionKey) meta.session = true;
           result = await runPinned(Array.isArray(body.tools) && body.tools.length ? sessionKey : null, () => completeChat({
-            gateway, request: { ...body, model }, threadCache, ...coreEnvOptions(), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
+            gateway, request: { ...body, model }, threadCache, ...coreEnvOptions(), ...(options.coreOptions ?? {}), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
           }));
         } catch (e) {
           if (abort.signal.aborted) { status = 499; return; }
@@ -596,7 +597,7 @@ export function startGateway(options = {}) {
               streamer.textDelta(delta);
             }
           : undefined;
-        const onStatus = stream && !reasoningSuppressed(body)
+        const onStatus = stream && !reasoningSuppressed(body, reasoningOn())
           ? (statusText) => {
               if (typeof statusText !== "string" || !statusText.trim()) return;
               startStream();
@@ -608,7 +609,7 @@ export function startGateway(options = {}) {
           const sessionKey = sessionKeyOf(req, body);
           if (sessionKey) meta.session = true;
           result = await runPinned(Array.isArray(chatRequest.tools) && chatRequest.tools.length ? sessionKey : null, () => completeChat({
-            gateway, request: chatRequest, threadCache, ...coreEnvOptions(), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
+            gateway, request: chatRequest, threadCache, ...coreEnvOptions(), ...(options.coreOptions ?? {}), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
           }));
         } catch (e) {
           if (abort.signal.aborted) { status = 499; return; }

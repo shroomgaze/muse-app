@@ -52,7 +52,7 @@ ask options:
   -o, --output <path>     Write the result to a file instead of stdout
   -f, --file <path>       Include a text file, or attach PDF/audio/video/image (repeatable)
   -i, --image <path>      Attach a local image (repeatable)
-  --timeout <seconds>     Reply timeout (default ${process.env.MUSE_APP_REPLY_TIMEOUT || 240})
+  --timeout <seconds>     Reply timeout (default: replyTimeoutSeconds setting, 240)
   --verbose               Print tool progress to stderr
   -h, --help              Show this help
 
@@ -61,13 +61,11 @@ Environment:
   MUSE_APP_API_KEY        Require Bearer key on the gateway (optional)
   MUSE_APP_API_KEYS       Comma-separated extra Bearer keys
   MUSE_APP_ADMIN_KEY      Enable the /admin/* API with this Bearer key
-  MUSE_APP_ACCOUNTS_FILE  JSON account pool file (default DATA_DIR/accounts.json)
   MUSE_APP_HOST/PORT      Gateway bind address (default 127.0.0.1:18765)
   MUSE_APP_DATA_DIR       State directory (default ~/.config/muse-app)
-  MUSE_APP_KEEP_THREADS=1 Keep created Muse side chats
   MUSE_APP_NO_BROWSER_COOKIE=1 Disable local browser cookie auto-import
-  MUSE_APP_MAX_BODY_BYTES HTTP request body limit (default 32 MiB)
-  MUSE_APP_INLINE_FILE_MAX_BYTES Inline attachment threshold (default 9 MiB)
+  Behavior settings (cache, TTLs, timeouts, reasoning) live in the
+  admin dashboard / SQLite, not env.
 `;
 
 function fail(message, code = 1) {
@@ -324,7 +322,7 @@ async function cmdAsk(flags, positional) {
   const model = flags.model ?? DEFAULT_MODEL;
   const toolsMode = flags.tools ?? "";
   if (toolsMode && toolsMode !== "readonly") throw new Error(`unsupported --tools value ${JSON.stringify(toolsMode)} (only "readonly" is supported)`);
-  const timeoutMs = Number(flags.timeout ?? process.env.MUSE_APP_REPLY_TIMEOUT ?? 240) * 1000;
+  const timeoutMs = Number(flags.timeout ?? coreEnvOptions().timeoutMs / 1000) * 1000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("--timeout must be a positive number of seconds");
 
   const gateway = await connectGateway(cookie);
@@ -460,8 +458,8 @@ async function cmdServe(flags) {
   }
   const keyStore = new KeyStore();
   // A multi-account pool may route the next request to a different account, so
-  // keep the single-account prefix/thread cache off unless explicitly requested.
-  const threadCache = multiAccount ? (process.env.MUSE_APP_THREAD_CACHE === "1" ? undefined : null) : undefined;
+  // keep the single-account prefix/thread cache off in multi-account mode.
+  const threadCache = multiAccount ? null : undefined;
   const serverInfo = await startGateway({
     host, port, apiKey, adminKey, keyStore, db: openDb(),
     accounts: accounts ?? undefined,

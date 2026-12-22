@@ -251,7 +251,7 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
     </div>
 
     <div class="view hidden" id="view-settings">
-      <h1>Settings</h1><p class="sub">Stored in SQLite (<span class="mono">muse-app.db</span>) and shared by gateway, CLI, and extensions. Environment variables still win over these values; restart <span class="mono">serve</span> after changing cache or timeout settings.</p>
+      <h1>Settings</h1><p class="sub">Stored in SQLite (<span class="mono">muse-app.db</span>) and shared by gateway, CLI, and extensions. Env is bootstrap only (data dir, host/port, secrets); restart <span class="mono">serve</span> after changing cache or timeout settings.</p>
       <div class="card" id="password-card"><strong>Admin password</strong>
         <p class="hint">Protects this dashboard. Minimum 8 characters; changing it signs out other dashboard sessions.</p>
         <div class="form-grid">
@@ -468,6 +468,10 @@ const SETTING_FIELDS = [
   ["maxPromptChars","num","Max prompt chars","Transcripts longer than this are truncated with an explicit marker. Default 180000."],
   ["statusDelayMs","num","Status delay (ms)","Quiet period before progress lines stream. Fast turns finish with no thinking block. Default 2500."],
   ["oneshotTtlMs","num","One-shot TTL (ms)","Lifetime for auxiliary chats (titles, memory, evaluation). 0 deletes immediately. Default 60000."],
+  ["titleThreads","bool","Title side chats","Name cached side chats '<client> session: <id>' so they are recognizable in Muse."],
+  ["reasoningStatus","bool","Reasoning status","Stream Muse activity as reasoning progress. Off also stops advertising reasoning efforts."],
+  ["inlineFileMaxBytes","num","Inline attachment limit (bytes)","Attachments up to this size ride inline; larger ones upload to the Muse workspace. Default 9437184 (9 MiB)."],
+  ["maxBodyBytes","num","Max request body (bytes)","Gateway HTTP body limit, base64 attachments included. Default 33554432 (32 MiB)."],
 ];
 async function loadSettings(){
   const {settings} = await api("/admin/settings");

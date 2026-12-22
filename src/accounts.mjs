@@ -17,9 +17,7 @@ import { listDbAccounts, openDb, upsertDbAccount } from "./db.mjs";
 export function loadAccounts(options = {}) {
   const env = options.env ?? process.env;
   const dataDir = options.dataDir ?? DATA_DIR;
-  const file = env.MUSE_APP_ACCOUNTS_FILE?.trim()
-    ? env.MUSE_APP_ACCOUNTS_FILE.trim().replace(/^~/, process.env.HOME ?? "")
-    : join(dataDir, "accounts.json");
+  const file = join(dataDir, "accounts.json");
   const db = options.db ?? openDb(dataDir);
   let list = listDbAccounts(db);
   if (!list.length && existsSync(file)) {

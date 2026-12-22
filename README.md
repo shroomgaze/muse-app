@@ -355,12 +355,12 @@ Chat Completions content parts can include `image_url`, `file`, and `input_audio
 }
 ```
 
-Attachments up to `MUSE_APP_INLINE_FILE_MAX_BYTES` (default 9 MiB) are sent inline with the chat message. Larger
+Attachments up to the `inlineFileMaxBytes` setting (default 9 MiB) are sent inline with the chat message. Larger
 files (up to 100 MB) are uploaded to the Muse VM workspace in 512 KiB chunks and referenced as a file attachment.
 Each attachment is capped at 100 MB and 16 attachments are allowed per request. Remote attachment URLs are not
 fetched.
 
-The optional `MUSE_APP_MAX_BODY_BYTES` setting (default 32 MiB) limits the gateway HTTP request body, including
+The `maxBodyBytes` setting (default 32 MiB) limits the gateway HTTP request body, including
 base64 attachment data; raise it for larger inline uploads.
 
 ### Responses API
@@ -383,21 +383,20 @@ Plain-text replies stream incrementally from Muse's subscription deltas. Muse ac
 
 ### Prefix/thread cache
 
-For a single account, requests whose messages start with the exact messages of a previous request reuse that request's Muse side chat and send only the new messages. The cache is in-memory, bounded, and expires after a TTL; expired or evicted chats are deleted. Disable it with `MUSE_APP_THREAD_CACHE=0`.
+For a single account, requests whose messages start with the exact messages of a previous request reuse that request's Muse side chat and send only the new messages. The cache is in-memory, bounded, and expires after a TTL; expired or evicted chats are deleted. Disable it with the `threadCache` setting in the dashboard.
 
 Clients that send an explicit session id (`x-session-id` / `x-conversation-id` header, or `metadata.session_id` / `session_id` in the body) get session affinity: their tool conversation is pinned to one Muse side chat even if the system prompt changes or history is compacted (the chat is resynced with the full current context), and pinned turns are serialized. No-tool auxiliary calls never pin, so title/memory/evaluation calls cannot pollute the main chat even when they carry the same id.
 
-Agent harnesses also fire auxiliary one-shot calls (chat titles, memory extraction, evaluation) alongside the main tool conversation; each is a separate conversation, so each briefly gets its own side chat. Structured-output no-tool calls are never cached and their side chat is deleted immediately after the reply; other no-tool calls use a short cache TTL (`MUSE_APP_ONESHOT_TTL_MS`, default 60s, `0` = delete immediately) instead of the full thread TTL, while the main tool conversation stays cached.
+Agent harnesses also fire auxiliary one-shot calls (chat titles, memory extraction, evaluation) alongside the main tool conversation; each is a separate conversation, so each briefly gets its own side chat. Structured-output no-tool calls are never cached and their side chat is deleted immediately after the reply; other no-tool calls use a short cache TTL (`oneshotTtlMs` setting, default 60s, `0` = delete immediately) instead of the full thread TTL, while the main tool conversation stays cached.
 
-Side chats do not accumulate: at most `MUSE_APP_THREAD_CACHE_MAX` exist at once, each is deleted after the TTL, on eviction, or on shutdown, and failed deletions are retried by a periodic cleanup sweep. Every created session id is also recorded in the SQLite session ledger before the first message is sent and removed only after deletion succeeds, so chats orphaned by a gateway crash are swept on the next start instead of piling up in your Muse chat list. Set `MUSE_APP_KEEP_THREADS=1` to opt out of deletion entirely (debugging).
+Side chats do not accumulate: at most `threadCacheMax` (default 24) exist at once, each is deleted after the TTL, on eviction, or on shutdown, and failed deletions are retried by a periodic cleanup sweep. Every created session id is also recorded in the SQLite session ledger before the first message is sent and removed only after deletion succeeds, so chats orphaned by a gateway crash are swept on the next start instead of piling up in your Muse chat list. Enable the `keepThreads` setting to opt out of deletion entirely (debugging).
 
-In multi-account mode the CLI disables the thread cache by default because the next request may be routed to a different account. Set `MUSE_APP_THREAD_CACHE=1` only if you understand that routing caveat.
+In multi-account mode the CLI disables the thread cache because the next request may be routed to a different account.
 
 ### Multiple accounts
 
 Add accounts in the dashboard (Accounts → Add account), or seed them
-from a legacy `accounts.json` in the data directory
-(`MUSE_APP_ACCOUNTS_FILE` to override the path), imported into SQLite
+from a legacy `accounts.json` in the data directory, imported into SQLite
 on first load:
 
 ```json
@@ -471,30 +470,39 @@ On first run, state from the legacy per-frontend location
 (`~/.pi/agent/muse`) is copied in once; existing files are never
 overwritten and the legacy copy is kept.
 
+Environment variables are bootstrap/deployment only — where state lives,
+where the gateway binds, and secrets injected by a deployment. All
+behavior settings live in SQLite and are edited in the admin dashboard
+(Settings), shared by gateway, CLI, and extensions.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `MUSE_COOKIE` | — | Cookie value or file path override |
-| `MUSE_APP_DATA_DIR` | `~/.config/muse-app` | State directory (SQLite DB, saved cookie) |
+| `MUSE_APP_DATA_DIR` | `~/.config/muse-app` | State directory (`muse-app.db`, saved cookie) |
 | `MUSE_APP_HOST` / `MUSE_APP_PORT` | `127.0.0.1` / `18765` | Gateway bind address |
 | `MUSE_APP_API_KEY` | empty | Require this Bearer key on `/v1/*` |
 | `MUSE_APP_API_KEYS` | empty | Comma-separated extra Bearer keys |
 | `MUSE_APP_ADMIN_KEY` | empty | Legacy Bearer alternative for `/admin/*` scripts |
-| `MUSE_APP_ACCOUNTS_FILE` | `DATA_DIR/accounts.json` | Legacy multi-account JSON, imported into SQLite |
-| `MUSE_APP_REPLY_TIMEOUT` | `240` | Seconds to wait for a Muse reply |
-| `MUSE_APP_MAX_PROMPT_CHARS` | `180000` | Transcript cap with explicit truncation marker |
-| `MUSE_APP_THREAD_CACHE` | `1` | Enable prefix/thread cache in single-account mode |
-| `MUSE_APP_THREAD_CACHE_MAX` | `24` | Maximum cached Muse sessions |
-| `MUSE_APP_THREAD_TTL_MS` | `600000` | Cached session TTL in milliseconds |
-| `MUSE_APP_ONESHOT_TTL_MS` | `60000` | Cache TTL for no-tool one-shot calls (titles, memory, evaluation); `0` deletes immediately |
-| `MUSE_APP_NO_ENV_FILE` | `0` | Set `1` to skip loading `MUSE_APP_*` settings from `.env` (cwd, then package root) |
-| `MUSE_APP_REASONING` | `status` | `off` suppresses activity-as-reasoning and stops advertising reasoning efforts; per-request `reasoning_effort: "none"` also suppresses |
-| `MUSE_APP_STATUS_DELAY_MS` | `2500` | Buffer status lines this long so fast turns finish with no thinking block |
-| `MUSE_APP_TITLE_THREADS` | `1` | Title cached side chats `<client> session: <id>` |
-| `MUSE_APP_KEEP_THREADS` | `0` | Set `1` to avoid deleting Muse side chats (debugging) |
-| `MUSE_APP_MAX_BODY_BYTES` | `33554432` | Gateway HTTP request body limit (base64 attachments included) |
-| `MUSE_APP_INLINE_FILE_MAX_BYTES` | `9437184` | Attachments above this raw size upload to the Muse VM workspace |
+| `MUSE_APP_NO_ENV_FILE` | `0` | Set `1` to skip loading the variables above from `.env` (cwd, then package root) |
 | `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable local browser cookie import during login |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
+
+Dashboard settings (SQLite `settings` table):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `threadCache` | on | Reuse side chats across turns (single-account) |
+| `threadCacheMax` | `24` | Maximum cached Muse sessions |
+| `threadTtlMs` | `600000` | Cached session TTL in milliseconds |
+| `oneshotTtlMs` | `60000` | Cache TTL for no-tool one-shot calls; `0` deletes immediately |
+| `keepThreads` | off | Keep Muse side chats instead of deleting them (debugging) |
+| `titleThreads` | on | Title cached side chats `<client> session: <id>` |
+| `reasoningStatus` | on | Stream activity as reasoning; off also stops advertising reasoning efforts |
+| `statusDelayMs` | `2500` | Buffer status lines so fast turns finish with no thinking block |
+| `replyTimeoutSeconds` | `240` | Seconds to wait for a Muse reply |
+| `maxPromptChars` | `180000` | Transcript cap with explicit truncation marker |
+| `inlineFileMaxBytes` | `9437184` | Attachments above this upload to the Muse workspace |
+| `maxBodyBytes` | `33554432` | Gateway HTTP request body limit |
 
 ## Security notes
 
@@ -516,8 +524,8 @@ overwritten and the legacy copy is kept.
 |---|---|
 | `401` / auth errors | Cookie expired: run `muse-app login` again |
 | Model missing in client | Base URL must end in `/v1`; re-detect the provider after upgrading |
-| No thinking block | Expected on fast turns; set `MUSE_APP_STATUS_DELAY_MS=0` to always show activity |
-| Chats piling up | Check `MUSE_APP_KEEP_THREADS` is off; orphaned chats are swept on next start |
+| No thinking block | Expected on fast turns; set the `statusDelayMs` setting to `0` to always show activity |
+| Chats piling up | Check the `keepThreads` setting is off; orphaned chats are swept on next start |
 | Dashboard account missing | Restart `serve` once so the default account seeds into SQLite |
 | Port in use | `muse-app serve --port 18766` |
 

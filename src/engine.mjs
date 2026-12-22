@@ -44,10 +44,10 @@ function defaultGetGateway(log) {
 export function createEngine(options = {}) {
   if (!options.getGateway) migrateLegacyState({ dataDir: options.dataDir });
   const getGateway = options.getGateway ?? defaultGetGateway(options.log);
-  const threadCache = configBool("MUSE_APP_THREAD_CACHE", "threadCache", true)
+  const threadCache = configBool("threadCache", true)
     ? new ThreadCache({
-        maxEntries: configNum("MUSE_APP_THREAD_CACHE_MAX", "threadCacheMax", 24),
-        ttlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
+        maxEntries: configNum("threadCacheMax", 24),
+        ttlMs: configNum("threadTtlMs", 10 * 60 * 1000),
       })
     : null;
   const ledger = new DbSessionLedger({ db: openDb(options.dataDir ?? DATA_DIR) });
@@ -55,7 +55,7 @@ export function createEngine(options = {}) {
     threadCache,
     ledger,
     shouldDelete: shouldDeleteThreads,
-    threadTtlMs: configNum("MUSE_APP_THREAD_TTL_MS", "threadTtlMs", 10 * 60 * 1000),
+    threadTtlMs: configNum("threadTtlMs", 10 * 60 * 1000),
   });
   const resolveForSweep = async () => {
     const gateway = await getGateway();

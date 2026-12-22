@@ -238,7 +238,7 @@ export async function completeChat(options) {
 
   // Structured-output no-tool calls are one-shot auxiliaries (title, memory
   // extraction, evaluation): never cache them, delete the side chat as soon
-  // as the reply lands. MUSE_APP_ONESHOT_TTL_MS=0 extends that to every
+  // as the reply lands. oneshotTtlMs=0 extends that to every
   // no-tool call. A prefix-cache hit is a real continuation, never ephemeral.
   const oneshotTtlMs = options.oneshotTtlMs ?? 60_000;
   const ephemeral = !tools.length && !cacheHit && (oneshotTtlMs <= 0 || Boolean(effectiveFormat));

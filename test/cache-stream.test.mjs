@@ -168,9 +168,8 @@ test("completeChat does not stream when tools or structured output are active", 
 });
 
 test("Gateway streams Muse activity through the OpenAI reasoning_content field", async () => {
-  process.env.MUSE_APP_STATUS_DELAY_MS = "0";
   const gw = new SubscriptionGateway(['{"type":"final","text":"Real answer"}']);
-  const serverInfo = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", getGateway: async () => gw, threadCache: null });
+  const serverInfo = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", getGateway: async () => gw, threadCache: null, coreOptions: { statusDelayMs: 0 } });
   try {
     const res = await fetch(`${serverInfo.url}/v1/chat/completions`, {
       method: "POST",
@@ -189,7 +188,7 @@ test("Gateway streams Muse activity through the OpenAI reasoning_content field",
 
 test("Gateway streams incremental plain-text chunks, not only a final chunk", async () => {
   const gw = new PartialGateway("Hel", "Hello world");
-  const serverInfo = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", getGateway: async () => gw, threadCache: null });
+  const serverInfo = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "", getGateway: async () => gw, threadCache: null, coreOptions: { statusDelayMs: 0 } });
   try {
     const res = await fetch(`${serverInfo.url}/v1/chat/completions`, {
       method: "POST",

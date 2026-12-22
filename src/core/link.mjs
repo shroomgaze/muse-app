@@ -10,7 +10,7 @@ import { WsConnection } from "./ws.mjs";
 const HANDSHAKE_TIMEOUT = 20_000;
 const CONNECT_TIMEOUT_MS = 90_000;
 const WAKE_POLL_MS = 1_500;
-const REQUEST_TIMEOUT_MS = Number(process.env.MUSE_APP_REQUEST_TIMEOUT_MS || 90_000);
+const REQUEST_TIMEOUT_MS = 90_000;
 const MAX_INLINE_REQUEST = 64 * 1024;
 const REQUEST_CHUNK = 16 * 1024;
 const FS_CHUNK = 512 * 1024;

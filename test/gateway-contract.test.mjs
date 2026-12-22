@@ -95,9 +95,8 @@ test("Chat Completions streams every parallel tool call with stable indices", as
 });
 
 test("Chat Completions tool-result turn streams a reviewing reasoning line", async () => {
-  process.env.MUSE_APP_STATUS_DELAY_MS = "0";
   const gw = new FakeGateway(['{"type":"final","text":"done"}']);
-  await withGateway({ gateway: gw }, async ({ url }) => {
+  await withGateway({ gateway: gw, coreOptions: { statusDelayMs: 0 } }, async ({ url }) => {
     const tools = [{ type: "function", function: { name: "list_agents", parameters: { type: "object", properties: {} } } }];
     const res = await fetch(`${url}/v1/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -190,7 +189,6 @@ test("Responses validation errors and tool-call streaming events", async () => {
 });
 
 test("reasoning off switch and per-request effort none suppress status", async () => {
-  process.env.MUSE_APP_STATUS_DELAY_MS = "0";
   const tools = [{ type: "function", function: { name: "list_agents", parameters: { type: "object", properties: {} } } }];
   const messages = [
     { role: "user", content: "list agents" },
@@ -201,15 +199,15 @@ test("reasoning off switch and per-request effort none suppress status", async (
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: "muse-spark-1.3", stream: true, tools, messages, ...extra }),
   }).then((r) => r.text());
-  const gw = new FakeGateway(['{"type":"final","text":"done"}', '{"type":"final","text":"done"}']);
-  await withGateway({ gateway: gw }, async ({ url }) => {
+  const gw = new FakeGateway(['{"type":"final","text":"done"}']);
+  await withGateway({ gateway: gw, coreOptions: { statusDelayMs: 0 } }, async ({ url }) => {
     assert.ok(!(await post(url, { reasoning_effort: "none" })).includes("reasoning_content"));
-    process.env.MUSE_APP_REASONING = "off";
-    try {
-      const models = await (await fetch(`${url}/v1/models`)).json();
-      assert.deepEqual(models.data[0].reasoning_efforts, []);
-      assert.ok(!models.data[0].supported_parameters.includes("reasoning_effort"));
-      assert.ok(!(await post(url, {})).includes("reasoning_content"));
-    } finally { delete process.env.MUSE_APP_REASONING; }
+  });
+  const gwOff = new FakeGateway(['{"type":"final","text":"done"}']);
+  await withGateway({ gateway: gwOff, coreOptions: { statusDelayMs: 0 }, reasoningStatus: false }, async ({ url }) => {
+    const models = await (await fetch(`${url}/v1/models`)).json();
+    assert.deepEqual(models.data[0].reasoning_efforts, []);
+    assert.ok(!models.data[0].supported_parameters.includes("reasoning_effort"));
+    assert.ok(!(await post(url, {})).includes("reasoning_content"));
   });
 });

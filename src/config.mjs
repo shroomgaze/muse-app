@@ -39,11 +39,9 @@ export const MODEL_MAX_OUTPUT_TOKENS = 131_072;
 // them render reasoning_content progress) without offering a fake
 // low/medium/high choice.
 export const MODEL_REASONING_EFFORTS = ["medium"];
-// MUSE_APP_REASONING=off stops streaming Muse activity as reasoning_content
-// and stops advertising reasoning efforts; default "status" keeps progress.
-export function reasoningEnabled() {
-  return !["off", "false", "0", "none"].includes(String(process.env.MUSE_APP_REASONING ?? "status").trim().toLowerCase());
-}
+// The reasoningStatus DB setting (default on) streams Muse activity as
+// reasoning_content; off also stops advertising reasoning efforts.
+export function reasoningEnabled() { return configBool("reasoningStatus", true); }
 
 export const HOME = homedir();
 export const DATA_DIR = process.env.MUSE_APP_DATA_DIR?.trim()
@@ -68,7 +66,8 @@ export const boolEnv = (name, fallback = false) => {
 
 /** Unified settings shared by every frontend, stored in SQLite
  * (DATA_DIR/muse-app.db, editable in the admin dashboard).
- * Environment variables win over settings; settings win over defaults.
+ * Behavior settings live here only; env is bootstrap/deployment only
+ * (data dir, host/port, injected secrets, debug).
  * Passing a file path reads legacy JSON instead (tests/migration). */
 export const CONFIG_FILE = join(DATA_DIR, "config.json");
 export function loadUnifiedConfig(file) {
@@ -81,30 +80,28 @@ export function loadUnifiedConfig(file) {
   try { return getSettings(openDb(DATA_DIR)); } catch { return {}; }
 }
 
-export function configNum(envName, key, fallback) {
-  if (process.env[envName] !== undefined && process.env[envName] !== "") return numEnv(envName, fallback);
+export function configNum(key, fallback) {
   const value = loadUnifiedConfig()[key];
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-export function configBool(envName, key, fallback = false) {
-  if (process.env[envName] !== undefined && process.env[envName] !== "") return boolEnv(envName, fallback);
+export function configBool(key, fallback = false) {
   const value = loadUnifiedConfig()[key];
   return typeof value === "boolean" ? value : fallback;
 }
 
-/** Side chats are deleted by default; MUSE_APP_KEEP_THREADS=1 opts out. */
+/** Side chats are deleted by default; keepThreads setting opts out. */
 export function shouldDeleteThreads() {
-  return !configBool("MUSE_APP_KEEP_THREADS", "keepThreads", false);
+  return !configBool("keepThreads", false);
 }
 
-/** Options for the shared-core completeChat engine (env > config > default). */
+/** Options for the shared-core completeChat engine (DB setting > default). */
 export function coreEnvOptions() {
   return {
-    timeoutMs: configNum("MUSE_APP_REPLY_TIMEOUT", "replyTimeoutSeconds", 240) * 1000,
-    maxPromptChars: configNum("MUSE_APP_MAX_PROMPT_CHARS", "maxPromptChars", 180_000),
-    inlineFileMaxBytes: configNum("MUSE_APP_INLINE_FILE_MAX_BYTES", "inlineFileMaxBytes", 9 * 1024 * 1024),
-    statusDelayMs: configNum("MUSE_APP_STATUS_DELAY_MS", "statusDelayMs", 2_500),
-    oneshotTtlMs: configNum("MUSE_APP_ONESHOT_TTL_MS", "oneshotTtlMs", 60_000),
+    timeoutMs: configNum("replyTimeoutSeconds", 240) * 1000,
+    maxPromptChars: configNum("maxPromptChars", 180_000),
+    inlineFileMaxBytes: configNum("inlineFileMaxBytes", 9 * 1024 * 1024),
+    statusDelayMs: configNum("statusDelayMs", 2_500),
+    oneshotTtlMs: configNum("oneshotTtlMs", 60_000),
   };
 }
