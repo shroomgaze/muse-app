@@ -11,7 +11,16 @@
   <a href="https://antigravity.google">Antigravity</a> plugin over
   <a href="https://modelcontextprotocol.io">MCP</a>, a standalone CLI,<br>
   and an <a href="https://platform.openai.com/docs/api-reference">OpenAI-compatible</a>
-  gateway for every other harness and client.
+  gateway for every other harness and client —
+  <a href="https://hermes-agent.nousresearch.com">Hermes</a>,
+  <a href="https://openbot.ai">OpenBot</a>,
+  <a href="https://openclaw.ai">OpenClaw</a>,
+  <a href="https://cline.bot">Cline</a>,
+  <a href="https://continue.dev">Continue</a>,
+  <a href="https://aider.chat">Aider</a>,
+  <a href="https://openwebui.com">Open WebUI</a>,
+  <a href="https://www.librechat.ai">LibreChat</a>, and anything else
+  that speaks OpenAI.
 </p>
 
 <p align="center">
@@ -67,6 +76,13 @@ session lifecycle.
 | **[Antigravity](https://antigravity.google)** | Plugin + MCP tools (`ask_muse`, `muse_quota`) | Delegating reviews/second opinions | No, MCP stdio | Muse as a tool result | No | Optional named `session`; one-shot otherwise | — |
 
 All five share the multi-account pool with quota-aware routing.
+
+Via the gateway (OpenAI-compatible, base URL `http://127.0.0.1:18765/v1`):
+[Hermes](https://hermes-agent.nousresearch.com),
+[OpenBot](https://openbot.ai), [OpenClaw](https://openclaw.ai),
+[Cline](https://cline.bot), [Continue](https://continue.dev),
+[Aider](https://aider.chat), [Open WebUI](https://openwebui.com),
+[LibreChat](https://www.librechat.ai), and any other OpenAI client.
 
 Rule of thumb: use the **native extension** for your coding agent
 (no server, pinned sessions), the **gateway** for everything else
