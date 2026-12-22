@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEngine } from "../src/engine.mjs";
 import { toRequest as opencodeRequest } from "../extensions/opencode/index.mjs";
+import { toRequest as piRequest } from "../extensions/pi/index.mjs";
 
 class FakeGateway {
   constructor(replies) {
@@ -33,6 +34,19 @@ class FakeGateway {
   async deleteSession(sessionId) { this.deleted.push(sessionId); return true; }
   close() { this.closed = true; }
 }
+
+test("Pi provider reads system prompt and tools from transcript protocol", () => {
+  const request = piRequest({ id: "muse-spark-1.3" }, {
+    messages: [
+      { role: "system", content: "be concise", toolsAdded: [{ name: "read_file", description: "Read a file", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } }], timestamp: 0 },
+      { role: "user", content: "read README", timestamp: 1 },
+    ],
+  });
+  assert.equal(request.messages[0].role, "system");
+  assert.match(request.messages[0].content, /be concise/);
+  assert.equal(request.tools[0].function.name, "read_file");
+  assert.deepEqual(request.tools[0].function.parameters.required, ["path"]);
+});
 
 test("opencode provider converts AI SDK prompt and tools", () => {
   const request = opencodeRequest("muse-spark-1.3", {

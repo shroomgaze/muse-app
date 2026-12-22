@@ -1,7 +1,7 @@
 // pi-muse-app: native Pi provider over the shared muse-app core.
 // In-process, no HTTP server: Pi session -> one Muse side chat, ledgered
 // before first use and deleted on expiry/eviction/shutdown.
-import { createAssistantMessageEventStream, createProvider } from "@earendil-works/pi-ai";
+import { createAssistantMessageEventStream, createProvider, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import { findCookie, parseCookieInput, saveCookie } from "../../src/cookies.mjs";
 import { DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_MAX_OUTPUT_TOKENS, MODEL_NAME } from "../../src/config.mjs";
 import { createEngine } from "../../src/engine.mjs";
@@ -19,7 +19,9 @@ const textOf = (content) => {
 /** Pi context -> OpenAI-shaped request for the shared core. */
 export function toRequest(model, context) {
   const messages = [];
-  if (context.systemPrompt) messages.push({ role: "system", content: context.systemPrompt });
+  const systemPrompt = getCurrentSystemPrompt(context.messages ?? []);
+  const tools = getCurrentTools(context.messages ?? []);
+  if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
   for (const message of context.messages ?? []) {
     if (message.role === "user") {
       const parts = [];
@@ -51,18 +53,18 @@ export function toRequest(model, context) {
       }
     }
   }
-  const tools = (context.tools ?? []).map((tool) => ({
+  const requestTools = tools.map((tool) => ({
     type: "function",
     function: {
-      name: tool.name ?? tool.function?.name,
-      description: tool.description ?? tool.function?.description ?? "",
-      parameters: tool.parameters ?? tool.function?.parameters ?? { type: "object", properties: {} },
+      name: tool.name,
+      description: tool.description ?? "",
+      parameters: tool.parameters ?? { type: "object", properties: {} },
     },
   }));
   return {
     model: model.id,
     messages,
-    ...(tools.length ? { tools, tool_choice: "auto", parallel_tool_calls: true } : {}),
+    ...(requestTools.length ? { tools: requestTools, tool_choice: "auto", parallel_tool_calls: true } : {}),
   };
 }
 
