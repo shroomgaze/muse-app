@@ -102,6 +102,15 @@ tr:last-child td{border-bottom:0}
 .empty strong{display:block;color:var(--text);font-weight:600;margin-bottom:3px}
 .secret{border:1px solid rgba(79,140,255,.45);background:rgba(79,140,255,.08);border-radius:10px;
   padding:13px 15px;margin-top:14px;word-break:break-all}
+.acct-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.acct-opt{border:1px solid var(--border);border-radius:var(--radius);padding:20px;display:flex;flex-direction:column}
+.acct-opt strong{font-size:15px}
+.acct-opt .hint{margin:6px 0 16px}
+.acct-opt .spacer{flex:1}
+.acct-opt button{align-self:flex-start}
+.acct-opt label{margin-top:14px}
+.acct-opt label:first-of-type{margin-top:0}
+@media(max-width:900px){.acct-grid{grid-template-columns:1fr}}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
 .switch{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:15px 0;border-bottom:1px solid var(--border)}
 .switch:last-of-type{border-bottom:0}.switch .t{font-weight:550}.switch .d{font-size:13px;color:var(--muted);max-width:58ch}
@@ -218,22 +227,28 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
 
     <div class="view hidden" id="view-accounts">
       <h1>Accounts</h1><p class="sub">Muse accounts saved in the database. Cookies are stored only on this machine and never shown again.</p>
-      <div class="card">
-        <strong>Add account</strong>
-        <div class="form-grid">
-          <div><label for="account-label">Label</label>
-            <p class="hint">A name you'll recognize, e.g. <code>Main</code> or <code>Backup</code>.</p>
-            <input id="account-label" placeholder="Main"></div>
-          <div><label for="account-cookie">Muse cookie</label>
-            <p class="hint">Paste the <code>hatch_sess</code> value or full cookie header from a signed-in muse.ai session.</p>
-            <input id="account-cookie" type="password" placeholder="hatch_sess=…" autocomplete="off"></div>
-        </div>
-        <div class="row" style="margin-top:18px;gap:10px;flex-wrap:wrap">
+      <div class="acct-grid">
+        <div class="card acct-opt">
+          <strong>Import from browser</strong>
+          <p class="hint">Reads your signed-in muse.ai session from Chrome, Brave, Edge, Arc, or Firefox on this machine — same as <code>muse-app login</code>. No cookie copying.</p>
+          <div class="spacer"></div>
           <button id="account-import">Import from browser</button>
-          <button id="account-add" class="ghost">Add account</button>
         </div>
-        <p class="hint" style="margin-top:8px">Import reads the signed-in muse.ai session from Chrome, Brave, Edge, Arc, or Firefox on this machine — same as <code>muse-app login</code>. Pasted cookies are validated with Muse before saving. New accounts join the pool immediately; quota is checked in the background.</p>
-        <div id="accounts-table" style="margin-top:14px"></div>
+        <div class="card acct-opt">
+          <strong>Add with cookie</strong>
+          <p class="hint">For a second account or another machine. Validated with Muse before saving.</p>
+          <label for="account-label">Label</label>
+          <input id="account-label" placeholder="Main">
+          <label for="account-cookie">Muse cookie</label>
+          <input id="account-cookie" type="password" placeholder="hatch_sess=…" autocomplete="off">
+          <div class="spacer"></div>
+          <button id="account-add" style="margin-top:16px">Add account</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <strong>Saved accounts</strong>
+        <p class="hint">New accounts join the pool immediately; quota is checked in the background.</p>
+        <div id="accounts-table"></div>
       </div>
     </div>
 
