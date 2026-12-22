@@ -54,12 +54,21 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /href="\/admin\/setup"/);
       assert.match(body, /async function loadRequests\(\)/);
       assert.match(body, /api\("\/admin\/requests\?limit="\+requestLimit\)/);
-      assert.match(body, /Install on this machine/);
+      assert.match(body, /Install to /);
       assert.match(body, /muse-app install opencode/);
       assert.match(body, /Or install manually in your terminal/);
+      assert.match(body, /class="setup-command-row"/);
+      assert.match(body, /aria-label="Copy OpenCode install command"/);
       assert.match(body, /\/admin\/assets\/pi-logo\.svg/);
       assert.match(body, /data-agent-install="opencode"/);
       assert.match(body, /data-agent-status="antigravity"/);
+      assert.match(body, /setup-agent/);
+      assert.match(body, /setup-key-hint\{max-width:none;font-size:13px\}/);
+      assert.match(body, /setup-import-card/);
+      assert.match(body, /Import from browser/);
+      assert.match(body, /Reads your signed-in muse\.ai session/);
+      assert.equal(body.includes("account-import-2"), false, "duplicate browser import is not offered after the first account");
+      assert.match(body, /main\{max-width:1440px/);
     }
     assert.equal(requestLog.size, 0, "dashboard/admin requests are not added to the request log");
 

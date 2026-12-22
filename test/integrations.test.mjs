@@ -18,12 +18,17 @@ function executable(dir, name) {
 test("integration checks resolve installed commands to executable files", () => {
   const dir = mkdtempSync(join(tmpdir(), "muse-agent-check-"));
   const pi = executable(dir, "pi");
-  const result = inspectIntegrations({ env: { PATH: dir } });
+  const result = inspectIntegrations({ env: { PATH: dir, HOME: dir }, cwd: dir });
   assert.deepEqual(result.map((item) => item.id), ["pi", "opencode", "antigravity"]);
-  const piResult = inspectIntegration("pi", { env: { PATH: dir } });
+  const piResult = inspectIntegration("pi", { env: { PATH: dir, HOME: dir }, cwd: dir });
   assert.equal(piResult.id, "pi"); assert.equal(piResult.command, "pi");
   assert.equal(piResult.found, true); assert.equal(piResult.safe, true);
   assert.equal(piResult.path.endsWith("/pi"), true);
+  assert.equal(piResult.installed, false);
+  const settingsPath = join(dir, ".pi", "agent", "settings.json");
+  mkdirSync(join(dir, ".pi", "agent"), { recursive: true });
+  writeFileSync(settingsPath, JSON.stringify({ packages: ["git:github.com/shroomgaze/muse-app"] }));
+  assert.equal(inspectIntegration("pi", { env: { PATH: dir, HOME: dir }, cwd: dir }).installed, true);
   assert.equal(inspectIntegration("opencode", { env: { PATH: dir, HOME: dir } }).found, false);
   const userBin = join(dir, ".opencode", "bin");
   const opencodePath = executable(userBin, "opencode");
@@ -31,7 +36,15 @@ test("integration checks resolve installed commands to executable files", () => 
   assert.equal(opencode.found, true);
   assert.equal(opencode.safe, true);
   assert.equal(opencode.path.endsWith("/.opencode/bin/opencode"), true);
+  assert.equal(opencode.installed, false);
   assert.ok(opencodePath.endsWith("opencode"));
+  const configDir = join(dir, ".config", "opencode");
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(join(configDir, "opencode.json"), JSON.stringify({ providers: { "muse-app": { package: "file:///muse-app/extensions/opencode/index.mjs" } } }));
+  assert.equal(inspectIntegration("opencode", { env: { PATH: "/usr/bin", HOME: dir } }).installed, true);
+  const jsoncPath = join(configDir, "opencode.jsonc");
+  writeFileSync(jsoncPath, '{\n  "providers": {\n    "muse-app": {\n      "package": "opencode-muse-app"\n    }\n  }\n}\n');
+  assert.equal(inspectIntegration("opencode", { env: { PATH: "/usr/bin", HOME: dir } }).installed, true);
   assert.throws(() => inspectIntegration("unknown"), /Unknown integration/);
 });
 
