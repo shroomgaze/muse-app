@@ -1,6 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { COOKIE_FILE, HOME } from "./config.mjs";
+import { existsSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { COOKIE_FILE, DATA_DIR, HOME } from "./config.mjs";
+import { listDbAccounts, openDb, removeDbAccount, upsertDbAccount } from "./db.mjs";
 import { clearBrowserCookieCache, readBrowserCookie } from "./browser-cookies.mjs";
 import { MuseAuthError } from "./core/errors.mjs";
 
@@ -56,6 +56,11 @@ export function cookiePaths() {
 }
 
 export function readSavedCookie() {
+  // Single source of truth: the "default" account in SQLite.
+  try {
+    const account = listDbAccounts(openDb(DATA_DIR)).find((a) => a.id === "default");
+    if (account?.cookie) return parseCookieInput(account.cookie);
+  } catch { /* fall through to the legacy file */ }
   for (const path of cookiePaths()) {
     try {
       const text = readFileSync(path, "utf8").trim();
@@ -68,7 +73,7 @@ export function readSavedCookie() {
 }
 
 /**
- * Find a cookie without asking: MUSE_COOKIE, then the saved login file.
+ * Find a cookie without asking: MUSE_COOKIE, then the saved login (SQLite default account).
  * Pass `{ browser: true }` to also import a signed-in local browser cookie on demand.
  */
 export function findCookie({ browser = false } = {}) {
@@ -87,20 +92,16 @@ export function findCookie({ browser = false } = {}) {
 
 export function saveCookie(cookieInput) {
   const cookie = parseCookieInput(cookieInput);
-  mkdirSync(dirname(COOKIE_FILE), { recursive: true, mode: 0o700 });
-  const tmp = `${COOKIE_FILE}.tmp.${process.pid}`;
-  writeFileSync(tmp, cookie + "\n", { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, COOKIE_FILE);
+  upsertDbAccount({ id: "default", label: "Default", cookie }, openDb(DATA_DIR));
+  try { unlinkSync(COOKIE_FILE); } catch { /* legacy file already gone */ }
   clearBrowserCookieCache();
   return cookie;
 }
 
 export function clearSavedCookie() {
-  if (!existsSync(COOKIE_FILE)) return false;
-  try {
-    writeFileSync(COOKIE_FILE, "", { mode: 0o600 });
-    clearBrowserCookieCache();
-    return true;
-  } catch { return false; }
+  let removed = false;
+  try { removed = removeDbAccount("default", openDb(DATA_DIR)); } catch { /* ignore */ }
+  try { unlinkSync(COOKIE_FILE); removed = true; } catch { /* no legacy file */ }
+  clearBrowserCookieCache();
+  return removed;
 }

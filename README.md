@@ -251,7 +251,7 @@ same upstream agent.
 ## Login
 
 Muse does not offer an OAuth or device-code flow; the web app authenticates with the `hatch_sess` cookie.
-`muse-app login` validates a login with Muse and saves it to `~/.config/muse-app/cookie.txt` (mode `0600`):
+`muse-app login` validates a login with Muse and saves it as the default account in `~/.config/muse-app/muse-app.db` (mode `0600`):
 
 ```bash
 muse-app login
@@ -269,7 +269,7 @@ How login finds the cookie:
 4. Piped stdin can also supply a cookie or cookie file path.
 
 Saved cookies are detected automatically by every command, in this order: `MUSE_COOKIE`, then
-`~/.config/muse-app/cookie.txt`. No login step is needed for later `ask`, `quota`, `whoami`, or `serve` commands.
+the database. No login step is needed for later `ask`, `quota`, `whoami`, or `serve` commands.
 Use `muse-app logout` to remove the saved cookie; browser stores themselves are never modified.
 
 Accepted cookie formats:

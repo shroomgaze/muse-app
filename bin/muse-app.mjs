@@ -163,7 +163,7 @@ async function cmdLogin(flags) {
   const finish = async (inputCookie, sourceLabel) => {
     const cookie = parseCookieInput(inputCookie);
     const access = await step("Validating login with Muse", () => accessTokenFor(cookie, { force: true }));
-    await step(`Saving login to ${join(DATA_DIR, "cookie.txt")}`, async () => saveCookie(cookie));
+    await step("Saving login to muse-app.db", async () => saveCookie(cookie));
     let quotaLine = "";
     try {
       const q = await step("Checking quota", () => fetchQuota(access));
