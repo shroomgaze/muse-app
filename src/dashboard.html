@@ -422,7 +422,8 @@ async function loadAccounts(){
   $("acct-import-card").classList.toggle("hidden", has);
   $("acct-cookie-card").classList.toggle("hidden", !has);
   $("acct-saved-card").classList.toggle("hidden", !has);
-  $("acct-grid").style.gridTemplateColumns = has ? "1fr 1fr" : "1fr";
+  $("acct-grid").style.gridTemplateColumns = "1fr";
+  $("acct-cookie-card").style.maxWidth = has ? "560px" : "";
   renderAccounts($("accounts-table"), r.data, true);
 }
 async function busy(btn, label, fn){
