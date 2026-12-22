@@ -93,3 +93,14 @@ export function cookieToken(req) {
   }
   return "";
 }
+
+/** Reset the dashboard password from the local CLI and revoke sessions. */
+export function resetPassword(newPassword, db = openDb()) {
+  if (typeof newPassword !== "string" || newPassword.length < 8) return { ok: false, error: "New password must be at least 8 characters." };
+  if (newPassword === DEFAULT_ADMIN.password) return { ok: false, error: "Choose a password different from the default." };
+  ensureDefaultAdmin(db);
+  const user = db.prepare("SELECT * FROM admin_users ORDER BY created_at LIMIT 1").get();
+  db.prepare("UPDATE admin_users SET password_hash = ?, must_change = 0 WHERE username = ?").run(hashPassword(newPassword), user.username);
+  db.prepare("DELETE FROM admin_sessions WHERE username = ?").run(user.username);
+  return { ok: true, username: user.username };
+}

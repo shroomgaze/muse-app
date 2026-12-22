@@ -182,6 +182,23 @@ export class AccountPool {
     return state;
   }
 
+  updateAccount(id, patch = {}) {
+    const state = this.states.find((s) => s.id === id);
+    if (!state) return false;
+    if (patch.label !== undefined) state.label = patch.label;
+    if (patch.enabled !== undefined) {
+      state.enabled = Boolean(patch.enabled);
+      if (!state.enabled) { state.gateway?.close?.("account-disabled"); state.gateway = null; }
+    }
+    if (patch.weight !== undefined) state.weight = patch.weight;
+    return true;
+  }
+
+  markHealthy(id) {
+    const state = this.states.find((s) => s.id === id);
+    if (state) { state.error = null; state.cooldownUntil = 0; }
+  }
+
   removeAccount(id) {
     const index = this.states.findIndex((s) => s.id === id);
     if (index < 0) return false;

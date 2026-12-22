@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { startGateway } from "../src/gateway.mjs";
 import { KeyStore } from "../src/keystore.mjs";
 import { RequestLog } from "../src/request-log.mjs";
-import { openDb } from "../src/db.mjs";
+import { openDb, recordUsage, upsertDbAccount } from "../src/db.mjs";
 
 const fakeGateway = () => ({
   closed: false, accountId: "default",
@@ -136,5 +136,45 @@ test("Default password must be changed for remote binds", async () => {
     assert.equal(changed.status, 200);
     const cookie2 = changed.headers.get("set-cookie").split(";")[0];
     assert.equal((await fetch(`${url}/admin/status`, { headers: { Cookie: cookie2 } })).status, 200);
+  });
+});
+
+test("Phase 3 admin: real pages, API namespace, account/key management, usage analytics", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-dashboard-"));
+  const db = openDb(dir);
+  upsertDbAccount({ id: "main", label: "Main", cookie: "hatch_sess=test" }, db);
+  recordUsage({ method: "POST", path: "/v1/chat/completions", status: 200, ms: 100, model: "muse-spark-1.3", account: "main", apiKeyName: "laptop", promptTokens: 10, completionTokens: 5, cached: true }, db);
+  const keyStore = new KeyStore({ db });
+  await withServer({ adminKey: "secret-admin", keyStore, db }, async ({ url }) => {
+    const page = await fetch(`${url}/admin/accounts`, { headers: { Accept: "text/html" } });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Accounts/);
+    const headers = { Authorization: "Bearer secret-admin", "Content-Type": "application/json" };
+    const accounts = await (await fetch(`${url}/admin/api/accounts`, { headers })).json();
+    assert.equal(accounts.data[0].id, "main");
+    const patched = await fetch(`${url}/admin/api/accounts/main`, { method: "PATCH", headers, body: JSON.stringify({ label: "Renamed", enabled: false }) });
+    assert.equal(patched.status, 200);
+    assert.equal((await patched.json()).label, "Renamed");
+    const createdRes = await fetch(`${url}/admin/api/keys`, { method: "POST", headers, body: JSON.stringify({ name: "laptop", expiresInDays: 30 }) });
+    assert.equal(createdRes.status, 201);
+    const created = await createdRes.json();
+    assert.ok(created.expiresAt);
+    const duplicate = await fetch(`${url}/admin/api/keys`, { method: "POST", headers, body: JSON.stringify({ name: "laptop" }) });
+    assert.equal(duplicate.status, 409);
+    const disabled = await fetch(`${url}/admin/api/keys/${created.id}`, { method: "PATCH", headers, body: JSON.stringify({ enabled: false }) });
+    assert.equal((await disabled.json()).enabled, false);
+    assert.equal(keyStore.verify(created.key), undefined);
+    const rotatedRes = await fetch(`${url}/admin/api/keys/${created.id}/rotate`, { method: "POST", headers });
+    const rotated = await rotatedRes.json();
+    assert.notEqual(rotated.key, created.key);
+    assert.equal(keyStore.verify(rotated.key).name, "laptop");
+    const usage = await (await fetch(`${url}/admin/api/usage?days=7`, { headers })).json();
+    assert.equal(usage.days, 7);
+    assert.equal(usage.daily.length, 7);
+    assert.equal(usage.totals.p95Ms, 100);
+    assert.equal(usage.totals.cacheRate, 1);
+    const diagnostics = await (await fetch(`${url}/admin/api/diagnostics`, { headers })).json();
+    assert.equal(diagnostics.counts.accounts, 1);
+    assert.match(diagnostics.database.file, /muse-app\.db$/);
   });
 });

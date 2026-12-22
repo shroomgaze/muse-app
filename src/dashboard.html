@@ -8,14 +8,14 @@
 <style>
 :root{
   --bg:#0a0b0e;--surface:#101218;--surface-2:#161923;--inset:#0d0f14;
-  --text:#eceef4;--muted:#8b93a7;--faint:#5c6376;--border:#1f2330;--border-strong:#2b3040;
+  --text:#eceef4;--muted:#9aa3b8;--faint:#7d8598;--border:#1f2330;--border-strong:#2b3040;
   --accent:#4f8cff;--accent-ink:#fff;--primary:#f4f4f5;--primary-ink:#0a0b0e;--danger:#f26d7d;--ok:#3ecf8e;--warn:#e8b34b;
   --ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1);
   --radius:12px;
 }
 @media (prefers-color-scheme:light){:root{
   --bg:#f4f4f2;--surface:#fff;--surface-2:#ececea;--inset:#f7f7f5;
-  --text:#16181d;--primary:#111214;--primary-ink:#fff;--muted:#5f6572;--faint:#9aa0ad;--border:#e2e2de;--border-strong:#cfcfc9;
+  --text:#16181d;--primary:#111214;--primary-ink:#fff;--muted:#565d6a;--faint:#6f7684;--border:#e2e2de;--border-strong:#cfcfc9;
 }}
 *{box-sizing:border-box;margin:0}
 body{font:14.5px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
@@ -82,13 +82,13 @@ aside .foot{margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--border
 .status-line{display:flex;align-items:center;gap:7px}
 .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-main{padding:34px 40px 56px;max-width:1060px;width:100%;margin:0 auto}
+main{padding:34px 40px 56px;max-width:1060px;width:100%;margin:0 auto;min-width:0}.view,.card{min-width:0}
 main h1{font-size:26px;letter-spacing:-.028em}
 main .sub{color:var(--muted);margin:3px 0 24px;max-width:68ch}
 .view>*{animation:enter 280ms var(--ease-out) backwards}
 .view>*:nth-child(2){animation-delay:40ms}.view>*:nth-child(3){animation-delay:80ms}
 .view>*:nth-child(4){animation-delay:110ms}.view>*:nth-child(5){animation-delay:140ms}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:14px;margin-bottom:14px}
 .stat .k{font-size:11.5px;font-weight:600;color:var(--faint);text-transform:uppercase;letter-spacing:.08em}
 .stat .v{font-size:30px;font-weight:650;letter-spacing:-.03em;margin-top:2px;font-variant-numeric:tabular-nums}
 .stat .d{font-size:13px;color:var(--muted)}
@@ -137,11 +137,11 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
   transition:width 500ms var(--ease-out)}
 .bar.low>i{background:var(--danger)}
 .chart{display:flex;align-items:flex-end;gap:6px;height:148px;padding-top:10px}
-.chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end}
+.chart .col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end}
 .chart .fill{width:100%;max-width:30px;border-radius:5px 5px 2px 2px;min-height:3px;background:var(--accent);
   opacity:.88;transition:height 500ms var(--ease-out),opacity 160ms ease}
 @media (hover:hover) and (pointer:fine){.chart .col:hover .fill{opacity:1}}
-.chart .lab{font-size:10.5px;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+.chart .lab{font-size:10.5px;color:var(--faint);white-space:nowrap;overflow:hidden;max-width:100%;font-variant-numeric:tabular-nums}
 .breakdown .item{margin:12px 0}.breakdown .row{font-size:13.5px;margin-bottom:5px}
 #toast{position:fixed;bottom:22px;right:22px;background:var(--surface-2);color:var(--text);
   border:1px solid var(--border-strong);border-radius:11px;padding:11px 16px;font-size:13.5px;font-weight:500;
@@ -167,6 +167,10 @@ main h1:focus{outline:none}
 details.card summary{cursor:pointer;font-weight:650;list-style:none}details.card summary::-webkit-details-marker{display:none}details.card summary::after{content:"+";float:right;color:var(--muted)}details.card[open] summary::after{content:"–"}
 .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.48);display:grid;place-items:center;padding:20px;z-index:20}.modal{width:min(440px,100%);background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:0 24px 70px rgba(0,0,0,.35)}.modal h2{font-size:19px;margin-bottom:8px}.modal p{color:var(--muted)}.modal .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}.modal button.danger-solid{background:var(--danger);color:#fff}
 .account-summary{display:grid;gap:12px}.account-summary .item{display:flex;justify-content:space-between;gap:16px;align-items:center}.muted{color:var(--muted)}.small-text{font-size:12.5px;color:var(--muted)}
+select{font:inherit;color:var(--text);background:var(--inset);border:1px solid var(--border);border-radius:9px;padding:8px 10px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px}.controls input{width:auto;min-width:210px}.controls .spacer{flex:1}
+.table-wrap{overflow-x:auto}table{min-width:620px}
+@media(max-width:780px){#app{grid-template-columns:minmax(0,1fr)}aside,main,nav{min-width:0}aside{gap:8px;padding:14px}aside .brand{width:100%}nav{display:flex;overflow-x:auto;width:100%;padding-bottom:2px}nav button{flex:none}aside .foot{display:flex;align-items:center;gap:12px;width:100%;padding:8px 0 0}aside .foot button{width:auto;margin:0}main{padding:22px 14px 40px}.card{padding:18px}.controls input{min-width:0;flex:1}}
 </style>
 </head>
 <body>
@@ -178,11 +182,11 @@ details.card summary{cursor:pointer;font-weight:650;list-style:none}details.card
     <p class="sub">Sign in to the muse-app admin dashboard.</p>
     <label for="password">Password</label>
     <p class="hint">The password for this dashboard only — not your Muse account password.</p>
-    <input id="password" type="password" autocomplete="current-password" placeholder="••••••••">
+    <div class="row"><input id="password" type="password" autocomplete="current-password" placeholder="••••••••"><button class="ghost small" id="toggle-password" type="button">Show</button></div>
     <div id="login-error" class="notice err hidden"></div>
     <button class="primary" id="login-btn">Sign in</button>
     <p class="hint" style="margin-top:16px">First run? The default password is <code>admin</code>.
-    You can change it anytime in Settings — it never blocks you.</p>
+    You can change it anytime in Settings. Forgot it? Run <code>muse-app reset-admin-password</code> on this machine.</p>
   </div>
 </section>
 
@@ -227,11 +231,12 @@ details.card summary{cursor:pointer;font-weight:650;list-style:none}details.card
     <div class="view hidden" id="view-activity">
       <h1>Activity</h1><p class="sub">Gateway traffic recorded in SQLite. Token counts are estimated from message size, not reported by Muse. Native Pi/OpenCode turns are not included.</p>
       <div class="tabs" role="tablist" aria-label="Activity"><button role="tab" aria-selected="true" data-activity-tab="summary">Summary</button><button role="tab" aria-selected="false" data-activity-tab="requests">Requests</button></div>
+      <div class="controls"><label for="usage-range" style="margin:0">Range</label><select id="usage-range"><option value="1">24 hours</option><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select><span class="small-text" id="usage-updated"></span></div>
       <div id="activity-summary">
       <div class="grid" id="usage-stats"></div>
       <div class="card"><strong>Requests per day</strong>
-        <p class="hint">Hover a bar for exact requests and tokens. Only <code>/v1</code> gateway traffic is recorded; native Pi/OpenCode turns are not.</p>
-        <div class="chart" id="usage-chart"></div></div>
+        <p class="hint">Daily gateway requests. Exact values are available in the data table below the chart.</p>
+        <div class="chart" id="usage-chart" role="img" aria-label="Requests per day chart"></div><details style="margin-top:10px"><summary class="small-text" style="cursor:pointer">Chart data</summary><div id="usage-chart-table"></div></details></div>
       <div class="grid" style="margin-top:14px">
         <div class="card breakdown"><strong>By account</strong><p class="hint">How load spread across Muse accounts.</p><div id="usage-account"></div></div>
         <div class="card breakdown"><strong>By API key</strong><p class="hint">Which client key made the calls.</p><div id="usage-key"></div></div>
@@ -239,7 +244,9 @@ details.card summary{cursor:pointer;font-weight:650;list-style:none}details.card
     </div>
 
       </div>
-      <div id="activity-requests" class="hidden"><div class="card"><div class="row spread"><strong>Latest requests</strong><span class="small-text" id="requests-updated"></span></div><p class="hint">Newest first. Full history is aggregated in Summary.</p><div id="requests-table"></div></div></div>
+      <div id="activity-requests" class="hidden"><div class="card"><div class="row spread"><strong>Latest requests</strong><span class="small-text" id="requests-updated"></span></div><p class="hint">Newest first, from the in-memory log for this gateway run.</p>
+        <div class="controls"><input id="request-search" placeholder="Search path, account, key, model" aria-label="Search requests"><select id="request-status" aria-label="Status filter"><option value="">All statuses</option><option value="ok">Successful</option><option value="error">Errors</option></select><label style="margin:0;display:flex;gap:7px;align-items:center"><input type="checkbox" id="request-live" style="width:auto"> Live</label><span class="spacer"></span><button class="ghost small" id="request-export">Export CSV</button></div>
+        <div id="requests-table"></div><button class="ghost small hidden" id="request-more" style="margin-top:10px">Show more</button></div></div>
     </div>
 
     <div class="view hidden" id="view-accounts">
@@ -274,7 +281,7 @@ details.card summary{cursor:pointer;font-weight:650;list-style:none}details.card
       <h1>API keys</h1><p class="sub">Keys clients send as <span class="mono">Authorization: Bearer …</span> against <span class="mono">/v1</span>. Only SHA-256 hashes are stored.</p>
       <div id="keys-auth-state" class="notice warn hidden" style="margin:0 0 14px"></div>
       <div class="card"><strong>Create key</strong><p class="hint">Name it after the client so Activity breakdowns stay readable.</p>
-        <div class="row" style="flex-wrap:wrap"><input id="key-name" placeholder="Key name (e.g. laptop)" style="max-width:320px" autocomplete="off"><button id="key-create">Create key</button></div>
+        <div class="row" style="flex-wrap:wrap"><input id="key-name" placeholder="Key name (e.g. laptop)" style="max-width:320px" autocomplete="off"><select id="key-expiry" aria-label="Key expiry"><option value="0">Never expires</option><option value="30">Expires in 30 days</option><option value="90">Expires in 90 days</option><option value="365">Expires in 1 year</option></select><button id="key-create">Create key</button></div>
         <div id="key-secret"></div></div>
       <div class="card" style="margin-top:14px"><strong>Existing keys</strong><p class="hint">Revoking a key stops clients using it immediately.</p><div id="keys-table"></div></div>
     </div>
@@ -294,9 +301,10 @@ details.card summary{cursor:pointer;font-weight:650;list-style:none}details.card
         <button id="set-password-btn" style="margin-top:18px">Change password</button>
       </div>
       <div class="card" id="settings-card" style="margin-top:14px"></div>
+      <div class="card" style="margin-top:14px"><strong>Backup &amp; diagnostics</strong><p class="hint">Export settings before major changes. For a full backup, stop the gateway and copy the database file shown below.</p><div id="diagnostics" class="small-text">Loading diagnostics…</div><div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="ghost small" id="settings-export">Export settings</button><label class="ghost small" style="margin:0;cursor:pointer">Import settings<input id="settings-import" type="file" accept="application/json" class="hidden"></label><button class="ghost small" id="diagnostics-download">Download diagnostics</button><button class="danger small" id="settings-reset">Reset behavior settings</button></div></div>
       <details class="card" style="margin-top:14px"><summary>Advanced · Muse side-chat sessions</summary>
         <p class="hint" style="margin-top:10px">Side chats recorded before first use. They normally delete themselves on expiry or eviction; this is the safety net.</p>
-        <div id="sessions-table"></div>
+        <div class="row" style="margin:10px 0;flex-wrap:wrap"><button class="ghost small" id="sessions-cleanup">Clean up stale</button><button class="danger small" id="sessions-delete-all">Delete all</button></div><div id="sessions-table"></div>
         <p class="hint" style="margin-top:12px">Deleting removes the chat from Muse web right away. The next turn starts a fresh chat with context replayed.</p></details>
     </div>
   </main>
@@ -313,7 +321,7 @@ let toastTimer;
 function toast(msg,type=""){ const t=$("toast"); t.textContent=msg; t.className="show"+(type?" "+type:""); t.setAttribute("role",type==="err"?"alert":"status");
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>{t.classList.remove("show");},type==="err"?5200:2600); }
 async function api(path, opts={}){
-  const res = await fetch(path, { headers:{"Content-Type":"application/json"}, ...opts });
+  const res = await fetch(path, { headers:{"Content-Type":"application/json","Accept":"application/json"}, ...opts });
   const data = await res.json().catch(()=>({}));
   if(!res.ok){
     const err=Object.assign(new Error(data?.error?.message || res.statusText), {code:data?.error?.code, status:res.status});
@@ -325,7 +333,7 @@ async function api(path, opts={}){
 function showAuth(){ $("app").classList.add("hidden"); $("auth").classList.remove("hidden"); $("password").focus(); }
 let passwordChangeRequired=false;
 async function enterApp(){
-  const me = await api("/admin/me");
+  const me = await api("/admin/api/me");
   passwordChangeRequired=Boolean(me.passwordChangeRequired);
   $("default-password-warning").classList.toggle("hidden", !me.mustChangePassword);
   if(passwordChangeRequired) $("default-password-warning").firstChild.textContent="Change the default admin password before using the dashboard remotely. ";
@@ -337,13 +345,14 @@ $("login-btn").onclick = async () => {
   $("login-error").classList.add("hidden");
   const btn = $("login-btn"); btn.disabled = true; btn.textContent = "Signing in…";
   try{
-    await api("/admin/login", {method:"POST", body:JSON.stringify({password:$("password").value})});
+    await api("/admin/api/login", {method:"POST", body:JSON.stringify({password:$("password").value})});
     enterApp();
   }catch(e){ const el=$("login-error"); el.textContent=e.message + " — check the password and try again."; el.classList.remove("hidden"); }
   finally{ btn.disabled = false; btn.textContent = "Sign in"; }
 };
+$("toggle-password").onclick=(e)=>{ const input=$("password"); input.type=input.type==="password"?"text":"password"; e.currentTarget.textContent=input.type==="password"?"Show":"Hide"; input.focus(); };
 $("password").addEventListener("keydown", (e)=>{ if(e.key==="Enter") $("login-btn").click(); });
-$("logout-btn").onclick = async () => { await api("/admin/logout",{method:"POST"}).catch(()=>{}); showAuth(); };
+$("logout-btn").onclick = async () => { await api("/admin/api/logout",{method:"POST"}).catch(()=>{}); showAuth(); };
 const copyField = (id, label) => async () => {
   try{ await navigator.clipboard.writeText($(id).value); toast(label + " copied"); }
   catch{ $(id).select(); toast("Press Cmd/Ctrl+C to copy"); }
@@ -354,7 +363,7 @@ const loaders = {overview:loadOverview, activity:loadActivity, accounts:loadAcco
   keys:loadKeys, settings:loadSettings};
 const VIEW_TITLES={overview:"Overview",activity:"Activity",accounts:"Accounts",keys:"API keys",settings:"Settings"};
 let currentView="overview", viewSeq=0;
-function routeView(){ let name=location.hash.replace(/^#\/?/,"");
+function routeView(){ let name=location.pathname.replace(/^\/admin\/?/,"") || location.hash.replace(/^#\/?/,"");
   if(name==="usage"||name==="requests") name="activity";
   if(name==="sessions") name="settings";
   return loaders[name] ? name : "overview"; }
@@ -374,13 +383,14 @@ function switchView(name,{push=true,focus=false}={}){
   document.querySelectorAll("aside nav button").forEach(b=>{ const on=b.dataset.view===name; b.classList.toggle("active",on); if(on)b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!=="view-"+name));
   document.title=VIEW_TITLES[name]+" · muse-app Admin";
-  if(push && location.hash!=="#/"+name) history.pushState(null,"","#/"+name);
+  if(push && location.pathname!=="/admin/"+name) history.pushState(null,"","/admin/"+name);
   const heading=document.querySelector("#view-"+name+" h1");
   if(heading){ heading.tabIndex=-1; if(focus) heading.focus({preventScroll:true}); }
   runLoader(name);
 }
 $("view-retry").onclick=()=>runLoader(currentView);
 window.addEventListener("hashchange",()=>{ if(!$("app").classList.contains("hidden")) switchView(routeView(),{push:false,focus:true}); });
+window.addEventListener("popstate",()=>{ if(!$("app").classList.contains("hidden")) switchView(routeView(),{push:false,focus:true}); });
 document.querySelector("aside").addEventListener("click", (e)=>{
   const btn = e.target.closest("button[data-view]"); if(btn) switchView(btn.dataset.view,{focus:true});
 });
@@ -406,9 +416,21 @@ function confirmAction(title,message,confirmLabel="Confirm"){
     root.querySelector('[data-modal="cancel"]').focus();
   });
 }
+function promptAction(title,label,value=""){
+  return new Promise((resolve)=>{
+    const root=$("modal-root");
+    root.innerHTML=`<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><h2 id="modal-title">${esc(title)}</h2><label for="modal-input">${esc(label)}</label><input id="modal-input" value="${esc(value)}"><div class="actions"><button class="ghost" data-modal="cancel">Cancel</button><button data-modal="ok">Save</button></div></div></div>`;
+    const done=(v)=>{root.innerHTML="";document.removeEventListener("keydown",onKey);resolve(v);};
+    const onKey=(e)=>{if(e.key==="Escape")done(null); if(e.key==="Enter")done($("modal-input").value);};
+    document.addEventListener("keydown",onKey);
+    root.querySelector('[data-modal="cancel"]').onclick=()=>done(null);
+    root.querySelector('[data-modal="ok"]').onclick=()=>done($("modal-input").value);
+    const input=$("modal-input"); input.focus(); input.select();
+  });
+}
 function table(cols, rows, empty){
   if(!rows.length) return empty || emptyState("Nothing here yet", "");
-  return "<table><thead><tr>"+cols.map(c=>"<th>"+esc(c)+"</th>").join("")+"</tr></thead><tbody>"+rows.join("")+"</tbody></table>";
+  return "<div class=\"table-wrap\"><table><thead><tr>"+cols.map(c=>"<th>"+esc(c)+"</th>").join("")+"</tr></thead><tbody>"+rows.join("")+"</tbody></table></div>";
 }
 const fmtTime = (v) => v ? new Date(v).toLocaleString() : "—";
 function statCards(cards){
@@ -416,7 +438,7 @@ function statCards(cards){
     `<div class="card stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join("");
 }
 async function loadOverview(){
-  const [s,u] = await Promise.all([api("/admin/status"), api("/admin/usage").catch(()=>null)]);
+  const [s,u] = await Promise.all([api("/admin/api/status"), api("/admin/api/usage").catch(()=>null)]);
   const upMin=Math.round(s.uptimeMs/60000);
   $("overview-sub").textContent="muse-app "+s.version+" · up "+(upMin<60?upMin+" min":Math.floor(upMin/60)+"h "+(upMin%60)+"m")+" · "+(s.bind?"bound to "+s.bind.host+":"+s.bind.port:"gateway running");
   $("foot-status").textContent="gateway "+s.version;
@@ -473,42 +495,34 @@ function quotaCell(a){
   }
   return html + "</div>";
 }
+function accountStatus(a){
+  if(a.error) return '<span class="pill bad">error</span>';
+  if(a.enabled===false) return '<span class="pill dim">disabled</span>';
+  if(a.coolingDown) return '<span class="pill dim">cooling down</span>';
+  return a.connected?'<span class="pill">connected</span>':'<span class="pill dim">saved</span>';
+}
 function renderAccounts(el, accounts, deletable){
-  el.innerHTML = table(["Account","Status","Quota usage","Uses", deletable ? "" : ""].filter(Boolean),
-    (accounts||[]).map(a=>
-    `<tr><td><strong>${esc(a.label||a.id)}</strong><br><span class="mono" style="color:var(--muted)">${esc(a.id)}</span></td>`+
-    `<td>${a.error ? '<span class="pill bad">error</span>' : a.connected ? '<span class="pill">connected</span>' : '<span class="pill dim">saved</span>'}</td>`+
-    `<td>${quotaCell(a)}</td><td>${num(a.useCount)}</td>`+
-    (deletable ? `<td style="text-align:right"><button class="danger small" data-del-account="${esc(a.id)}">Remove</button></td>` : "") +
-    "</tr>"),
-    emptyState("No accounts yet", "Import from your browser above, paste a cookie, or run muse-app login. Chat requests fail until an account exists."));
+  el.innerHTML=table(["Account","Status","Quota usage","Last used",deletable?"Actions":""].filter(Boolean),(accounts||[]).map(a=>
+    `<tr><td><strong>${esc(a.label||a.id)}</strong><br><span class="small-text">${esc(a.id)}${a.error?" · "+esc(a.error):""}</span></td>`+
+    `<td>${accountStatus(a)}</td><td>${quotaCell(a)}</td><td>${a.lastUsed?esc(fmtTime(a.lastUsed)):"—"}<br><span class="small-text">${num(a.useCount)} uses this run</span></td>`+
+    (deletable?`<td style="text-align:right;white-space:nowrap"><button class="ghost small" data-account-action="rename" data-id="${esc(a.id)}" data-label="${esc(a.label||a.id)}">Rename</button><button class="ghost small" data-account-action="toggle" data-id="${esc(a.id)}" data-enabled="${a.enabled!==false}">${a.enabled===false?"Enable":"Disable"}</button><button class="ghost small" data-account-action="revalidate" data-id="${esc(a.id)}">Revalidate</button><button class="danger small" data-del-account="${esc(a.id)}">Remove</button></td>`:"")+"</tr>"),
+    emptyState("No accounts yet","Import from your browser above, paste a cookie, or run muse-app login. Chat requests fail until an account exists."));
 }
-$("quota-btn").onclick = async (e) => {
-  const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Refreshing…";
-  try{ await api("/admin/accounts/quota",{method:"POST"}); toast("Quota refreshed"); loadOverview(); }
-  catch(err){ toast(err.message,"err"); }
-  finally{ btn.disabled = false; btn.textContent = "Refresh quota"; }
-};
 async function loadAccounts(){
-  const r = await api("/admin/accounts");
-  const has = (r.data||[]).length > 0;
-  // No account yet: only the one-click import. Once one exists, hide it
-  // and show the cookie form for adding a second/multiple account.
-  $("acct-import-card").classList.toggle("hidden", has);
-  $("acct-cookie-card").classList.toggle("hidden", !has);
-  $("acct-saved-card").classList.toggle("hidden", !has);
-  $("acct-grid").style.gridTemplateColumns = "1fr";
-  $("acct-cookie-card").style.maxWidth = has ? "560px" : "";
-  renderAccounts($("accounts-table"), r.data, true);
+  const r=await api("/admin/api/accounts");
+  const has=(r.data||[]).length>0;
+  $("acct-import-card").classList.toggle("hidden",has);
+  $("acct-cookie-card").classList.toggle("hidden",!has);
+  $("acct-saved-card").classList.toggle("hidden",!has);
+  $("acct-grid").style.gridTemplateColumns="1fr";
+  $("acct-cookie-card").style.maxWidth=has?"560px":"";
+  renderAccounts($("accounts-table"),r.data,true);
 }
-async function busy(btn, label, fn){
-  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
-  try{ return await fn(); } finally{ btn.disabled = false; btn.textContent = old; }
-}
+async function busy(btn,label,fn){ const old=btn.textContent; btn.disabled=true; btn.textContent=label; try{return await fn();}finally{btn.disabled=false;btn.textContent=old;} }
 const importAccount = async (e) => {
   try{
     const r = await busy(e.currentTarget, "Looking for browser login…", () =>
-      api("/admin/accounts/import-browser", {method:"POST"}));
+      api("/admin/api/accounts/import-browser", {method:"POST"}));
     toast(r.source ? `Imported account from ${r.source}` : "Account imported"); loadAccounts();
   }catch(err){ toast(err.message,"err"); }
 };
@@ -518,17 +532,38 @@ $("account-add").onclick = async (e) => {
   if(!$("account-cookie").value.trim()){ toast("Paste a Muse cookie first"); $("account-cookie").focus(); return; }
   try{
     await busy(e.currentTarget, "Validating with Muse…", () =>
-      api("/admin/accounts", {method:"POST", body:JSON.stringify({
+      api("/admin/api/accounts", {method:"POST", body:JSON.stringify({
         label:$("account-label").value, cookie:$("account-cookie").value})}));
     $("account-label").value = $("account-cookie").value = "";
     toast("Account validated and saved"); loadAccounts();
   }catch(err){ toast(err.message,"err"); }
 };
-$("accounts-table").addEventListener("click", async (e)=>{
-  const id = e.target.dataset?.delAccount; if(!id) return;
+$("accounts-table").addEventListener("click",async(e)=>{
+  const actionBtn=e.target.closest("[data-account-action]");
+  if(actionBtn){
+    const id=actionBtn.dataset.id, action=actionBtn.dataset.accountAction;
+    try{
+      if(action==="rename"){
+        const label=await promptAction("Rename account","Label",actionBtn.dataset.label);
+        if(label===null) return;
+        await api("/admin/api/accounts/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({label})});
+        toast("Account renamed");
+      }else if(action==="toggle"){
+        const enabled=actionBtn.dataset.enabled!=="true";
+        await busy(actionBtn,enabled?"Enabling…":"Disabling…",()=>api("/admin/api/accounts/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({enabled})}));
+        toast(enabled?"Account enabled":"Account disabled");
+      }else if(action==="revalidate"){
+        await busy(actionBtn,"Checking…",()=>api("/admin/api/accounts/"+encodeURIComponent(id)+"/revalidate",{method:"POST"}));
+        toast("Account cookie is valid");
+      }
+      loadAccounts();
+    }catch(err){toast(err.message,"err");}
+    return;
+  }
+  const id=e.target.dataset?.delAccount; if(!id) return;
   if(!await confirmAction("Remove account?","Its saved cookie is deleted from this machine. The Muse account itself is untouched.","Remove")) return;
-  try{ await busy(e.target,"Removing…",()=>api("/admin/accounts/"+encodeURIComponent(id), {method:"DELETE"})); toast("Account removed"); loadAccounts(); }
-  catch(err){ toast(err.message,"err"); }
+  try{await busy(e.target,"Removing…",()=>api("/admin/api/accounts/"+encodeURIComponent(id),{method:"DELETE"}));toast("Account removed");loadAccounts();}
+  catch(err){toast(err.message,"err");}
 });
 function breakdown(el, rows){
   const max = Math.max(1, ...rows.map(r=>r.requests));
@@ -539,22 +574,23 @@ function breakdown(el, rows){
     : emptyState("No usage yet", "Make a /v1 request and it will show up here.");
 }
 async function loadUsage(){
-  const u = await api("/admin/usage");
-  $("usage-stats").innerHTML = statCards([
-    ["Today", num(u.today.requests) + " req", num(u.today.tokens) + " tokens estimated"],
-    ["14 days", num(u.totals.requests) + " req", num(u.totals.promptTokens + u.totals.completionTokens) + " tokens estimated"],
-    ["Avg latency", Math.round(u.totals.avgMs) + " ms", num(u.totals.cached) + " turns reused a cached chat"],
-    ["Errors", num(u.totals.errors), u.totals.requests ? Math.round(u.totals.errors/u.totals.requests*100) + "% of requests" : "no requests yet"],
+  const days=$("usage-range")?.value||"14";
+  const u=await api("/admin/api/usage?days="+encodeURIComponent(days));
+  $("usage-updated").textContent="Updated "+new Date().toLocaleTimeString();
+  $("usage-stats").innerHTML=statCards([
+    ["Requests",num(u.totals.requests),num(u.totals.promptTokens+u.totals.completionTokens)+" tokens estimated"],
+    ["Error rate",u.totals.requests?Math.round((u.totals.errorRate||0)*100)+"%":"—",num(u.totals.errors)+" errors"],
+    ["Latency p50 / p95",u.totals.requests?Math.round(u.totals.p50Ms||0)+" / "+Math.round(u.totals.p95Ms||0)+" ms":"—","average "+Math.round(u.totals.avgMs||0)+" ms"],
+    ["Cache hit rate",u.totals.requests?Math.round((u.totals.cacheRate||0)*100)+"%":"—",num(u.totals.cached)+" cached-chat turns"],
   ]);
-  const max = Math.max(1, ...u.daily.map(d=>d.requests));
-  $("usage-chart").innerHTML = u.daily.length ? u.daily.map(d=>
-    `<div class="col" title="${esc(d.day)}: ${num(d.requests)} requests, ${num(d.tokens)} tokens">`+
-    `<div class="fill" style="height:${Math.max(3, Math.round(d.requests/max*100))}%"></div>`+
-    `<div class="lab">${esc(d.day.slice(5))}</div></div>`).join("")
-    : emptyState("No usage recorded yet", "Send a request to /v1/chat/completions and refresh.");
-  breakdown($("usage-account"), u.byAccount);
-  breakdown($("usage-key"), u.byKey);
+  const max=Math.max(1,...u.daily.map(d=>d.requests));
+  $("usage-chart").innerHTML=u.daily.map(d=>`<div class="col" title="${esc(d.day)}: ${num(d.requests)} requests, ${num(d.tokens)} tokens"><div class="fill" style="height:${Math.max(3,Math.round(d.requests/max*100))}%"></div><div class="lab">${esc(d.day.slice(5))}</div></div>`).join("");
+  $("usage-chart").setAttribute("aria-label","Requests per day: "+u.daily.map(d=>d.day+" "+d.requests).join(", "));
+  $("usage-chart-table").innerHTML=table(["Day","Requests","Tokens"],u.daily.map(d=>`<tr><td>${esc(d.day)}</td><td>${num(d.requests)}</td><td>${num(d.tokens)}</td></tr>`));
+  breakdown($("usage-account"),u.byAccount);
+  breakdown($("usage-key"),u.byKey);
 }
+$("usage-range").onchange=()=>loadUsage().catch(err=>toast(err.message,"err"));
 async function loadActivity(){ await Promise.all([loadUsage(),loadRequests()]); }
 document.querySelectorAll("[data-activity-tab]").forEach(btn=>btn.onclick=()=>{
   document.querySelectorAll("[data-activity-tab]").forEach(b=>b.setAttribute("aria-selected",String(b===btn)));
@@ -562,7 +598,7 @@ document.querySelectorAll("[data-activity-tab]").forEach(btn=>btn.onclick=()=>{
   $("activity-requests").classList.toggle("hidden",btn.dataset.activityTab!=="requests");
 });
 async function loadSessions(){
-  const r = await api("/admin/sessions");
+  const r = await api("/admin/api/sessions");
   $("sessions-table").innerHTML = table(["Session","Created","Age",""], r.data.map(s=>
     `<tr><td class="mono">${esc(s.id)}</td><td>${esc(fmtTime(s.createdAt))}</td><td>${esc(Math.max(0,Math.round((Date.now()-s.createdAt)/60000))+" min")}</td>`+
     `<td style="text-align:right"><button class="danger small" data-del-session="${esc(s.id)}">Delete chat</button></td></tr>`),
@@ -571,95 +607,140 @@ async function loadSessions(){
 $("sessions-table").addEventListener("click", async (e)=>{
   const id = e.target.dataset?.delSession; if(!id) return;
   if(!await confirmAction("Delete side chat?","The conversation restarts fresh on its next turn, with context replayed.","Delete chat")) return;
-  try{ const r = await busy(e.target,"Deleting…",()=>api("/admin/sessions/"+encodeURIComponent(id), {method:"DELETE"})); toast(r.deleted ? "Chat deleted" : "Ledger row removed (chat already gone)"); loadSessions(); }
+  try{ const r = await busy(e.target,"Deleting…",()=>api("/admin/api/sessions/"+encodeURIComponent(id), {method:"DELETE"})); toast(r.deleted ? "Chat deleted" : "Ledger row removed (chat already gone)"); loadSessions(); }
   catch(err){ toast(err.message,"err"); }
 });
+function showKeySecret(created){
+  $("key-secret").innerHTML=`<div class="secret">Copy this key now — only its hash is stored, so it can't be shown again:<br><span class="mono">${esc(created.key)}</span> <button class="small" id="copy-key" style="margin-left:8px">Copy</button> <button class="ghost small" id="dismiss-key">Dismiss</button><br><span class="small-text">This secret hides automatically in 60 seconds.</span></div>`;
+  $("copy-key").onclick=async()=>{try{await navigator.clipboard.writeText(created.key);toast("Key copied");}catch{toast("Select the key and copy it manually","err");}};
+  $("dismiss-key").onclick=()=>{$("key-secret").innerHTML="";};
+  setTimeout(()=>{if($("key-secret").textContent.includes(created.key))$("key-secret").innerHTML="";},60000);
+}
+$("sessions-cleanup").onclick=async(e)=>{try{const r=await busy(e.currentTarget,"Cleaning…",()=>api("/admin/api/sessions/cleanup",{method:"POST"}));toast(r.cleaned?"Cleaned "+r.cleaned+" stale session(s)":"No stale sessions");loadSessions();}catch(err){toast(err.message,"err");}};
+$("sessions-delete-all").onclick=async(e)=>{if(!await confirmAction("Delete all side chats?","Every recorded Muse side chat is deleted. Conversations restart fresh on their next turn.","Delete all"))return;try{const r=await busy(e.currentTarget,"Deleting…",()=>api("/admin/api/sessions",{method:"DELETE"}));toast("Deleted "+r.cleaned+" session record(s)");loadSessions();}catch(err){toast(err.message,"err");}};
 async function loadKeys(){
-  const [r,status] = await Promise.all([api("/admin/keys"),api("/admin/status").catch(()=>null)]);
+  const [r,status]=await Promise.all([api("/admin/api/keys"),api("/admin/api/status").catch(()=>null)]);
   const authEl=$("keys-auth-state");
-  if(status && !status.authRequired){ authEl.textContent="API auth is open: with no dashboard or environment key, the gateway accepts any Bearer key. Create a key before exposing it beyond localhost."; authEl.classList.remove("hidden"); }
-  else authEl.classList.add("hidden");
-  $("keys-table").innerHTML = table(["Name","Prefix","Created","Last used",""], r.data.map(k=>
-    `<tr><td>${esc(k.name||"—")}</td><td class="mono">${esc(k.prefix)}…</td><td>${esc(fmtTime(k.createdAt))}</td>`+
-    `<td>${esc(fmtTime(k.lastUsedAt))}</td><td style="text-align:right"><button class="danger small" data-del-key="${esc(k.id)}">Revoke</button></td></tr>`),
-    emptyState("No API keys yet", "Create one above before exposing the gateway beyond localhost."));
+  if(status&&!status.authRequired){authEl.textContent="API auth is open: with no dashboard or environment key, the gateway accepts any Bearer key. Create a key before exposing it beyond localhost.";authEl.classList.remove("hidden");}else authEl.classList.add("hidden");
+  $("keys-table").innerHTML=table(["Name","Prefix","Status","Created","Last used","Expires","Actions"],r.data.map(k=>
+    `<tr><td>${esc(k.name||"—")}</td><td class="mono">${esc(k.prefix)}…</td>`+
+    `<td>${k.expired?'<span class="pill bad">expired</span>':k.enabled?'<span class="pill">active</span>':'<span class="pill dim">disabled</span>'}</td>`+
+    `<td>${esc(fmtTime(k.createdAt))}</td><td>${esc(fmtTime(k.lastUsedAt))}</td><td>${k.expiresAt?esc(fmtTime(k.expiresAt)):"Never"}</td>`+
+    `<td style="text-align:right;white-space:nowrap"><button class="ghost small" data-key-action="toggle" data-id="${esc(k.id)}" data-enabled="${k.enabled}">${k.enabled?"Disable":"Enable"}</button><button class="ghost small" data-key-action="rotate" data-id="${esc(k.id)}">Rotate</button><button class="danger small" data-del-key="${esc(k.id)}">Revoke</button></td></tr>`),
+    emptyState("No API keys yet","Create one above before exposing the gateway beyond localhost."));
 }
-$("key-create").onclick = async (e) => {
-  let created;
-  try{ created = await busy(e.currentTarget,"Creating…",()=>api("/admin/keys", {method:"POST", body:JSON.stringify({name:$("key-name").value})})); }
-  catch(err){ toast(err.message,"err"); return; }
-  $("key-name").value="";
-  $("key-secret").innerHTML = `<div class="secret">Copy this key now — only its hash is stored, so it can't be shown again:<br>`+
-    `<span class="mono">${esc(created.key)}</span> <button class="small" id="copy-key" style="margin-left:8px">Copy</button> <button class="ghost small" id="dismiss-key">Dismiss</button><br><span class="small-text">This secret hides automatically in 60 seconds.</span></div>`;
-  $("dismiss-key").onclick=()=>{ $("key-secret").innerHTML=""; };
-  setTimeout(()=>{ if($("key-secret").textContent.includes(created.key)) $("key-secret").innerHTML=""; },60000);
-  $("copy-key").onclick = async () => {
-    try{ await navigator.clipboard.writeText(created.key); toast("Key copied"); }
-    catch{ toast("Select the key and copy it manually"); }
-  };
-  loadKeys();
+$("key-create").onclick=async(e)=>{
+  if(!$("key-name").value.trim()){toast("Name the key after its client first","err");$("key-name").focus();return;}
+  try{
+    const created=await busy(e.currentTarget,"Creating…",()=>api("/admin/api/keys",{method:"POST",body:JSON.stringify({name:$("key-name").value,expiresInDays:Number($("key-expiry").value)})}));
+    $("key-name").value=""; showKeySecret(created); loadKeys();
+  }catch(err){toast(err.message,"err");}
 };
-$("keys-table").addEventListener("click", async (e)=>{
-  const id = e.target.dataset?.delKey; if(!id) return;
-  if(!await confirmAction("Revoke API key?","Clients using it stop working immediately.","Revoke")) return;
-  try{ await busy(e.target,"Revoking…",()=>api("/admin/keys/"+encodeURIComponent(id), {method:"DELETE"})); toast("Key revoked"); loadKeys(); }
-  catch(err){ toast(err.message,"err"); }
-});
-async function loadRequests(){
-  const r = await api("/admin/requests?limit=50");
-  $("requests-table").innerHTML = table(["Time","Method","Path","Status","Model","Tokens","Account"], r.data.map(x=>
-    `<tr><td>${esc(fmtTime(x.at))}</td><td>${esc(x.method)}</td><td class="mono">${esc(x.path)}</td>`+
-    `<td>${x.status<400?'<span class="pill">'+esc(x.status)+"</span>":'<span class="pill bad">'+esc(x.status)+"</span>"}</td>`+
-    `<td>${esc(x.model||"—")}</td><td>${num((x.promptTokens||0)+(x.completionTokens||0)) || "—"}</td>`+
-    `<td>${esc(x.account||"—")}</td></tr>`),
-    emptyState("No requests yet", "Point a client at the base URL on Overview and send a chat completion."));
-}
-const SETTING_FIELDS = [
-  ["keepThreads","bool","Keep side chats","Leave Muse side chats in your chat list after use. Off is recommended — cleanup is the point."],
-  ["threadCache","bool","Thread cache","Reuse one side chat per conversation and send only new messages. Faster, and keeps context server-side."],
-  ["threadCacheMax","num","Thread cache size","Maximum cached side chats at once. Oldest are deleted when full. Default 24."],
-  ["threadTtlMs","num","Session TTL (ms)","Idle side chats are deleted after this long. Default 600000 (10 minutes)."],
-  ["replyTimeoutSeconds","num","Reply timeout (s)","How long to wait for a Muse reply before giving up. Default 240."],
-  ["maxPromptChars","num","Max prompt chars","Transcripts longer than this are truncated with an explicit marker. Default 180000."],
-  ["statusDelayMs","num","Status delay (ms)","Quiet period before progress lines stream. Fast turns finish with no thinking block. Default 2500."],
-  ["oneshotTtlMs","num","One-shot TTL (ms)","Lifetime for auxiliary chats (titles, memory, evaluation). 0 deletes immediately. Default 60000."],
-  ["titleThreads","bool","Title side chats","Name cached side chats '<client> session: <id>' so they are recognizable in Muse."],
-  ["reasoningStatus","bool","Reasoning status","Stream Muse activity as reasoning progress. Off also stops advertising reasoning efforts."],
-  ["inlineFileMaxBytes","num","Inline attachment limit (bytes)","Attachments up to this size ride inline; larger ones upload to the Muse workspace. Default 9437184 (9 MiB)."],
-  ["maxBodyBytes","num","Max request body (bytes)","Gateway HTTP body limit, base64 attachments included. Default 33554432 (32 MiB)."],
-];
-let settingsOriginal={};
-async function loadSettings(){ loadSessions().catch(()=>{});
-  const {settings,schema={}} = await api("/admin/settings"); settingsOriginal={...settings};
-  $("settings-card").innerHTML = "<strong>Gateway behavior</strong>" +
-    '<p class="hint">Empty fields use the default. Changes apply to new requests; cache and timeout changes need a serve restart.</p>' +
-    SETTING_FIELDS.map(([key,type,title,desc])=>{
-    if(type==="bool") return `<div class="switch"><div><div class="t">${title}</div><div class="d">${desc}</div></div>`+
-      `<input type="checkbox" data-setting="${key}" ${settings[key] ? "checked":""} aria-label="${title}"></div>`;
-    const rule=schema[key]||{};
-    return `<label>${title}</label><p class="hint">${desc}</p><input type="number" data-setting="${key}" value="${esc(settings[key] ?? "")}" placeholder="default${rule.default!==undefined?" ("+rule.default+")":""}" min="${rule.min??""}" max="${rule.max??""}" step="1">`;
-  }).join("") + '<button id="settings-save" style="margin-top:20px">Save settings</button>';
-  $("settings-save").onclick = async (e) => {
-    const patch = {};
-    for(const el of document.querySelectorAll("[data-setting]")){
-      const key=el.dataset.setting;
-      const value=el.type==="checkbox" ? el.checked : (el.value==="" ? null : Number(el.value));
-      if(el.type!=="checkbox" && value!==null && (!Number.isInteger(value) || (el.min!==""&&value<Number(el.min)) || (el.max!==""&&value>Number(el.max)))){
-        toast(key+" is outside the allowed range","err"); el.focus(); return;
-      }
-      const original=key in settingsOriginal ? settingsOriginal[key] : (el.type==="checkbox" ? undefined : null);
-      if(value!==original) patch[key]=value;
-    }
-    if(!Object.keys(patch).length){ toast("No settings changed"); return; }
+$("key-name").addEventListener("keydown",e=>{if(e.key==="Enter")$("key-create").click();});
+$("keys-table").addEventListener("click",async(e)=>{
+  const actionBtn=e.target.closest("[data-key-action]");
+  if(actionBtn){
+    const id=actionBtn.dataset.id;
     try{
-      const r=await busy(e.currentTarget,"Saving…",()=>api("/admin/settings", {method:"PUT", body:JSON.stringify({settings:patch})}));
-      settingsOriginal={...r.settings}; toast("Settings saved");
-    }catch(err){ toast(err.message,"err"); }
+      if(actionBtn.dataset.keyAction==="toggle"){
+        const enabled=actionBtn.dataset.enabled!=="true";
+        await busy(actionBtn,enabled?"Enabling…":"Disabling…",()=>api("/admin/api/keys/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({enabled})}));
+        toast(enabled?"Key enabled":"Key disabled");
+      }else{
+        if(!await confirmAction("Rotate API key?","The current secret stops working immediately. Clients must use the new secret.","Rotate")) return;
+        const rotated=await busy(actionBtn,"Rotating…",()=>api("/admin/api/keys/"+encodeURIComponent(id)+"/rotate",{method:"POST"}));
+        showKeySecret(rotated); toast("Key rotated");
+      }
+      loadKeys();
+    }catch(err){toast(err.message,"err");}
+    return;
+  }
+  const id=e.target.dataset?.delKey; if(!id) return;
+  if(!await confirmAction("Revoke API key?","Clients using it stop working immediately.","Revoke")) return;
+  try{await busy(e.target,"Revoking…",()=>api("/admin/api/keys/"+encodeURIComponent(id),{method:"DELETE"}));toast("Key revoked");loadKeys();}
+  catch(err){toast(err.message,"err");}
+});
+const SETTING_FIELDS=[
+  ["threadCache","bool","Thread cache","Reuse one side chat per conversation and send only new messages. Faster, and keeps context server-side.","Sessions",1,""],
+  ["threadCacheMax","num","Thread cache size","Maximum cached side chats at once. Oldest are deleted when full.","Sessions",1,"chats"],
+  ["threadTtlMs","num","Session TTL","Idle side chats are deleted after this long.","Sessions",60000,"minutes"],
+  ["keepThreads","bool","Keep side chats","Leave Muse side chats in your chat list after use. Off is recommended — cleanup is the point.","Sessions",1,""],
+  ["titleThreads","bool","Title side chats","Name cached side chats so they are recognizable in Muse.","Sessions",1,""],
+  ["oneshotTtlMs","num","One-shot TTL","Lifetime for auxiliary chats such as titles and evaluation. 0 deletes immediately.","Sessions",1000,"seconds"],
+  ["reasoningStatus","bool","Reasoning status","Stream Muse activity as reasoning progress. Off also stops advertising reasoning efforts.","Streaming",1,""],
+  ["statusDelayMs","num","Status delay","Quiet period before progress lines stream. Fast turns finish with no thinking block.","Streaming",1000,"seconds"],
+  ["replyTimeoutSeconds","num","Reply timeout","How long to wait for a Muse reply before giving up.","Limits",1,"seconds"],
+  ["maxPromptChars","num","Max prompt size","Transcripts longer than this are truncated with an explicit marker.","Limits",1,"characters"],
+  ["inlineFileMaxBytes","num","Inline attachment limit","Attachments up to this size ride inline; larger ones upload to the Muse workspace.","Limits",1048576,"MiB"],
+  ["maxBodyBytes","num","Max request body","Gateway HTTP body limit, base64 attachments included.","Limits",1048576,"MiB"],
+];
+let settingsOriginal={}, diagnosticsData=null;
+function settingsDirty(){
+  return [...document.querySelectorAll("[data-setting]")].some(el=>{
+    const key=el.dataset.setting, factor=Number(el.dataset.factor||1);
+    const value=el.type==="checkbox"?el.checked:(el.value===""?null:Math.round(Number(el.value)*factor));
+    const original=key in settingsOriginal?settingsOriginal[key]:(el.type==="checkbox"?undefined:null);
+    return value!==original;
+  });
+}
+window.addEventListener("beforeunload",e=>{if(currentView==="settings"&&settingsDirty()){e.preventDefault();e.returnValue="";}});
+async function loadSettings(){
+  loadSessions().catch(()=>{});
+  const [{settings,schema={}},diagnostics]=await Promise.all([api("/admin/api/settings"),api("/admin/api/diagnostics").catch(()=>null)]);
+  settingsOriginal={...settings}; diagnosticsData=diagnostics;
+  if(diagnostics){
+    const mb=diagnostics.database?.bytes==null?"unknown size":(diagnostics.database.bytes/1048576).toFixed(2)+" MiB";
+    $("diagnostics").innerHTML=`Version <span class="mono">${esc(diagnostics.version)}</span> · bound to <span class="mono">${esc(diagnostics.bind.host)}:${esc(diagnostics.bind.port)}</span><br>Database <span class="mono">${esc(diagnostics.database?.file||"unknown")}</span> (${esc(mb)})<br>${num(diagnostics.counts.accounts)} account(s) · ${num(diagnostics.counts.keys)} API key(s) · ${num(diagnostics.counts.sessions)} session record(s) · ${num(diagnostics.counts.requestsThisRun)} request(s) this run`;
+  } else $("diagnostics").textContent="Diagnostics unavailable.";
+  let html="<strong>Gateway behavior</strong><p class=\"hint\">Empty fields use the default. Changes apply to new requests unless marked restart-required.</p>";
+  for(const group of ["Sessions","Streaming","Limits"]){
+    html+=`<h2 style="font-size:15px;margin:22px 0 4px">${group}</h2>`;
+    for(const [key,type,title,desc,,factor,unit] of SETTING_FIELDS.filter(f=>f[4]===group)){
+      const rule=schema[key]||{}, stored=settings[key], effective=stored??rule.default;
+      const meta=(stored===undefined?"Default":"Custom")+(rule.restart?" · restart required":"");
+      if(type==="bool"){
+        html+=`<div class="switch"><div><label class="t" for="setting-${key}" style="margin:0">${title}</label><div class="d">${desc}<br><span class="small-text">${meta}</span></div></div><input id="setting-${key}" type="checkbox" data-setting="${key}" data-factor="1" ${effective?"checked":""}></div>`;
+      }else{
+        const display=stored===undefined?"":stored/factor, def=rule.default===undefined?"":rule.default/factor;
+        html+=`<label for="setting-${key}">${title}${unit?" ("+unit+")":""}</label><p class="hint">${desc} <span class="small-text">${meta}; effective ${esc(def)}${unit?" "+unit:""}.</span></p><input id="setting-${key}" type="number" data-setting="${key}" data-factor="${factor}" value="${esc(display)}" placeholder="default (${esc(def)})" min="${rule.min===undefined?"":rule.min/factor}" max="${rule.max===undefined?"":rule.max/factor}" step="any">`;
+      }
+    }
+  }
+  html+='<button id="settings-save" style="margin-top:20px">Save settings</button> <span class="small-text" id="settings-dirty"></span>';
+  $("settings-card").innerHTML=html;
+  const updateDirty=()=>{$("settings-dirty").textContent=settingsDirty()?"Unsaved changes":"";};
+  document.querySelectorAll("[data-setting]").forEach(el=>el.addEventListener("input",updateDirty));
+  $("settings-save").onclick=async(e)=>{
+    const patch={};
+    for(const el of document.querySelectorAll("[data-setting]")){
+      const key=el.dataset.setting,factor=Number(el.dataset.factor||1);
+      const value=el.type==="checkbox"?el.checked:(el.value===""?null:Math.round(Number(el.value)*factor));
+      if(el.type!=="checkbox"&&value!==null&&(!Number.isFinite(value)||(el.min!==""&&Number(el.value)<Number(el.min))||(el.max!==""&&Number(el.value)>Number(el.max)))){toast(key+" is outside the allowed range","err");el.focus();return;}
+      const original=key in settingsOriginal?settingsOriginal[key]:(el.type==="checkbox"?undefined:null);
+      if(value!==original)patch[key]=value;
+    }
+    if(!Object.keys(patch).length){toast("No settings changed");return;}
+    try{const r=await busy(e.currentTarget,"Saving…",()=>api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:patch})}));settingsOriginal={...r.settings};toast("Settings saved");loadSettings();}
+    catch(err){toast(err.message,"err");}
   };
 }
+function downloadJson(name,data){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));a.download=name;a.click();URL.revokeObjectURL(a.href);}
+$("settings-export").onclick=()=>downloadJson("muse-app-settings.json",settingsOriginal);
+$("diagnostics-download").onclick=()=>downloadJson("muse-app-diagnostics.json",diagnosticsData||{});
+$("settings-import").onchange=async(e)=>{
+  const file=e.target.files[0]; if(!file)return;
+  try{const data=JSON.parse(await file.text());await api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:data})});toast("Settings imported");loadSettings();}
+  catch(err){toast(err.message,"err");} finally{e.target.value="";}
+};
+$("settings-reset").onclick=async(e)=>{
+  if(!await confirmAction("Reset behavior settings?","All custom gateway behavior settings return to defaults. Accounts, keys, and the admin password are unchanged.","Reset settings"))return;
+  const patch=Object.fromEntries(SETTING_FIELDS.map(([key])=>[key,null]));
+  try{await busy(e.currentTarget,"Resetting…",()=>api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:patch})}));toast("Settings reset");loadSettings();}
+  catch(err){toast(err.message,"err");}
+};
 $("set-password-btn").onclick = async () => {
   try{
-    await api("/admin/change-password", {method:"POST", body:JSON.stringify({
+    await api("/admin/api/change-password", {method:"POST", body:JSON.stringify({
       currentPassword:$("set-current").value, newPassword:$("set-new").value})});
     $("set-current").value=$("set-new").value=""; toast("Password updated");
     $("default-password-warning").classList.add("hidden"); passwordChangeRequired=false;

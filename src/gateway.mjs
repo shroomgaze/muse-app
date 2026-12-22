@@ -1,7 +1,7 @@
 // OpenAI-compatible HTTP gateway (zero runtime dependencies).
 import http from "node:http";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import {
   DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
   MODEL_NAME, MODEL_REASONING_EFFORTS, reasoningEnabled, shouldDeleteThreads, VERSION, configBool, configNum, coreEnvOptions,
@@ -11,7 +11,7 @@ import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
-import { getSettings, listDbAccounts, openDb, recordUsage, removeDbAccount, SETTINGS_SCHEMA, setSettings, upsertDbAccount, usageSummary, validateSettingsPatch } from "./db.mjs";
+import { getSettings, listDbAccounts, openDb, recordUsage, removeDbAccount, SETTINGS_SCHEMA, setSettings, updateDbAccount, upsertDbAccount, usageSummary, validateSettingsPatch } from "./db.mjs";
 import { parseCookieInput } from "./cookies.mjs";
 import { readBrowserCookie } from "./browser-cookies.mjs";
 import { accessTokenFor } from "./core/auth.mjs";
@@ -267,7 +267,9 @@ export function startGateway(options = {}) {
   const server = http.createServer(async (req, res) => {
     const started = Date.now();
     const url = new URL(req.url ?? "/", "http://localhost");
-    const isAdminPath = url.pathname === "/admin" || url.pathname.startsWith("/admin/");
+    const adminPath = url.pathname.startsWith("/admin/api/") ? "/admin/" + url.pathname.slice("/admin/api/".length) : url.pathname;
+    const isAdminPath = adminPath === "/admin" || adminPath.startsWith("/admin/");
+    const isAdminPage = ["/admin", "/admin/", "/admin/overview", "/admin/activity", "/admin/accounts", "/admin/keys", "/admin/settings"].includes(url.pathname) && String(req.headers.accept ?? "").includes("text/html");
     let status = 200;
     let meta = {};
     let apiKeyName = "";
@@ -284,7 +286,7 @@ export function startGateway(options = {}) {
 
       // Browser dashboard shell. It contains no secrets; the admin key is entered in the page
       // and sent as a Bearer header to the JSON admin endpoints below.
-      if (req.method === "GET" && (url.pathname === "/admin" || url.pathname === "/admin/")) {
+      if (req.method === "GET" && (isAdminPage || url.pathname === "/admin" || url.pathname === "/admin/")) {
         return html(res, 200, DASHBOARD_HTML);
       }
 
@@ -292,7 +294,7 @@ export function startGateway(options = {}) {
       // dashboard warns until changed) or the legacy MUSE_APP_ADMIN_KEY.
       if (isAdminPath) {
         meta = { admin: true };
-        if (req.method === "POST" && url.pathname === "/admin/login") {
+        if (req.method === "POST" && adminPath === "/admin/login") {
           const loginKey = req.socket?.remoteAddress ?? "unknown";
           const now = Date.now();
           const recent = (loginFailures.get(loginKey) ?? []).filter((at) => now - at < 15 * 60 * 1000);
@@ -322,17 +324,17 @@ export function startGateway(options = {}) {
           }
         }
         const passwordChangeRequired = Boolean(user?.mustChangePassword && requestIsRemote(req, host));
-        if (passwordChangeRequired && !["/admin/me", "/admin/change-password", "/admin/logout"].includes(url.pathname)) {
+        if (passwordChangeRequired && !["/admin/me", "/admin/change-password", "/admin/logout"].includes(adminPath)) {
           return sendError(403, "Change the default admin password before using the dashboard remotely.", { type: "authentication_error", code: "password_change_required" });
         }
-        if (req.method === "POST" && url.pathname === "/admin/logout") {
+        if (req.method === "POST" && adminPath === "/admin/logout") {
           adminLogout(token, adminDb());
           return sendJson(200, { ok: true }, { "Set-Cookie": clearSessionCookie({ secure: requestIsHttps(req) }) });
         }
-        if (req.method === "GET" && url.pathname === "/admin/me") {
+        if (req.method === "GET" && adminPath === "/admin/me") {
           return sendJson(200, { username: user?.username ?? "admin-key", mustChangePassword: Boolean(user?.mustChangePassword), passwordChangeRequired, remote: requestIsRemote(req, host) });
         }
-        if (req.method === "POST" && url.pathname === "/admin/change-password") {
+        if (req.method === "POST" && adminPath === "/admin/change-password") {
           if (!user) return sendError(400, "Password change requires a dashboard session.", { code: "session_required" });
           let body;
           try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
@@ -341,10 +343,10 @@ export function startGateway(options = {}) {
           const relogin = adminLogin(body.newPassword, adminDb());
           return sendJson(200, { ok: true, mustChangePassword: false, passwordChangeRequired: false }, { "Set-Cookie": sessionCookie(relogin.token, { secure: requestIsHttps(req) }) });
         }
-        if (req.method === "GET" && url.pathname === "/admin/settings") {
+        if (req.method === "GET" && adminPath === "/admin/settings") {
           return sendJson(200, { settings: getSettings(adminDb()), schema: SETTINGS_SCHEMA });
         }
-        if (req.method === "PUT" && url.pathname === "/admin/settings") {
+        if (req.method === "PUT" && adminPath === "/admin/settings") {
           let body;
           try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
           let patch;
@@ -352,10 +354,28 @@ export function startGateway(options = {}) {
           catch (e) { return sendError(400, e.message, { code: "settings_invalid" }); }
           return sendJson(200, { settings: setSettings(patch, adminDb()), schema: SETTINGS_SCHEMA });
         }
-        if (req.method === "GET" && url.pathname === "/admin/sessions") {
+        if (req.method === "GET" && adminPath === "/admin/sessions") {
           return sendJson(200, { object: "list", data: sessionLedger ? sessionLedger.list() : [], cached: threadCache?.size ?? 0 });
         }
-        const sessionMatch = /^\/admin\/sessions\/([^/]+)$/.exec(url.pathname);
+        if (req.method === "POST" && adminPath === "/admin/sessions/cleanup") {
+          const stale = sessionLedger?.stale ? sessionLedger.stale(configNum("threadTtlMs", 10 * 60 * 1000)) : [];
+          let deleted = 0;
+          for (const row of stale) {
+            try { if (await sessions.attemptDelete(row.id, await resolveGateway())) deleted++; } catch {}
+            sessionLedger?.remove(row.id);
+          }
+          return sendJson(200, { cleaned: stale.length, deleted });
+        }
+        if (req.method === "DELETE" && adminPath === "/admin/sessions") {
+          const rows = sessionLedger?.list() ?? [];
+          let deleted = 0;
+          for (const row of rows) {
+            try { if (await sessions.attemptDelete(row.id, await resolveGateway())) deleted++; } catch {}
+            sessionLedger?.remove(row.id);
+          }
+          return sendJson(200, { cleaned: rows.length, deleted });
+        }
+        const sessionMatch = /^\/admin\/sessions\/([^/]+)$/.exec(adminPath);
         if (req.method === "DELETE" && sessionMatch) {
           const id = decodeURIComponent(sessionMatch[1]);
           let deleted = false;
@@ -363,7 +383,7 @@ export function startGateway(options = {}) {
           sessionLedger?.remove(id);
           return sendJson(200, { deleted: Boolean(deleted), id });
         }
-        if (req.method === "GET" && url.pathname === "/admin/status") {
+        if (req.method === "GET" && adminPath === "/admin/status") {
           return sendJson(200, {
             ok: true,
             version: VERSION,
@@ -377,28 +397,43 @@ export function startGateway(options = {}) {
             requests: { total: requestLog.total, buffered: requestLog.size },
           });
         }
-        if (req.method === "GET" && url.pathname === "/admin/requests") {
+        if (req.method === "GET" && adminPath === "/admin/diagnostics") {
+          const database = adminDb();
+          const file = database.prepare("PRAGMA database_list").all().find((r) => r.name === "main")?.file ?? null;
+          let dbBytes = null; try { dbBytes = file ? statSync(file).size : null; } catch {}
+          return sendJson(200, {
+            version: VERSION, uptimeMs: Date.now() - startedAt, bind: { host, port }, authRequired: authRequiredNow(),
+            database: { file, bytes: dbBytes }, settings: getSettings(database), schema: SETTINGS_SCHEMA,
+            counts: {
+              accounts: listDbAccounts(database).length,
+              keys: keyStore?.size ?? 0,
+              sessions: sessionLedger?.list().length ?? 0,
+              requestsThisRun: requestLog.total,
+            },
+          });
+        }
+        if (req.method === "GET" && adminPath === "/admin/requests") {
           const limit = Number(url.searchParams.get("limit") ?? 50);
           return sendJson(200, { object: "list", total: requestLog.total, data: requestLog.list(limit) });
         }
-        if (req.method === "GET" && url.pathname === "/admin/accounts") {
+        if (req.method === "GET" && adminPath === "/admin/accounts") {
           const data = accounts ? accounts.describe()
             : listDbAccounts(adminDb()).map((a) => ({ id: a.id, label: a.label, enabled: a.enabled, quota: null }));
           return sendJson(200, { object: "list", data });
         }
-        if (req.method === "POST" && url.pathname === "/admin/accounts/quota") {
+        if (req.method === "POST" && adminPath === "/admin/accounts/quota") {
           if (!accounts) return sendJson(200, { object: "list", data: [] });
           const results = await accounts.refreshQuota();
           return sendJson(200, { object: "list", data: results });
         }
-        if (req.method === "POST" && (url.pathname === "/admin/accounts" || url.pathname === "/admin/accounts/import-browser")) {
+        if (req.method === "POST" && (adminPath === "/admin/accounts" || adminPath === "/admin/accounts/import-browser")) {
           let body = {};
-          if (url.pathname === "/admin/accounts") {
+          if (adminPath === "/admin/accounts") {
             try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
           }
           let rawCookie = body?.cookie;
           let source = null;
-          if (url.pathname.endsWith("import-browser")) {
+          if (adminPath.endsWith("import-browser")) {
             const found = readBrowserCookie({ refresh: true });
             if (!found) return sendError(404, "No signed-in Muse session found in a local browser. Sign in at muse.ai, then try again — or paste a cookie below.", { code: "browser_login_not_found" });
             rawCookie = found.cookie; source = found.source;
@@ -420,7 +455,28 @@ export function startGateway(options = {}) {
           void accounts?.refreshQuota(id).catch(() => {});
           return sendJson(201, { id: account.id, label: account.label, source });
         }
-        const accountMatch = /^\/admin\/accounts\/([^/]+)$/.exec(url.pathname);
+        const accountActionMatch = /^\/admin\/accounts\/([^/]+)\/revalidate$/.exec(adminPath);
+        if (req.method === "POST" && accountActionMatch) {
+          const id = decodeURIComponent(accountActionMatch[1]);
+          const account = listDbAccounts(adminDb()).find((a) => a.id === id);
+          if (!account) return sendError(404, "Account not found.", { code: "not_found" });
+          try { await accessTokenFor(account.cookie, { force: true }); }
+          catch { return sendError(401, "That account cookie was not accepted by Muse. Re-import it from the browser or paste a fresh cookie.", { code: "cookie_rejected" }); }
+          accounts?.markHealthy(id);
+          void accounts?.refreshQuota(id).catch(() => {});
+          return sendJson(200, { ok: true, id });
+        }
+        const accountMatch = /^\/admin\/accounts\/([^/]+)$/.exec(adminPath);
+        if (req.method === "PATCH" && accountMatch) {
+          let body; try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
+          try {
+            const updated = updateDbAccount(decodeURIComponent(accountMatch[1]), body ?? {}, adminDb());
+            if (!updated) return sendError(404, "Account not found.", { code: "not_found" });
+            accounts?.updateAccount(updated.id, updated);
+            const { cookie, ...safe } = updated;
+            return sendJson(200, safe);
+          } catch (e) { return sendError(400, e.message, { code: "account_invalid" }); }
+        }
         if (req.method === "DELETE" && accountMatch) {
           const id = decodeURIComponent(accountMatch[1]);
           const removed = removeDbAccount(id, adminDb());
@@ -428,20 +484,42 @@ export function startGateway(options = {}) {
           if (!removed) return sendError(404, "Account not found.", { code: "not_found" });
           return sendJson(200, { deleted: true, id });
         }
-        if (req.method === "GET" && url.pathname === "/admin/usage") {
-          return sendJson(200, usageSummary(adminDb()));
+        if (req.method === "GET" && adminPath === "/admin/usage") {
+          return sendJson(200, usageSummary(adminDb(), Number(url.searchParams.get("days") ?? 14)));
         }
-        if (req.method === "GET" && url.pathname === "/admin/keys") {
+        if (req.method === "GET" && adminPath === "/admin/keys") {
           return sendJson(200, { object: "list", data: keyStore ? keyStore.list() : [] });
         }
-        if (req.method === "POST" && url.pathname === "/admin/keys") {
+        if (req.method === "POST" && adminPath === "/admin/keys") {
           if (!keyStore) return sendError(400, "Key management is not configured on this server.", { code: "key_store_unavailable" });
           let body;
           try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
-          const created = keyStore.create(body?.name ?? "");
-          return sendJson(201, created);
+          const days = Number(body?.expiresInDays ?? 0);
+          const expiresAt = days > 0 ? new Date(Date.now() + Math.min(days, 3650) * 86400000).toISOString() : null;
+          try { return sendJson(201, keyStore.create(body?.name ?? "", { expiresAt })); }
+          catch (e) { return sendError(409, e.message, { code: e.code ?? "key_create_failed" }); }
         }
-        const keyMatch = /^\/admin\/keys\/([^/]+)$/.exec(url.pathname);
+        const keyRotateMatch = /^\/admin\/keys\/([^/]+)\/rotate$/.exec(adminPath);
+        if (req.method === "POST" && keyRotateMatch) {
+          if (!keyStore) return sendError(400, "Key management is not configured on this server.", { code: "key_store_unavailable" });
+          const rotated = keyStore.rotate(decodeURIComponent(keyRotateMatch[1]));
+          if (!rotated) return sendError(404, "Key not found.", { code: "not_found" });
+          return sendJson(200, rotated);
+        }
+        const keyMatch = /^\/admin\/keys\/([^/]+)$/.exec(adminPath);
+        if (req.method === "PATCH" && keyMatch) {
+          if (!keyStore) return sendError(400, "Key management is not configured on this server.", { code: "key_store_unavailable" });
+          let body; try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
+          const patch = {};
+          if ("name" in body) patch.name = body.name;
+          if ("enabled" in body) patch.enabled = body.enabled;
+          if ("expiresInDays" in body) patch.expiresAt = Number(body.expiresInDays) > 0 ? new Date(Date.now() + Math.min(Number(body.expiresInDays), 3650) * 86400000).toISOString() : null;
+          try {
+            const updated = keyStore.update(decodeURIComponent(keyMatch[1]), patch);
+            if (!updated) return sendError(404, "Key not found.", { code: "not_found" });
+            return sendJson(200, updated);
+          } catch (e) { return sendError(409, e.message, { code: e.code ?? "key_update_failed" }); }
+        }
         if (req.method === "DELETE" && keyMatch) {
           if (!keyStore) return sendError(400, "Key management is not configured on this server.", { code: "key_store_unavailable" });
           const deleted = keyStore.revoke(decodeURIComponent(keyMatch[1]));

@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE TABLE IF NOT EXISTS api_keys (
   id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', prefix TEXT NOT NULL DEFAULT '',
-  hash TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT, enabled INTEGER NOT NULL DEFAULT 1
+  hash TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT, enabled INTEGER NOT NULL DEFAULT 1, expires_at TEXT
 );
 CREATE TABLE IF NOT EXISTS admin_users (
   username TEXT PRIMARY KEY, password_hash TEXT NOT NULL,
@@ -53,6 +53,8 @@ export function openDb(dataDir = defaultDataDir()) {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA);
+  const keyCols = db.prepare("PRAGMA table_info(api_keys)").all().map((c) => c.name);
+  if (!keyCols.includes("expires_at")) db.exec("ALTER TABLE api_keys ADD COLUMN expires_at TEXT");
   try { chmodSync(file, 0o600); } catch { /* ignore */ }
   migrateJson(db, dataDir);
   cache.set(file, db);
@@ -185,6 +187,18 @@ export function upsertDbAccount({ id, label, cookie, enabled = true, weight = 1 
   return listDbAccounts(db).find((a) => a.id === id);
 }
 
+export function updateDbAccount(id, patch = {}, db = openDb()) {
+  const current = listDbAccounts(db).find((a) => a.id === String(id));
+  if (!current) return null;
+  const label = patch.label === undefined ? current.label : String(patch.label).trim().slice(0, 60);
+  if (!label) throw new Error("Account label cannot be empty.");
+  const enabled = patch.enabled === undefined ? current.enabled : Boolean(patch.enabled);
+  const weight = patch.weight === undefined ? current.weight : Number(patch.weight);
+  if (!(weight > 0 && weight <= 100)) throw new Error("Account weight must be between 0 and 100.");
+  db.prepare("UPDATE accounts SET label = ?, enabled = ?, weight = ? WHERE id = ?").run(label, enabled ? 1 : 0, weight, current.id);
+  return listDbAccounts(db).find((a) => a.id === current.id);
+}
+
 export function removeDbAccount(id, db = openDb()) {
   return db.prepare("DELETE FROM accounts WHERE id = ?").run(String(id)).changes > 0;
 }
@@ -201,7 +215,8 @@ export function recordUsage(entry, db = openDb()) {
 
 /** Aggregated usage for the dashboard: totals, daily series, breakdowns. */
 export function usageSummary(db = openDb(), days = 14) {
-  const since = Date.now() - days * 24 * 60 * 60 * 1000;
+  const range = [1, 7, 14, 30].includes(Number(days)) ? Number(days) : 14;
+  const since = Date.now() - range * 24 * 60 * 60 * 1000;
   const totals = db.prepare(`SELECT COUNT(*) AS requests,
       COALESCE(SUM(prompt_tokens),0) AS promptTokens,
       COALESCE(SUM(completion_tokens),0) AS completionTokens,
@@ -209,14 +224,27 @@ export function usageSummary(db = openDb(), days = 14) {
       COALESCE(AVG(ms),0) AS avgMs,
       SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS errors
     FROM usage WHERE at >= ?`).get(since);
+  const latencies = db.prepare("SELECT ms FROM usage WHERE at >= ? AND ms IS NOT NULL ORDER BY ms").all(since).map((r) => r.ms);
+  const percentile = (q) => latencies.length ? latencies[Math.min(latencies.length - 1, Math.floor(q * latencies.length))] : 0;
+  totals.p50Ms = percentile(0.5);
+  totals.p95Ms = percentile(0.95);
+  totals.errorRate = totals.requests ? totals.errors / totals.requests : 0;
+  totals.cacheRate = totals.requests ? totals.cached / totals.requests : 0;
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const today = db.prepare("SELECT COUNT(*) AS requests, COALESCE(SUM(prompt_tokens+completion_tokens),0) AS tokens FROM usage WHERE at >= ?")
     .get(todayStart.getTime());
-  const daily = db.prepare(`SELECT date(at/1000,'unixepoch','localtime') AS day, COUNT(*) AS requests,
+  const dailyRows = db.prepare(`SELECT date(at/1000,'unixepoch','localtime') AS day, COUNT(*) AS requests,
       COALESCE(SUM(prompt_tokens+completion_tokens),0) AS tokens
     FROM usage WHERE at >= ? GROUP BY day ORDER BY day`).all(since);
+  const byDay = new Map(dailyRows.map((r) => [r.day, r]));
+  const daily = [];
+  for (let i = range - 1; i >= 0; i--) {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    daily.push(byDay.get(key) ?? { day: key, requests: 0, tokens: 0 });
+  }
   const by = (col) => db.prepare(`SELECT COALESCE(${col},'—') AS name, COUNT(*) AS requests,
       COALESCE(SUM(prompt_tokens+completion_tokens),0) AS tokens
     FROM usage WHERE at >= ? GROUP BY name ORDER BY requests DESC LIMIT 8`).all(since);
-  return { days, totals, today, daily, byModel: by("model"), byAccount: by("account"), byKey: by("api_key") };
+  return { days: range, totals, today, daily, byModel: by("model"), byAccount: by("account"), byKey: by("api_key") };
 }

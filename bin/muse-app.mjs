@@ -21,6 +21,8 @@ import { createReadonlyTools } from "../src/local-tools.mjs";
 import { KeyStore } from "../src/keystore.mjs";
 import { DbSessionLedger } from "../src/db-ledger.mjs";
 import { openDb } from "../src/db.mjs";
+import { resetPassword } from "../src/admin-auth.mjs";
+import { randomBytes } from "node:crypto";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
 import { daemonLogs, daemonStatus, daemonStop, serveBackground } from "../src/daemon.mjs";
 import { done, green, step } from "../src/progress.mjs";
@@ -42,6 +44,7 @@ Usage:
   muse-app keys list
   muse-app keys create [name]
   muse-app keys revoke <id>
+  muse-app reset-admin-password [password]  Reset dashboard password (generates one if omitted)
 
 ask options:
   -m, --model <id>        Model id (default ${DEFAULT_MODEL})
@@ -571,6 +574,14 @@ async function main() {
       case "mcp": return await serveMcp();
       case "install": return await runInstall(positional[0], { local: !!flags.local, dryRun: !!flags["dry-run"] });
       case "keys": return cmdKeys(flags, positional);
+      case "reset-admin-password": {
+        const generated = !positional[0];
+        const password = positional[0] || randomBytes(14).toString("base64url");
+        const result = resetPassword(password, openDb());
+        if (!result.ok) return fail(result.error);
+        process.stdout.write(generated ? `Dashboard password reset. New password: ${password}\n` : "Dashboard password reset.\n");
+        return;
+      }
       default: return fail(`Unknown command ${JSON.stringify(command)}. Run muse-app --help.`);
     }
   } catch (e) {
