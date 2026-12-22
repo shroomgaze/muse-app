@@ -24,7 +24,14 @@ test("integration checks resolve installed commands to executable files", () => 
   assert.equal(piResult.id, "pi"); assert.equal(piResult.command, "pi");
   assert.equal(piResult.found, true); assert.equal(piResult.safe, true);
   assert.equal(piResult.path.endsWith("/pi"), true);
-  assert.equal(inspectIntegration("opencode", { env: { PATH: dir } }).found, false);
+  assert.equal(inspectIntegration("opencode", { env: { PATH: dir, HOME: dir } }).found, false);
+  const userBin = join(dir, ".opencode", "bin");
+  const opencodePath = executable(userBin, "opencode");
+  const opencode = inspectIntegration("opencode", { env: { PATH: "/usr/bin", HOME: dir } });
+  assert.equal(opencode.found, true);
+  assert.equal(opencode.safe, true);
+  assert.equal(opencode.path.endsWith("/.opencode/bin/opencode"), true);
+  assert.ok(opencodePath.endsWith("opencode"));
   assert.throws(() => inspectIntegration("unknown"), /Unknown integration/);
 });
 

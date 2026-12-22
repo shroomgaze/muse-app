@@ -13,7 +13,12 @@ function candidatePaths(command, env) {
   const extensions = platform() === "win32"
     ? (env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)
     : [""];
-  return pathDirs.flatMap((dir) => extensions.map((ext) => join(dir, command + ext)));
+  const candidates = pathDirs.flatMap((dir) => extensions.map((ext) => join(dir, command + ext)));
+  if (command === "opencode") {
+    const home = env.HOME || env.USERPROFILE || homedir();
+    candidates.push(...extensions.map((ext) => join(home, ".opencode", "bin", command + ext)));
+  }
+  return candidates;
 }
 
 export function inspectIntegration(name, { env = process.env } = {}) {
