@@ -19,7 +19,7 @@ export class RequestLog {
 
   list(limit = 50) {
     const n = Math.max(1, Math.min(this.max, Number(limit) || 50));
-    return this.entries.slice(-n);
+    return this.entries.slice(-n).reverse();
   }
 
   clear() {

@@ -93,3 +93,48 @@ test("Password-only login; default password warns but does not block", async () 
     assert.deepEqual(sessions.data, []);
   });
 });
+
+test("Admin hardening: settings validation, CSRF origin, login throttle, request order", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-dashboard-"));
+  const requestLog = new RequestLog();
+  requestLog.add({ method: "GET", path: "/v1/models", status: 200 });
+  requestLog.add({ method: "POST", path: "/v1/chat/completions", status: 500 });
+  assert.equal(requestLog.list(2)[0].status, 500, "newest request first");
+  await withServer({ adminKey: "", db: openDb(dir), requestLog }, async ({ url }) => {
+    for (let i = 0; i < 5; i++) {
+      const bad = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "wrong" }) });
+      assert.equal(bad.status, 401);
+    }
+    const blocked = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "admin" }) });
+    assert.equal(blocked.status, 429);
+    assert.equal((await blocked.json()).error.code, "login_rate_limited");
+  });
+  const dir2 = mkdtempSync(join(tmpdir(), "muse-dashboard-"));
+  await withServer({ adminKey: "", db: openDb(dir2) }, async ({ url }) => {
+    const login = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "admin" }) });
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const invalid = await fetch(`${url}/admin/settings`, { method: "PUT", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ settings: { threadCacheMax: -1 } }) });
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error.code, "settings_invalid");
+    const csrf = await fetch(`${url}/admin/settings`, { method: "PUT", headers: { Cookie: cookie, "Content-Type": "application/json", Origin: "https://evil.example" }, body: JSON.stringify({ settings: { threadCacheMax: 7 } }) });
+    assert.equal(csrf.status, 403);
+    assert.equal((await csrf.json()).error.code, "csrf_rejected");
+  });
+});
+
+test("Default password must be changed for remote binds", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-dashboard-"));
+  await withServer({ host: "0.0.0.0", adminKey: "", db: openDb(dir) }, async ({ port }) => {
+    const url = `http://127.0.0.1:${port}`;
+    const login = await fetch(`${url}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "admin" }) });
+    assert.equal((await login.clone().json()).passwordChangeRequired, true);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+    const blocked = await fetch(`${url}/admin/status`, { headers: { Cookie: cookie } });
+    assert.equal(blocked.status, 403);
+    assert.equal((await blocked.json()).error.code, "password_change_required");
+    const changed = await fetch(`${url}/admin/change-password`, { method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: "admin", newPassword: "correct-horse-9" }) });
+    assert.equal(changed.status, 200);
+    const cookie2 = changed.headers.get("set-cookie").split(";")[0];
+    assert.equal((await fetch(`${url}/admin/status`, { headers: { Cookie: cookie2 } })).status, 200);
+  });
+});

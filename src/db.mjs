@@ -115,6 +115,39 @@ function migrateJson(db, dataDir) {
     .run(new Date().toISOString());
 }
 
+export const SETTINGS_SCHEMA = {
+  keepThreads: { type: "boolean", default: false },
+  threadCache: { type: "boolean", default: true, restart: true },
+  threadCacheMax: { type: "integer", min: 1, max: 256, default: 24, restart: true },
+  threadTtlMs: { type: "integer", min: 0, max: 86400000, default: 600000, restart: true },
+  replyTimeoutSeconds: { type: "integer", min: 10, max: 3600, default: 240 },
+  maxPromptChars: { type: "integer", min: 1000, max: 2000000, default: 180000 },
+  inlineFileMaxBytes: { type: "integer", min: 0, max: 67108864, default: 9437184 },
+  statusDelayMs: { type: "integer", min: 0, max: 60000, default: 2500 },
+  oneshotTtlMs: { type: "integer", min: 0, max: 3600000, default: 60000 },
+  titleThreads: { type: "boolean", default: true },
+  reasoningStatus: { type: "boolean", default: true },
+  maxBodyBytes: { type: "integer", min: 1048576, max: 268435456, default: 33554432 },
+};
+
+/** Validate a settings patch. Null resets a setting to its default. */
+export function validateSettingsPatch(patch) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("Settings must be an object.");
+  const clean = {};
+  for (const [key, value] of Object.entries(patch)) {
+    const rule = SETTINGS_SCHEMA[key];
+    if (!rule) continue;
+    if (value === null) { clean[key] = null; continue; }
+    if (rule.type === "boolean") {
+      if (typeof value !== "boolean") throw new Error(`${key} must be true or false.`);
+    } else if (!Number.isInteger(value) || value < rule.min || value > rule.max) {
+      throw new Error(`${key} must be an integer between ${rule.min} and ${rule.max}.`);
+    }
+    clean[key] = value;
+  }
+  return clean;
+}
+
 /** All settings as a plain object (values JSON-decoded). */
 export function getSettings(db = openDb()) {
   const out = {};

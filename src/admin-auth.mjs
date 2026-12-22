@@ -77,12 +77,12 @@ export function changePassword(username, currentPassword, newPassword, db = open
   return { ok: true };
 }
 
-export function sessionCookie(token) {
-  return `${SESSION_COOKIE}=${token}; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL_MS / 1000}`;
+export function sessionCookie(token, { secure = false } = {}) {
+  return `${SESSION_COOKIE}=${token}; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL_MS / 1000}${secure ? "; Secure" : ""}`;
 }
 
-export function clearSessionCookie() {
-  return `${SESSION_COOKIE}=; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=0`;
+export function clearSessionCookie({ secure = false } = {}) {
+  return `${SESSION_COOKIE}=; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=0${secure ? "; Secure" : ""}`;
 }
 
 export function cookieToken(req) {

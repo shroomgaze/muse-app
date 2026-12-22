@@ -68,11 +68,7 @@ aside .brand small{display:block;font-weight:450;font-size:11.5px;color:var(--fa
 .nav-label{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);padding:18px 10px 6px}
 nav button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:transparent;color:var(--muted);
   border-radius:8px;padding:7px 10px;margin:1px 0;font-size:14px;font-weight:500}
-nav button.active{background:var(--surface-2);color:var(--text)}
-nav .dot{width:6px;height:6px;border-radius:50%;background:var(--faint);flex:none;transition:background-color 160ms ease}
-nav button.active .dot{background:var(--accent)}
-nav kbd{margin-left:auto;font:11px ui-monospace,Menlo,monospace;color:var(--faint);
-  border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--inset)}
+nav button.active,nav button[aria-current="page"]{background:var(--surface-2);color:var(--text)}
 nav button svg{width:17px;height:17px;flex:none;color:var(--faint);transition:color 160ms ease,transform 160ms var(--ease-out)}
 nav button:hover svg{color:var(--muted)}
 nav button.active svg{color:var(--accent)}
@@ -152,13 +148,17 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
   box-shadow:0 12px 32px rgba(0,0,0,.35);opacity:0;transform:translateY(8px) scale(.98);pointer-events:none;
   transition:opacity 220ms ease,transform 220ms var(--ease-out);z-index:9;max-width:min(380px,90vw)}
 #toast.show{opacity:1;transform:none}
+#toast.err{border-color:rgba(242,109,125,.55);color:var(--danger)}
+#view-error{display:flex;gap:12px;align-items:center;justify-content:space-between}
+main h1:focus{outline:none}
+.view[aria-busy="true"]{opacity:.72;pointer-events:none}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}
   .pulse{animation:none}
 }
 @media (max-width:780px){#app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center}
-  .nav-label{display:none}nav{display:flex;flex-wrap:wrap}nav button{width:auto}nav kbd{display:none}
+  .nav-label{display:none}nav{display:flex;flex-wrap:wrap}nav button{width:auto}
   aside .foot{margin:0;border:0}main{padding:24px 16px 44px}.form-grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -206,6 +206,7 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
       <button class="ghost" id="goto-settings" style="padding:0;color:inherit;text-decoration:underline">Change it in Settings</button>
     </div>
 
+    <div id="view-error" class="notice err hidden" style="margin:0 0 20px" role="alert"><span id="view-error-text"></span><button class="ghost small" id="view-retry">Retry</button></div>
     <div class="view" id="view-overview">
       <h1>Overview</h1><p class="sub" id="overview-sub">Gateway status</p>
       <div class="grid" id="stats"></div>
@@ -306,7 +307,7 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
     </div>
   </main>
 </section>
-<div id="toast" role="status"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -314,21 +315,28 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":
 const num = (n) => Number(n || 0).toLocaleString();
 const compact = (n) => Intl.NumberFormat("en", {notation:"compact", maximumFractionDigits:1}).format(Number(n || 0));
 let toastTimer;
-function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2600); }
+function toast(msg,type=""){ const t=$("toast"); t.textContent=msg; t.className="show"+(type?" "+type:""); t.setAttribute("role",type==="err"?"alert":"status");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>{t.classList.remove("show");},type==="err"?5200:2600); }
 async function api(path, opts={}){
   const res = await fetch(path, { headers:{"Content-Type":"application/json"}, ...opts });
   const data = await res.json().catch(()=>({}));
-  if(!res.ok) throw Object.assign(new Error(data?.error?.message || res.statusText), {code:data?.error?.code, status:res.status});
+  if(!res.ok){
+    const err=Object.assign(new Error(data?.error?.message || res.statusText), {code:data?.error?.code, status:res.status});
+    if(res.status===401 && !path.endsWith("/login") && !$("app").classList.contains("hidden")) showAuth();
+    throw err;
+  }
   return data;
 }
 function showAuth(){ $("app").classList.add("hidden"); $("auth").classList.remove("hidden"); $("password").focus(); }
+let passwordChangeRequired=false;
 async function enterApp(){
   const me = await api("/admin/me");
+  passwordChangeRequired=Boolean(me.passwordChangeRequired);
   $("default-password-warning").classList.toggle("hidden", !me.mustChangePassword);
+  if(passwordChangeRequired) $("default-password-warning").firstChild.textContent="Change the default admin password before using the dashboard remotely. ";
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
   $("base-url").value = location.origin + "/v1";
-  loadOverview();
+  switchView(passwordChangeRequired ? "settings" : routeView(), {push:false});
 }
 $("login-btn").onclick = async () => {
   $("login-error").classList.add("hidden");
@@ -349,13 +357,34 @@ $("copy-base").onclick = copyField("base-url", "Base URL");
 $("copy-model").onclick = copyField("model-id", "Model");
 const loaders = {overview:loadOverview, usage:loadUsage, accounts:loadAccounts, sessions:loadSessions,
   keys:loadKeys, requests:loadRequests, settings:loadSettings};
-function switchView(name){
-  document.querySelectorAll("aside nav button").forEach(b=>b.classList.toggle("active", b.dataset.view===name));
-  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!=="view-"+name));
-  loaders[name]?.().catch(err=>toast(err.message));
+const VIEW_TITLES={overview:"Overview",usage:"Usage",requests:"Requests",accounts:"Accounts",sessions:"Sessions",keys:"API keys",settings:"Settings"};
+let currentView="overview", viewSeq=0;
+function routeView(){ const name=location.hash.replace(/^#\/?/,""); return loaders[name] ? name : "overview"; }
+async function runLoader(name){
+  const seq=++viewSeq, view=$("view-"+name);
+  view?.setAttribute("aria-busy","true"); $("view-error").classList.add("hidden");
+  try{ await loaders[name]?.(); }
+  catch(err){
+    if(seq!==viewSeq || err.status===401) return;
+    $("view-error-text").textContent=err.message; $("view-error").classList.remove("hidden");
+  } finally{ if(seq===viewSeq) view?.removeAttribute("aria-busy"); }
 }
+function switchView(name,{push=true,focus=false}={}){
+  if(!loaders[name]) name="overview";
+  if(passwordChangeRequired && name!=="settings") name="settings";
+  currentView=name;
+  document.querySelectorAll("aside nav button").forEach(b=>{ const on=b.dataset.view===name; b.classList.toggle("active",on); if(on)b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!=="view-"+name));
+  document.title=VIEW_TITLES[name]+" · muse-app Admin";
+  if(push && location.hash!=="#/"+name) history.pushState(null,"","#/"+name);
+  const heading=document.querySelector("#view-"+name+" h1");
+  if(heading){ heading.tabIndex=-1; if(focus) heading.focus({preventScroll:true}); }
+  runLoader(name);
+}
+$("view-retry").onclick=()=>runLoader(currentView);
+window.addEventListener("hashchange",()=>{ if(!$("app").classList.contains("hidden")) switchView(routeView(),{push:false,focus:true}); });
 document.querySelector("aside").addEventListener("click", (e)=>{
-  const btn = e.target.closest("button[data-view]"); if(btn) switchView(btn.dataset.view);
+  const btn = e.target.closest("button[data-view]"); if(btn) switchView(btn.dataset.view,{focus:true});
 });
 document.addEventListener("keydown", (e)=>{
   if(e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(document.activeElement?.tagName||"")) return;
@@ -425,7 +454,7 @@ function renderAccounts(el, accounts, deletable){
 $("quota-btn").onclick = async (e) => {
   const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Refreshing…";
   try{ await api("/admin/accounts/quota",{method:"POST"}); toast("Quota refreshed"); loadOverview(); }
-  catch(err){ toast(err.message); }
+  catch(err){ toast(err.message,"err"); }
   finally{ btn.disabled = false; btn.textContent = "Refresh quota"; }
 };
 async function loadAccounts(){
@@ -449,7 +478,7 @@ $("account-import").onclick = async (e) => {
     const r = await busy(e.currentTarget, "Looking for browser login…", () =>
       api("/admin/accounts/import-browser", {method:"POST"}));
     toast(r.source ? `Imported account from ${r.source}` : "Account imported"); loadAccounts();
-  }catch(err){ toast(err.message); }
+  }catch(err){ toast(err.message,"err"); }
 };
 $("account-add").onclick = async (e) => {
   if(!$("account-cookie").value.trim()){ toast("Paste a Muse cookie first"); $("account-cookie").focus(); return; }
@@ -459,13 +488,13 @@ $("account-add").onclick = async (e) => {
         label:$("account-label").value, cookie:$("account-cookie").value})}));
     $("account-label").value = $("account-cookie").value = "";
     toast("Account validated and saved"); loadAccounts();
-  }catch(err){ toast(err.message); }
+  }catch(err){ toast(err.message,"err"); }
 };
 $("accounts-table").addEventListener("click", async (e)=>{
   const id = e.target.dataset?.delAccount; if(!id) return;
   if(!confirm("Remove this account from the database? Its cookie is deleted; the Muse account itself is untouched.")) return;
-  await api("/admin/accounts/"+encodeURIComponent(id), {method:"DELETE"});
-  toast("Account removed"); loadAccounts();
+  try{ await busy(e.target,"Removing…",()=>api("/admin/accounts/"+encodeURIComponent(id), {method:"DELETE"})); toast("Account removed"); loadAccounts(); }
+  catch(err){ toast(err.message,"err"); }
 });
 function breakdown(el, rows){
   const max = Math.max(1, ...rows.map(r=>r.requests));
@@ -503,8 +532,8 @@ async function loadSessions(){
 $("sessions-table").addEventListener("click", async (e)=>{
   const id = e.target.dataset?.delSession; if(!id) return;
   if(!confirm("Delete this Muse side chat? The conversation restarts fresh on its next turn.")) return;
-  const r = await api("/admin/sessions/"+encodeURIComponent(id), {method:"DELETE"});
-  toast(r.deleted ? "Chat deleted" : "Ledger row removed (chat already gone)"); loadSessions();
+  try{ const r = await busy(e.target,"Deleting…",()=>api("/admin/sessions/"+encodeURIComponent(id), {method:"DELETE"})); toast(r.deleted ? "Chat deleted" : "Ledger row removed (chat already gone)"); loadSessions(); }
+  catch(err){ toast(err.message,"err"); }
 });
 async function loadKeys(){
   const r = await api("/admin/keys");
@@ -513,8 +542,10 @@ async function loadKeys(){
     `<td>${esc(fmtTime(k.lastUsedAt))}</td><td style="text-align:right"><button class="danger small" data-del-key="${esc(k.id)}">Revoke</button></td></tr>`),
     emptyState("No API keys yet", "Create one above before exposing the gateway beyond localhost."));
 }
-$("key-create").onclick = async () => {
-  const created = await api("/admin/keys", {method:"POST", body:JSON.stringify({name:$("key-name").value})});
+$("key-create").onclick = async (e) => {
+  let created;
+  try{ created = await busy(e.currentTarget,"Creating…",()=>api("/admin/keys", {method:"POST", body:JSON.stringify({name:$("key-name").value})})); }
+  catch(err){ toast(err.message,"err"); return; }
   $("key-name").value="";
   $("key-secret").innerHTML = `<div class="secret">Copy this key now — only its hash is stored, so it can't be shown again:<br>`+
     `<span class="mono">${esc(created.key)}</span> <button class="small" id="copy-key" style="margin-left:8px">Copy</button></div>`;
@@ -527,7 +558,8 @@ $("key-create").onclick = async () => {
 $("keys-table").addEventListener("click", async (e)=>{
   const id = e.target.dataset?.delKey; if(!id) return;
   if(!confirm("Revoke this API key? Clients using it stop working immediately.")) return;
-  await api("/admin/keys/"+encodeURIComponent(id), {method:"DELETE"}); toast("Key revoked"); loadKeys();
+  try{ await busy(e.target,"Revoking…",()=>api("/admin/keys/"+encodeURIComponent(id), {method:"DELETE"})); toast("Key revoked"); loadKeys(); }
+  catch(err){ toast(err.message,"err"); }
 });
 async function loadRequests(){
   const r = await api("/admin/requests?limit=50");
@@ -552,22 +584,33 @@ const SETTING_FIELDS = [
   ["inlineFileMaxBytes","num","Inline attachment limit (bytes)","Attachments up to this size ride inline; larger ones upload to the Muse workspace. Default 9437184 (9 MiB)."],
   ["maxBodyBytes","num","Max request body (bytes)","Gateway HTTP body limit, base64 attachments included. Default 33554432 (32 MiB)."],
 ];
+let settingsOriginal={};
 async function loadSettings(){
-  const {settings} = await api("/admin/settings");
+  const {settings,schema={}} = await api("/admin/settings"); settingsOriginal={...settings};
   $("settings-card").innerHTML = "<strong>Gateway behavior</strong>" +
     '<p class="hint">Empty fields use the default. Changes apply to new requests; cache and timeout changes need a serve restart.</p>' +
     SETTING_FIELDS.map(([key,type,title,desc])=>{
     if(type==="bool") return `<div class="switch"><div><div class="t">${title}</div><div class="d">${desc}</div></div>`+
       `<input type="checkbox" data-setting="${key}" ${settings[key] ? "checked":""} aria-label="${title}"></div>`;
-    return `<label>${title}</label><p class="hint">${desc}</p><input type="number" data-setting="${key}" value="${esc(settings[key] ?? "")}" placeholder="default">`;
+    const rule=schema[key]||{};
+    return `<label>${title}</label><p class="hint">${desc}</p><input type="number" data-setting="${key}" value="${esc(settings[key] ?? "")}" placeholder="default${rule.default!==undefined?" ("+rule.default+")":""}" min="${rule.min??""}" max="${rule.max??""}" step="1">`;
   }).join("") + '<button id="settings-save" style="margin-top:20px">Save settings</button>';
-  $("settings-save").onclick = async () => {
+  $("settings-save").onclick = async (e) => {
     const patch = {};
-    document.querySelectorAll("[data-setting]").forEach(el=>{
-      patch[el.dataset.setting] = el.type==="checkbox" ? el.checked : (el.value==="" ? null : Number(el.value));
-    });
-    await api("/admin/settings", {method:"PUT", body:JSON.stringify({settings:patch})});
-    toast("Settings saved");
+    for(const el of document.querySelectorAll("[data-setting]")){
+      const key=el.dataset.setting;
+      const value=el.type==="checkbox" ? el.checked : (el.value==="" ? null : Number(el.value));
+      if(el.type!=="checkbox" && value!==null && (!Number.isInteger(value) || (el.min!==""&&value<Number(el.min)) || (el.max!==""&&value>Number(el.max)))){
+        toast(key+" is outside the allowed range","err"); el.focus(); return;
+      }
+      const original=key in settingsOriginal ? settingsOriginal[key] : (el.type==="checkbox" ? undefined : null);
+      if(value!==original) patch[key]=value;
+    }
+    if(!Object.keys(patch).length){ toast("No settings changed"); return; }
+    try{
+      const r=await busy(e.currentTarget,"Saving…",()=>api("/admin/settings", {method:"PUT", body:JSON.stringify({settings:patch})}));
+      settingsOriginal={...r.settings}; toast("Settings saved");
+    }catch(err){ toast(err.message,"err"); }
   };
 }
 $("set-password-btn").onclick = async () => {
@@ -575,8 +618,8 @@ $("set-password-btn").onclick = async () => {
     await api("/admin/change-password", {method:"POST", body:JSON.stringify({
       currentPassword:$("set-current").value, newPassword:$("set-new").value})});
     $("set-current").value=$("set-new").value=""; toast("Password updated");
-    $("default-password-warning").classList.add("hidden");
-  }catch(e){ toast(e.message); }
+    $("default-password-warning").classList.add("hidden"); passwordChangeRequired=false;
+  }catch(e){ toast(e.message,"err"); }
 };
 $("goto-settings").onclick = () => switchView("settings");
 enterApp().catch(()=>showAuth());

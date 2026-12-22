@@ -1,6 +1,6 @@
 // OpenAI-compatible HTTP gateway (zero runtime dependencies).
 import http from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
@@ -11,7 +11,7 @@ import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
-import { getSettings, listDbAccounts, openDb, recordUsage, removeDbAccount, setSettings, upsertDbAccount, usageSummary } from "./db.mjs";
+import { getSettings, listDbAccounts, openDb, recordUsage, removeDbAccount, SETTINGS_SCHEMA, setSettings, upsertDbAccount, usageSummary, validateSettingsPatch } from "./db.mjs";
 import { parseCookieInput } from "./cookies.mjs";
 import { readBrowserCookie } from "./browser-cookies.mjs";
 import { accessTokenFor } from "./core/auth.mjs";
@@ -30,6 +30,14 @@ import {
 const maxBodyBytes = () => configNum("maxBodyBytes", 32 * 1024 * 1024);
 const CREATED = 1735689600;
 const DASHBOARD_HTML = readFileSync(new URL("./dashboard.html", import.meta.url), "utf8");
+const safeEqual = (a, b) => timingSafeEqual(createHash("sha256").update(String(a)).digest(), createHash("sha256").update(String(b)).digest());
+const isLoopback = (value) => {
+  const host = String(value ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/^::ffff:/, "");
+  return host === "localhost" || host === "::1" || host.startsWith("127.");
+};
+const forwardedFor = (req) => String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
+const requestIsRemote = (req, bindHost) => !isLoopback(bindHost) || !isLoopback(req.socket?.remoteAddress) || (forwardedFor(req) && !isLoopback(forwardedFor(req)));
+const requestIsHttps = (req) => Boolean(req.socket?.encrypted) || String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim().toLowerCase() === "https";
 
 function json(res, status, value, extraHeaders = {}) {
   const body = JSON.stringify(value);
@@ -221,6 +229,7 @@ export function startGateway(options = {}) {
       : null);
   const authRequiredNow = () => apiKeys.size > 0 || Boolean(keyStore && (keyStore.size > 0 || keyStore.configured));
   const startedAt = Date.now();
+  const loginFailures = new Map();
   const reasoningOn = () => options.reasoningStatus ?? reasoningEnabled();
 
   const resolveGateway = async () => {
@@ -284,22 +293,44 @@ export function startGateway(options = {}) {
       if (isAdminPath) {
         meta = { admin: true };
         if (req.method === "POST" && url.pathname === "/admin/login") {
+          const loginKey = req.socket?.remoteAddress ?? "unknown";
+          const now = Date.now();
+          const recent = (loginFailures.get(loginKey) ?? []).filter((at) => now - at < 15 * 60 * 1000);
+          loginFailures.set(loginKey, recent);
+          if (recent.length >= 5) return sendError(429, "Too many failed sign-in attempts. Try again in 15 minutes.", { type: "rate_limit_error", code: "login_rate_limited" });
           let body;
           try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
           const result = adminLogin(body?.password, adminDb());
-          if (!result) return sendError(401, "Invalid password.", { type: "authentication_error", code: "invalid_credentials" });
-          return sendJson(200, { ok: true, username: result.username, mustChangePassword: result.mustChangePassword }, { "Set-Cookie": sessionCookie(result.token) });
+          if (!result) {
+            recent.push(now); loginFailures.set(loginKey, recent);
+            return sendError(401, "Invalid password.", { type: "authentication_error", code: "invalid_credentials" });
+          }
+          loginFailures.delete(loginKey);
+          const passwordChangeRequired = Boolean(result.mustChangePassword && requestIsRemote(req, host));
+          return sendJson(200, { ok: true, username: result.username, mustChangePassword: result.mustChangePassword, passwordChangeRequired }, { "Set-Cookie": sessionCookie(result.token, { secure: requestIsHttps(req) }) });
         }
         const token = cookieToken(req);
         const user = sessionUser(token, adminDb());
-        const legacyOk = Boolean(adminKey) && bearerToken(req) === adminKey;
+        const legacyOk = Boolean(adminKey) && safeEqual(bearerToken(req), adminKey);
         if (!user && !legacyOk) return sendError(401, "Sign in required.", { type: "authentication_error", code: "admin_login_required" });
+        if (user && !legacyOk && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+          const origin = req.headers.origin;
+          let originOk = true;
+          if (origin) { try { originOk = new URL(origin).host === req.headers.host; } catch { originOk = false; } }
+          if (!originOk || req.headers["sec-fetch-site"] === "cross-site") {
+            return sendError(403, "Cross-site admin requests are not allowed.", { type: "authentication_error", code: "csrf_rejected" });
+          }
+        }
+        const passwordChangeRequired = Boolean(user?.mustChangePassword && requestIsRemote(req, host));
+        if (passwordChangeRequired && !["/admin/me", "/admin/change-password", "/admin/logout"].includes(url.pathname)) {
+          return sendError(403, "Change the default admin password before using the dashboard remotely.", { type: "authentication_error", code: "password_change_required" });
+        }
         if (req.method === "POST" && url.pathname === "/admin/logout") {
           adminLogout(token, adminDb());
-          return sendJson(200, { ok: true }, { "Set-Cookie": clearSessionCookie() });
+          return sendJson(200, { ok: true }, { "Set-Cookie": clearSessionCookie({ secure: requestIsHttps(req) }) });
         }
         if (req.method === "GET" && url.pathname === "/admin/me") {
-          return sendJson(200, { username: user?.username ?? "admin-key", mustChangePassword: Boolean(user?.mustChangePassword) });
+          return sendJson(200, { username: user?.username ?? "admin-key", mustChangePassword: Boolean(user?.mustChangePassword), passwordChangeRequired, remote: requestIsRemote(req, host) });
         }
         if (req.method === "POST" && url.pathname === "/admin/change-password") {
           if (!user) return sendError(400, "Password change requires a dashboard session.", { code: "session_required" });
@@ -308,18 +339,18 @@ export function startGateway(options = {}) {
           const result = changePassword(user.username, body?.currentPassword, body?.newPassword, adminDb());
           if (!result.ok) return sendError(400, result.error, { code: "password_change_failed" });
           const relogin = adminLogin(body.newPassword, adminDb());
-          return sendJson(200, { ok: true, mustChangePassword: false }, { "Set-Cookie": sessionCookie(relogin.token) });
+          return sendJson(200, { ok: true, mustChangePassword: false, passwordChangeRequired: false }, { "Set-Cookie": sessionCookie(relogin.token, { secure: requestIsHttps(req) }) });
         }
         if (req.method === "GET" && url.pathname === "/admin/settings") {
-          return sendJson(200, { settings: getSettings(adminDb()) });
+          return sendJson(200, { settings: getSettings(adminDb()), schema: SETTINGS_SCHEMA });
         }
         if (req.method === "PUT" && url.pathname === "/admin/settings") {
           let body;
           try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
-          const allowed = ["keepThreads", "threadCache", "threadCacheMax", "threadTtlMs", "replyTimeoutSeconds", "maxPromptChars", "inlineFileMaxBytes", "statusDelayMs", "oneshotTtlMs", "titleThreads", "reasoningStatus", "maxBodyBytes"];
-          const patch = {};
-          for (const key of allowed) if (key in (body?.settings ?? {})) patch[key] = body.settings[key];
-          return sendJson(200, { settings: setSettings(patch, adminDb()) });
+          let patch;
+          try { patch = validateSettingsPatch(body?.settings ?? {}); }
+          catch (e) { return sendError(400, e.message, { code: "settings_invalid" }); }
+          return sendJson(200, { settings: setSettings(patch, adminDb()), schema: SETTINGS_SCHEMA });
         }
         if (req.method === "GET" && url.pathname === "/admin/sessions") {
           return sendJson(200, { object: "list", data: sessionLedger ? sessionLedger.list() : [], cached: threadCache?.size ?? 0 });
@@ -338,6 +369,7 @@ export function startGateway(options = {}) {
             version: VERSION,
             uptimeMs: Date.now() - startedAt,
             authRequired: authRequiredNow(),
+            bind: { host, port },
             accounts: accounts ? accounts.describe() : listDbAccounts(adminDb()).map((a) => ({ id: a.id, label: a.label, enabled: a.enabled, quota: null })),
             threadCache: { enabled: Boolean(threadCache), size: threadCache?.size ?? 0 },
             responses: { stored: responseStore.size },
