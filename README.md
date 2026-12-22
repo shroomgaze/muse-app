@@ -148,8 +148,8 @@ Five real pages, so refresh, back/forward, and bookmarks work:
 - **Overview** — setup checklist, health, quota, and attention items
 - **Activity** — usage summary, request search and filters, live tail, CSV export
 - **Accounts** — import, rename, enable/disable, revalidate, and remove Muse accounts
-- **API keys** — create, expire, disable, rotate, and revoke client keys
-- **Settings** — grouped behavior settings, diagnostics, backup guidance, and side-chat cleanup
+- **Connect** — install Pi, OpenCode, or Antigravity integrations; OpenAI-compatible endpoint details; create, expire, disable, rotate, and revoke API keys
+- **Settings** — collapsible sidebar sections for admin access, gateway behavior, diagnostics and backups, and side-chat cleanup
 
 ## How sessions work
 
@@ -425,7 +425,7 @@ Dashboard pages are real URLs; JSON endpoints live under `/admin/api/*`
 
 | Endpoint | Description |
 |---|---|
-| `GET /admin`, `/admin/overview`, `/admin/activity`, `/admin/accounts`, `/admin/keys`, `/admin/settings` | Dashboard pages |
+| `GET /admin`, `/admin/overview`, `/admin/activity`, `/admin/accounts`, `/admin/connect`, `/admin/settings` | Dashboard pages (`/admin/keys` aliases to Connect) |
 | `POST /admin/api/login` / `POST /admin/api/logout` | Dashboard session |
 | `POST /admin/api/change-password` | Change admin password |
 | `GET /admin/api/status` | Version, uptime, bind, auth state, cache/session counts |

@@ -280,7 +280,7 @@ export function startGateway(options = {}) {
     const url = new URL(req.url ?? "/", "http://localhost");
     const adminPath = url.pathname.startsWith("/admin/api/") ? "/admin/" + url.pathname.slice("/admin/api/".length) : url.pathname;
     const isAdminPath = adminPath === "/admin" || adminPath.startsWith("/admin/");
-    const isAdminPage = ["/admin", "/admin/", "/admin/setup", "/admin/overview", "/admin/activity", "/admin/accounts", "/admin/keys", "/admin/settings"].includes(url.pathname) && String(req.headers.accept ?? "").includes("text/html");
+    const isAdminPage = ["/admin", "/admin/", "/admin/setup", "/admin/overview", "/admin/activity", "/admin/accounts", "/admin/connect", "/admin/keys", "/admin/settings"].includes(url.pathname) && String(req.headers.accept ?? "").includes("text/html");
     let status = 200;
     let meta = {};
     let apiKeyName = "";

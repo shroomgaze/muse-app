@@ -220,6 +220,12 @@ select{min-height:38px;transition:border-color 160ms ease,box-shadow 160ms ease}
 select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.22)}
 input[type=checkbox]:not([role="switch"]){appearance:auto;width:17px;height:17px;accent-color:var(--accent);padding:0;flex:none}
 input[type=checkbox]:not([role="switch"])::after{display:none}
+.nav-parent{display:flex;align-items:center;gap:2px}
+.nav-parent>button[data-view]{flex:1;min-width:0}
+nav .nav-collapse-btn{display:grid;place-items:center;width:28px;height:28px;min-height:0;padding:0;margin:0;flex:none;background:transparent;color:var(--faint);border-radius:7px}
+nav .nav-collapse-btn:hover{background:var(--surface-2);color:var(--text);opacity:1}
+nav .nav-collapse-btn svg{width:14px;height:14px;transition:transform 160ms var(--ease-out)}
+.nav-parent.collapsed .nav-collapse-btn svg{transform:rotate(-90deg)}
 .nav-sub{display:grid;gap:1px;margin:1px 0 4px 17px;padding-left:9px;border-left:1px solid var(--border)}
 nav .nav-sub button{width:100%;padding:6px 9px;margin:0;min-height:29px;font-size:12.5px;font-weight:500;border-radius:7px;color:var(--muted)}
 nav .nav-sub button:hover{background:var(--surface-2);color:var(--text)}
@@ -300,6 +306,28 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
 @media(max-width:900px){.diag-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.setting-row{grid-template-columns:1fr;gap:10px;padding:14px 0}.setting-control{justify-content:space-between}.number-field{justify-content:flex-start;flex:0 1 auto}.number-field input{width:120px}.settings-savebar{flex-wrap:wrap}.settings-savebar #settings-dirty{flex:1 1 100%;margin:0 0 2px}.settings-savebar button{flex:1}.danger-zone{align-items:flex-start;flex-direction:column}}
 @media(max-width:520px){.diag-grid{grid-template-columns:1fr}.diag-item.wide{grid-column:auto}}
+#view-connect .settings-panel+.settings-panel{margin-top:14px}
+#connect-agents .setup-options{margin-bottom:0}
+#connect-agents .setup-agent{background:var(--inset);padding:18px}
+.connect-head-action{margin-left:auto;flex:none}
+.connect-endpoint-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.endpoint-card{border:1px solid var(--border);border-radius:11px;background:var(--inset);padding:13px 14px;min-width:0}
+.endpoint-row{display:flex;align-items:center;gap:8px;margin-top:6px;min-width:0}
+.endpoint-row code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12.5px;color:var(--text)}
+.connect-guide{margin-top:14px;padding:13px 14px;border:1px solid var(--border);border-radius:11px;background:var(--inset);font-size:13px;color:var(--muted);line-height:1.55}
+.connect-guide strong{color:var(--text)}
+.connect-guide code{font-size:12px;color:var(--text)}
+.connect-keys{margin-top:22px;padding-top:20px;border-top:1px solid var(--border)}
+.connect-keys-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:12px}
+.connect-keys-head h3{font-size:15px;letter-spacing:-.01em}
+.connect-keys-head .hint{margin-top:3px;max-width:72ch}
+.connect-key-box{border:1px solid var(--border);border-radius:11px;background:var(--inset);padding:14px}
+.connect-key-box+.connect-key-box{margin-top:12px}
+.connect-key-box>strong{font-size:13.5px}
+.connect-key-box .hint{margin:3px 0 10px}
+.connect-key-box .row{flex-wrap:wrap;margin-top:10px}
+.connect-key-box .row input{flex:1;min-width:180px;max-width:320px}
+@media(max-width:700px){.connect-endpoint-grid{grid-template-columns:1fr}}
 #auth .row input{flex:1;min-width:0}
 #setup-wizard{position:relative;min-height:100vh;min-height:100svh;padding:clamp(12px,2vw,28px);background:radial-gradient(ellipse at 50% 0%,rgba(79,140,255,.13),transparent 55%),var(--bg)}
 .setup-shell{width:min(100%,1440px);min-height:calc(100vh - 56px);min-height:calc(100svh - 56px);margin:0 auto}.setup-top{display:flex;align-items:center;justify-content:space-between;padding:8px 0}.setup-brand{display:flex;align-items:center;gap:9px;font-weight:650}.setup-brand img{width:clamp(28px,2.4vw,38px);height:clamp(28px,2.4vw,38px);object-fit:contain}
@@ -372,7 +400,7 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
             <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install antigravity</code><button class="ghost small setup-copy-command" data-copy="muse-app install antigravity" aria-label="Copy Antigravity install command">Copy</button></div></div>
           </article>
         </div>
-        <p class="hint setup-key-hint">Need an API key for a remote client? Create one in API keys after setup. Local clients can use the gateway without a key unless you configured authentication.</p>
+        <p class="hint setup-key-hint">Need an API key for a remote client? Create one in Connect after setup. Local clients can use the gateway without a key unless you configured authentication.</p>
         <div class="setup-actions"><button class="ghost" data-setup-next="account">Back</button><button class="primary" id="setup-finish">Open dashboard</button></div>
       </section>
     </div>
@@ -386,8 +414,11 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
       <button data-view="overview" class="active" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Overview</span></button>
       <button data-view="activity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/></svg><span>Activity</span></button>
       <button data-view="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><span>Accounts</span></button>
-      <button data-view="keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 4l3 3M14 7l3 3"/></svg><span>API keys</span></button>
-      <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>Settings</span></button>
+      <button data-view="connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg><span>Connect</span></button>
+      <div class="nav-parent" id="settings-nav-parent">
+        <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>Settings</span></button>
+        <button type="button" class="nav-collapse-btn" id="settings-toggle" aria-label="Collapse Settings menu" aria-expanded="true" title="Collapse Settings menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
       <div class="nav-sub hidden" id="settings-subnav" aria-label="Settings sections">
         <button type="button" data-settings-section="access" class="active" aria-current="page">Admin access</button>
         <button type="button" data-settings-section="behavior">Gateway behavior</button>
@@ -473,13 +504,57 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
       </div>
     </div>
 
-    <div class="view hidden" id="view-keys">
-      <h1>API keys</h1><p class="sub">Keys clients send as <span class="mono">Authorization: Bearer …</span> against <span class="mono">/v1</span>. Only SHA-256 hashes are stored.</p>
-      <div id="keys-auth-state" class="notice warn hidden" style="margin:0 0 14px"></div>
-      <div class="card"><strong>Create key</strong><p class="hint">Name it after the client so Activity breakdowns stay readable.</p>
-        <div class="row" style="flex-wrap:wrap"><input id="key-name" placeholder="Key name (e.g. laptop)" style="max-width:320px" autocomplete="off"><select id="key-expiry" aria-label="Key expiry"><option value="0">Never expires</option><option value="30">Expires in 30 days</option><option value="90">Expires in 90 days</option><option value="365">Expires in 1 year</option></select><button id="key-create">Create key</button></div>
-        <div id="key-secret"></div></div>
-      <div class="card" style="margin-top:14px"><strong>Existing keys</strong><p class="hint">Revoking a key stops clients using it immediately.</p><div id="keys-table"></div></div>
+    <div class="view hidden" id="view-connect">
+      <p class="eyebrow">INTEGRATIONS</p>
+      <h1>Connect</h1>
+      <p class="sub">Install Muse into a local coding agent or point any OpenAI-compatible app at this gateway.</p>
+      <section class="card settings-panel" id="connect-agents">
+        <div class="panel-head">
+          <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg></span>
+          <div><h2>Local agents</h2><p>Detected on this machine. Install the native integration, then restart the agent to load Muse.</p></div>
+          <button class="ghost small connect-head-action" id="connect-refresh" type="button" aria-label="Refresh agent status">Refresh status</button>
+        </div>
+        <div class="setup-options">
+          <article class="setup-card setup-agent" data-agent="pi">
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/pi-logo.svg" alt=""><strong>Pi</strong></div>
+            <p class="hint">Install the native Pi provider.</p><p class="setup-agent-status" data-agent-status="pi" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="pi"></code>
+            <button class="primary setup-agent-install" data-agent-install="pi" disabled>Checking…</button>
+            <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install pi</code><button class="ghost small setup-copy-command" data-copy="muse-app install pi" aria-label="Copy Pi install command">Copy</button></div></div>
+          </article>
+          <article class="setup-card setup-agent" data-agent="opencode">
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/opencode-logo.svg" alt=""><strong>OpenCode</strong></div>
+            <p class="hint">Install the native provider directly into OpenCode.</p><p class="setup-agent-status" data-agent-status="opencode" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="opencode"></code>
+            <button class="primary setup-agent-install" data-agent-install="opencode" disabled>Checking…</button>
+            <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install opencode</code><button class="ghost small setup-copy-command" data-copy="muse-app install opencode" aria-label="Copy OpenCode install command">Copy</button></div></div>
+          </article>
+          <article class="setup-card setup-agent" data-agent="antigravity">
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/antigravity-logo.png" alt=""><strong>Antigravity</strong></div>
+            <p class="hint">Install the MCP plugin.</p><p class="setup-agent-status" data-agent-status="antigravity" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="antigravity"></code>
+            <button class="primary setup-agent-install" data-agent-install="antigravity" disabled>Checking…</button>
+            <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install antigravity</code><button class="ghost small setup-copy-command" data-copy="muse-app install antigravity" aria-label="Copy Antigravity install command">Copy</button></div></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="card settings-panel" id="connect-openai">
+        <div class="panel-head">
+          <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
+          <div><h2>Connect OpenAI API</h2><p>Use the gateway from any OpenAI-compatible client, SDK, or chat app.</p></div>
+        </div>
+        <div class="connect-endpoint-grid">
+          <div class="endpoint-card"><span class="diag-label">Base URL</span><div class="endpoint-row"><code id="connect-base-url">Loading gateway URL…</code><button class="ghost small" id="connect-copy-url" type="button">Copy</button></div></div>
+          <div class="endpoint-card"><span class="diag-label">Model</span><div class="endpoint-row"><code id="connect-model">muse-spark-1.3</code><button class="ghost small" id="connect-copy-model" type="button">Copy</button></div></div>
+        </div>
+        <div class="connect-guide"><strong>OpenAI-compatible setup</strong><br>Set the base URL to the gateway address above and use model <code>muse-spark-1.3</code>. The gateway exposes <code>/v1/chat/completions</code> and <code>/v1/responses</code>. Send an API key as <code>Authorization: Bearer …</code>; local clients can omit a key while authentication is off.</div>
+        <div class="connect-keys" id="connect-keys">
+          <div class="connect-keys-head"><div><h3>Access keys</h3><p class="hint">API keys protect the gateway when it is exposed beyond localhost. Only SHA-256 hashes are stored.</p></div></div>
+          <div id="keys-auth-state" class="notice warn hidden" style="margin:0 0 12px"></div>
+          <div class="connect-key-box"><strong>Create API key</strong><p class="hint">Name it after the client so Activity breakdowns stay readable.</p>
+            <div class="row"><input id="key-name" placeholder="Key name (e.g. laptop)" autocomplete="off"><select id="key-expiry" aria-label="Key expiry"><option value="0">Never expires</option><option value="30">Expires in 30 days</option><option value="90">Expires in 90 days</option><option value="365">Expires in 1 year</option></select><button id="key-create">Create key</button></div>
+            <div id="key-secret"></div></div>
+          <div class="connect-key-box"><strong>Existing API keys</strong><p class="hint">Revoking a key stops clients using it immediately.</p><div id="keys-table"></div></div>
+        </div>
+      </section>
     </div>
 
     <div class="view hidden" id="view-settings">
@@ -589,7 +664,7 @@ async function showSetup(){
   $("auth").classList.add("hidden"); $("app").classList.add("hidden"); $("setup-wizard").classList.remove("hidden");
   const mascot=document.querySelector("#auth .mascot");
   $("setup-hero").src=mascot.src; $("setup-mascot").src=mascot.src; $("setup-import-mascot").src=mascot.src;
-  $("setup-base-url").textContent=location.origin+"/v1";
+  const baseUrl=$("connect-base-url"); if(baseUrl) baseUrl.textContent=location.origin+"/v1";
   try{const r=await api("/admin/api/accounts");setupAccountConnected=(r.data||[]).length>0;}catch{setupAccountConnected=false;}
   $("setup-account-next").disabled=!setupAccountConnected;
   const savedStep=sessionStorage.getItem("muse-app-setup-step");
@@ -611,38 +686,58 @@ $("setup-account-next").onclick=()=>{if(setupAccountConnected)showSetupStep("con
 $("setup-skip").onclick=()=>{localStorage.setItem("muse-app-setup-complete","1");enterApp();};
 $("setup-finish").onclick=()=>{localStorage.setItem("muse-app-setup-complete","1");enterApp();};
 $("setup-manual").onclick=()=>{enterApp().then(()=>{switchView("accounts",{focus:true});const card=$("acct-cookie-card");card.classList.remove("hidden");card.scrollIntoView({behavior:"smooth",block:"center"});});};
-document.querySelectorAll(".setup-copy-command").forEach(btn=>btn.onclick=async()=>{const value=btn.dataset.copyBase?$("setup-base-url").textContent:btn.dataset.copy;try{await navigator.clipboard.writeText(value);toast("Copied");}catch{toast(value);}});
+document.querySelectorAll(".setup-copy-command").forEach(btn=>btn.onclick=async()=>{const value=btn.dataset.copyBase?$("connect-base-url").textContent:btn.dataset.copy;try{await navigator.clipboard.writeText(value);toast("Copied");}catch{toast(value);}});
+const copyText=async(text,label)=>{try{await navigator.clipboard.writeText(text);toast(label+" copied");}catch{toast("Copy failed — select and copy manually","err");}};
+$("connect-copy-url").onclick=()=>copyText($("connect-base-url").textContent,"Base URL");
+$("connect-copy-model").onclick=()=>copyText($("connect-model").textContent,"Model");
+$("connect-refresh").onclick=()=>refreshIntegrationChecks();
 async function refreshIntegrationChecks(){
-  for(const status of document.querySelectorAll("[data-agent-status]")){status.dataset.state="checking";status.textContent="Checking this machine…";const button=document.querySelector(`[data-agent-install="${status.dataset.agentStatus}"]`);button.disabled=true;button.textContent="Checking…";}
+  const statuses=[...document.querySelectorAll("[data-agent-status]")], paths=[...document.querySelectorAll("[data-agent-path]")], buttons=[...document.querySelectorAll("[data-agent-install]")];
+  for(const status of statuses){status.dataset.state="checking";status.textContent="Checking this machine…";}
+  for(const button of buttons){button.disabled=true;button.textContent="Checking…";delete button.dataset.retry;}
   try{
     const result=await Promise.race([
       api("/admin/api/integrations",{signal:AbortSignal.timeout(10000)}),
       new Promise((_,reject)=>setTimeout(()=>reject(new Error("Agent check timed out. Try again.")),10000)),
     ]);
-    for(const agent of result.data||[]){
-      const status=document.querySelector(`[data-agent-status="${agent.id}"]`),path=document.querySelector(`[data-agent-path="${agent.id}"]`),button=document.querySelector(`[data-agent-install="${agent.id}"]`);
-      if(!status||!button)continue;
+    const agents=new Map((result.data||[]).map(agent=>[agent.id,agent]));
+    for(const status of statuses){
+      const agent=agents.get(status.dataset.agentStatus); if(!agent)continue;
       const state=!agent.found?"missing":!agent.safe?"unsafe":agent.installed?"installed":"ready";
       status.dataset.state=state;
       status.textContent=state==="installed"?"Muse integration already installed":state==="ready"?"Found on this machine":state==="missing"?`${agent.command} not found on this machine`:`${agent.command} path failed safety check`;
-      if(agent.path){path.textContent=agent.path;path.classList.add("hidden");}
-      button.disabled=state!=="ready";button.textContent=state==="installed"?"Installed":state==="ready"?`Install to ${agent.id==="pi"?"Pi":agent.id==="opencode"?"OpenCode":"Antigravity"}`:"Unavailable";
+    }
+    for(const path of paths){
+      const agent=agents.get(path.dataset.agentPath);
+      if(agent?.path){path.textContent=agent.path;path.classList.add("hidden");}
+    }
+    for(const button of buttons){
+      const agent=agents.get(button.dataset.agentInstall); if(!agent)continue;
+      const state=!agent.found?"missing":!agent.safe?"unsafe":agent.installed?"installed":"ready";
+      button.disabled=state!=="ready";
+      button.textContent=state==="installed"?"Installed":state==="ready"?`Install to ${agent.id==="pi"?"Pi":agent.id==="opencode"?"OpenCode":"Antigravity"}`:"Unavailable";
     }
   }catch(error){
     const timedOut=error.name==="TimeoutError"||error.name==="AbortError"||error.message==="Agent check timed out. Try again.";
-    for(const status of document.querySelectorAll("[data-agent-status]")){status.dataset.state="missing";status.textContent=timedOut?"Agent check timed out. Try again.":"Could not check this machine";const button=document.querySelector(`[data-agent-install="${status.dataset.agentStatus}"]`);button.disabled=false;button.textContent="Retry check";button.onclick=()=>refreshIntegrationChecks();}
+    for(const status of statuses){status.dataset.state="missing";status.textContent=timedOut?"Agent check timed out. Try again.":"Could not check this machine";}
+    for(const button of buttons){button.disabled=false;button.textContent="Retry check";button.dataset.retry="1";}
     toast(timedOut?"Agent check timed out":"Agent check failed: "+error.message,"err");
   }
 }
 document.querySelectorAll("[data-agent-install]").forEach(button=>button.onclick=async()=>{
-  const id=button.dataset.agentInstall;button.disabled=true;button.textContent="Installing…";
-  const status=document.querySelector(`[data-agent-status="${id}"]`);status.dataset.state="checking";status.textContent="Installing integration…";
+  if(button.dataset.retry==="1"){await refreshIntegrationChecks();return;}
+  const id=button.dataset.agentInstall;
+  const agentButtons=[...document.querySelectorAll(`[data-agent-install="${id}"]`)], agentStatuses=[...document.querySelectorAll(`[data-agent-status="${id}"]`)];
+  for(const item of agentButtons){item.disabled=true;item.textContent="Installing…";delete item.dataset.retry;}
+  for(const status of agentStatuses){status.dataset.state="checking";status.textContent="Installing integration…";}
   try{
     const result=await api(`/admin/api/integrations/${encodeURIComponent(id)}/install`,{method:"POST"});
-    status.dataset.state="installed";status.textContent="Installed. Restart the agent to load Muse.";button.textContent="Installed";
+    for(const status of agentStatuses){status.dataset.state="installed";status.textContent="Installed. Restart the agent to load Muse.";}
+    for(const item of agentButtons){item.disabled=true;item.textContent="Installed";}
     toast(result.message||`${id} installed`);
   }catch(error){
-    status.dataset.state="unsafe";status.textContent=error.message;button.disabled=false;button.textContent="Retry install";
+    for(const status of agentStatuses){status.dataset.state="unsafe";status.textContent=error.message;}
+    for(const item of agentButtons){item.disabled=false;item.textContent="Retry install";}
   }
 });
 $("setup-import").onclick=async(e)=>{
@@ -673,15 +768,29 @@ const copyField = (id, label) => async () => {
   try{ await navigator.clipboard.writeText($(id).value); toast(label + " copied"); }
   catch{ $(id).select(); toast("Press Cmd/Ctrl+C to copy"); }
 };
+async function loadConnect(){
+  $("connect-base-url").textContent=location.origin+"/v1";
+  await Promise.all([loadKeys(),refreshIntegrationChecks()]);
+}
 const loaders = {overview:loadOverview, activity:loadActivity, accounts:loadAccounts,
-  keys:loadKeys, settings:loadSettings};
-const VIEW_TITLES={overview:"Overview",activity:"Activity",accounts:"Accounts",keys:"API keys",settings:"Settings"};
+  connect:loadConnect, settings:loadSettings};
+const VIEW_TITLES={overview:"Overview",activity:"Activity",accounts:"Accounts",connect:"Connect",settings:"Settings"};
 let currentView="overview", viewSeq=0, currentSettingsSection="access";
+let settingsNavCollapsed=localStorage.getItem("muse-app-settings-collapsed")==="1";
 const SETTINGS_SECTIONS=["access","behavior","backup","sessions"];
 function routeView(){ let name=location.pathname.replace(/^\/admin\/?/,"") || location.hash.replace(/^#\/?/,"");
   if(name==="usage"||name==="requests") name="activity";
+  if(name==="keys") name="connect";
   if(name==="sessions") name="settings";
   return loaders[name] ? name : "overview"; }
+function updateSettingsNavToggle(){
+  const parent=$("settings-nav-parent"), button=$("settings-toggle");
+  if(!parent||!button) return;
+  parent.classList.toggle("collapsed",settingsNavCollapsed);
+  button.setAttribute("aria-expanded",String(!settingsNavCollapsed));
+  const label=settingsNavCollapsed?"Expand Settings menu":"Collapse Settings menu";
+  button.setAttribute("aria-label",label); button.title=label;
+}
 function routeSettingsSection(){
   const section=new URLSearchParams(location.search).get("section");
   return SETTINGS_SECTIONS.includes(section)?section:"access";
@@ -689,7 +798,8 @@ function routeSettingsSection(){
 function applySettingsSection(section){
   currentSettingsSection=SETTINGS_SECTIONS.includes(section)?section:"access";
   const subnav=$("settings-subnav"), isSettings=currentView==="settings";
-  subnav?.classList.toggle("hidden",!isSettings);
+  updateSettingsNavToggle();
+  subnav?.classList.toggle("hidden",!isSettings||settingsNavCollapsed);
   subnav?.querySelectorAll("[data-settings-section]").forEach(button=>{
     const on=button.dataset.settingsSection===currentSettingsSection;
     button.classList.toggle("active",on);
@@ -731,13 +841,20 @@ $("view-retry").onclick=()=>runLoader(currentView);
 window.addEventListener("hashchange",()=>{ if(!$("app").classList.contains("hidden")) switchView(routeView(),{push:false,focus:true}); });
 window.addEventListener("popstate",()=>{ if(!$("app").classList.contains("hidden")) switchView(routeView(),{push:false,focus:true}); });
 document.querySelector("aside").addEventListener("click", (e)=>{
+  const toggle=e.target.closest("#settings-toggle");
+  if(toggle){
+    settingsNavCollapsed=!settingsNavCollapsed;
+    localStorage.setItem("muse-app-settings-collapsed",settingsNavCollapsed?"1":"0");
+    applySettingsSection(currentSettingsSection);
+    return;
+  }
   const sectionBtn=e.target.closest("button[data-settings-section]");
   if(sectionBtn){switchSettingsSection(sectionBtn.dataset.settingsSection,{focus:true});return;}
   const btn = e.target.closest("button[data-view]"); if(btn) switchView(btn.dataset.view,{focus:true});
 });
 document.addEventListener("keydown", (e)=>{
   if(e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(document.activeElement?.tagName||"")) return;
-  const names = ["overview","activity","accounts","keys","settings"];
+  const names = ["overview","activity","accounts","connect","settings"];
   const name = names[Number(e.key)-1];
   if(name && !$("app").classList.contains("hidden")) switchView(name);
 });
@@ -797,7 +914,7 @@ async function loadOverview(){
   ]);
   const attention=[];
   if(!accounts.length) attention.push(["No Muse account connected","Import an account before clients send chat requests.","accounts","Add account"]);
-  if(!s.authRequired) attention.push(["API auth is open","Create an API key before exposing the gateway beyond localhost.","keys","Create key"]);
+  if(!s.authRequired) attention.push(["API auth is open","Create an API key before exposing the gateway beyond localhost.","connect","Create key"]);
   for(const a of accounts) if(a.error) attention.push(["Account needs attention: "+(a.label||a.id),a.error,"accounts","Review"]);
   if(lowest!==null&&lowest<=5&&!extraTotal) attention.push(["Weekly quota nearly exhausted","Lowest account has "+Math.round(lowest)+"% left and no additional tokens.","accounts","Review accounts"]);
   $("overview-attention").innerHTML=attention.map(([t,d,view,label])=>`<div class="notice warn" style="margin:0"><strong>${esc(t)}</strong><br>${esc(d)} <button class="ghost small" data-goto="${view}">${esc(label)}</button></div>`).join("");

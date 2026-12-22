@@ -74,10 +74,21 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /data-settings-section="behavior"/);
       assert.match(body, /data-settings-panel="backup"/);
       assert.match(body, /id="settings-revert"/);
+      assert.match(body, /id="settings-toggle"/);
+      assert.match(body, /id="view-connect"/);
+      assert.match(body, /data-view="connect"/);
+      assert.match(body, /id="connect-agents"/);
+      assert.match(body, /id="connect-openai"/);
+      assert.match(body, /id="connect-base-url"/);
+      assert.match(body, /id="connect-model"/);
+      assert.equal(body.includes("id=\"view-keys\""), false, "API key management lives inside Connect OpenAI API");
       assert.equal(body.includes("settings-jump"), false, "settings uses the sidebar submenu");
       assert.ok(body.indexOf("id=\"default-password-warning\"") > body.indexOf("id=\"password-card\""), "default-password warning lives in Admin access");
       assert.equal(body.includes("goto-settings"), false);
     }
+    const connectPage = await fetch(`${url}/admin/connect`, { headers: { Accept: "text/html" } });
+    assert.equal(connectPage.status, 200);
+    assert.match(await connectPage.text(), /id="view-connect"/);
     assert.equal(requestLog.size, 0, "dashboard/admin requests are not added to the request log");
 
     const unauth = await fetch(`${url}/admin/status`);
