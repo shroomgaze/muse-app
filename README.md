@@ -59,8 +59,8 @@
 ```bash
 npm install -g muse-app
 muse-app
-# The local gateway starts in the background and the setup dashboard opens.
-# Connect your Muse account there, then configure a harness.
+# The local gateway starts in the background and the dashboard opens.
+# First visit shows the setup wizard; connect Muse, then configure a harness.
 muse-app ask "Say hello in one sentence"
 ```
 
@@ -122,7 +122,7 @@ Rule of thumb:
 
 | Frontend | Install | Then |
 |---|---|---|
-| Gateway and CLI | `npm install -g muse-app` | Run `muse-app` to open setup, or `muse-app ask "…"` for CLI use |
+| Gateway and CLI | `npm install -g muse-app` | Run `muse-app` to start the gateway and open the dashboard setup wizard, or `muse-app ask "…"` for CLI use |
 | Pi | `muse-app install pi` | `/login` in Pi, pick `muse-app/muse-spark-1.3` |
 | OpenCode | Manual gateway provider setup; see [`extensions/opencode/README.md`](extensions/opencode/README.md) | Start `muse-app serve`, then select `muse-app/muse-spark-1.3` |
 | Antigravity | `muse-app install antigravity` | Ask for `muse-worker`, or call `ask_muse` |

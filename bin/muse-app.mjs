@@ -37,7 +37,7 @@ Usage:
   muse-app models [--json]
   muse-app ask [prompt] [options]
   muse-app serve [--host HOST] [--port PORT] [--api-key KEY] [--admin-key KEY]
-  muse-app                       Start the background server and open setup
+  muse-app                       Start the background server and open dashboard
   muse-app serve --background   Run detached; logs to DATA_DIR/serve.log
   muse-app status | logs [--lines N] | stop | restart   Manage the server
   muse-app mcp            MCP stdio server (ask_muse, muse_quota) for MCP hosts

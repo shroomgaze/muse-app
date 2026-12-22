@@ -75,6 +75,7 @@ export async function serveBackground(flags = {}) {
           "",
           `  Gateway    ${url}/v1  (OpenAI-compatible, model ${DEFAULT_MODEL})`,
           `  Dashboard  ${url}/admin  (password: admin until changed in Settings)`,
+          "  Setup      Connect your Muse account, then select a harness integration.",
           `  Logs       ${LOG_FILE}  (muse-app logs)`,
           "",
           "  Stop: muse-app stop   Restart: muse-app restart   Status: muse-app status",

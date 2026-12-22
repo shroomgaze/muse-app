@@ -47,7 +47,10 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /Usage/); assert.match(body, /data:image\/webp/);
       assert.match(body, /API keys/);
       assert.equal(body.includes("super-secret-admin"), false);
-      assert.equal(/https?:\/\//.test(body), false, "dashboard has no external resources");
+      assert.deepEqual([...body.matchAll(/https?:\/\//g)].map((m) => m[0]), ["http://"], "only the local OpenCode gateway URL is embedded");
+      assert.match(body, /data-setup-step="welcome"/);
+      assert.match(body, /Connect your Muse account/);
+      assert.match(body, /Connect an agent/);
     }
     assert.equal(requestLog.size, 0, "dashboard/admin requests are not added to the request log");
 
