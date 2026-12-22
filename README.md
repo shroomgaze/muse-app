@@ -400,7 +400,7 @@ Clients that send an explicit session id (`x-session-id` / `x-conversation-id` h
 
 Agent harnesses also fire auxiliary one-shot calls (chat titles, memory extraction, evaluation) alongside the main tool conversation; each is a separate conversation, so each briefly gets its own side chat. Structured-output no-tool calls are never cached and their side chat is deleted immediately after the reply; other no-tool calls use a short cache TTL (`oneshotTtlMs` setting, default 60s, `0` = delete immediately) instead of the full thread TTL, while the main tool conversation stays cached.
 
-Side chats do not accumulate: at most `threadCacheMax` (default 24) exist at once, each is deleted after the TTL, on eviction, or on shutdown, and failed deletions are retried by a periodic cleanup sweep. Every created session id is also recorded in the SQLite session ledger before the first message is sent and removed only after deletion succeeds, so chats orphaned by a gateway crash are swept on the next start instead of piling up in your Muse chat list. Enable the `keepThreads` setting to opt out of deletion entirely (debugging).
+Side chats do not accumulate: at most `threadCacheMax` (default 24) exist at once, each is deleted after the idle TTL, on eviction, or on shutdown, and failed deletions are retried by a periodic cleanup sweep. Every created session id is also recorded in the SQLite session ledger before the first message is sent, with its owning account, last-used time, and delete state/attempts, and removed only after deletion succeeds, so chats orphaned by a gateway crash are swept on the next start instead of piling up in your Muse chat list. Staleness is idle time, so a long conversation used a minute ago is never swept. On `serve`, enabled accounts are pre-connected in the background so the first request does not pay token, VM wake, WebSocket, and handshake latency. Enable the `keepThreads` setting to opt out of deletion entirely (debugging).
 
 In multi-account mode the CLI disables the thread cache because the next request may be routed to a different account.
 
@@ -576,7 +576,7 @@ if you also want the saved login and database gone.
 npm test
 ```
 
-Offline tests use Node's test runner (108 tests) and cover the contract fixtures, core import boundary, cookie parsing, schema validation, reply parsing, prompt serialization, read-only tools, repair loops, thread cache and session acceptance, streaming, Chat Completions and Responses endpoints, tool loops, multi-account routing, SQLite state, dashboard/admin API, MCP server, and install plans.
+Offline tests use Node's test runner (110 tests) and cover the contract fixtures, core import boundary, cookie parsing, schema validation, reply parsing, prompt serialization, read-only tools, repair loops, thread cache and session acceptance, streaming, Chat Completions and Responses endpoints, tool loops, multi-account routing, SQLite state, dashboard/admin API, MCP server, and install plans.
 
 An opt-in live acceptance script runs against your saved login:
 

@@ -171,6 +171,67 @@ select{font:inherit;color:var(--text);background:var(--inset);border:1px solid v
 .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px}.controls input{width:auto;min-width:210px}.controls .spacer{flex:1}
 .table-wrap{overflow-x:auto}table{min-width:620px}
 @media(max-width:780px){#app{grid-template-columns:minmax(0,1fr)}aside,main,nav{min-width:0}aside{gap:8px;padding:14px}aside .brand{width:100%}nav{display:flex;overflow-x:auto;width:100%;padding-bottom:2px}nav button{flex:none}aside .foot{display:flex;align-items:center;gap:12px;width:100%;padding:8px 0 0}aside .foot button{width:auto;margin:0}main{padding:22px 14px 40px}.card{padding:18px}.controls input{min-width:0;flex:1}}
+
+/* polish pass: hierarchy, motion, density, responsive behaviour */
+:root{--radius:14px;--shadow:0 1px 2px rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.10)}
+@media (prefers-color-scheme:light){:root{--shadow:0 1px 2px rgba(20,22,28,.05),0 10px 28px rgba(20,22,28,.06)}}
+.card{box-shadow:var(--shadow)}
+main{max-width:1120px;padding:38px 44px 64px}
+main h1{font-size:28px;line-height:1.15}
+main .sub{margin-bottom:26px}
+.view{animation:view-in 180ms var(--ease-out)}
+.view>*{animation:none}
+@keyframes view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.view[aria-busy="true"]{opacity:1;pointer-events:auto}
+.view[aria-busy="true"]::before{content:"";display:block;height:2px;border-radius:2px;margin:-12px 0 10px;background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:200% 100%;animation:loading 1s linear infinite}
+@keyframes loading{from{background-position:200% 0}to{background-position:-200% 0}}
+#stats,#usage-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:980px){#stats,#usage-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){#stats,#usage-stats{grid-template-columns:1fr 1fr;gap:10px}.stat{padding:16px}.stat .v{font-size:24px}}
+.stat .v{font-size:28px;margin:5px 0 2px}.stat .d{line-height:1.4}
+aside{padding:22px 14px}aside .brand{padding:2px 8px 18px}nav{display:grid;gap:2px}
+nav button{padding:8px 10px;border-radius:9px}
+nav button.active{box-shadow:inset 0 0 0 1px var(--border)}
+button:hover{opacity:1}
+@media(hover:hover) and (pointer:fine){button:not(.ghost):not(.danger):hover{filter:brightness(1.06)}}
+select{min-height:38px;transition:border-color 160ms ease,box-shadow 160ms ease}
+select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.22)}
+input[type=checkbox]:not(.switch input){appearance:auto;width:17px;height:17px;accent-color:var(--accent);padding:0;flex:none}
+input[type=checkbox]:not(.switch input)::after{display:none}
+.tabs{display:inline-flex;gap:2px;padding:3px;background:var(--surface-2);border:1px solid var(--border);border-radius:11px}
+.tabs button{border:0;border-radius:8px;padding:6px 14px;background:transparent}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--text);border-color:transparent;box-shadow:0 1px 4px rgba(0,0,0,.16)}
+details.card summary{display:flex;align-items:center;justify-content:space-between;gap:16px}
+details.card summary::after{content:"›";float:none;font-size:20px;line-height:1;transition:transform 180ms var(--ease-out)}
+details.card[open] summary::after{content:"›";transform:rotate(90deg)}
+.modal-backdrop{background:rgba(5,6,9,.52);backdrop-filter:blur(6px);animation:fade-in 160ms ease}
+.modal{animation:modal-in 220ms var(--ease-out);border-radius:18px}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+@keyframes modal-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+#toast{display:flex;align-items:center;gap:12px;padding-right:10px}
+#toast button{padding:2px 7px;border-radius:7px;background:transparent;color:inherit;opacity:.65}
+#toast button:hover{opacity:1;background:var(--surface)}
+.empty{border:1px dashed var(--border-strong);border-radius:12px;background:var(--inset)}
+.table-wrap{border:1px solid var(--border);border-radius:11px;overflow:auto;scrollbar-width:thin}
+.table-wrap table{min-width:620px}
+.table-wrap th{position:sticky;top:0;background:var(--surface);z-index:1}
+td:first-child,th:first-child{padding-left:14px}td:last-child,th:last-child{padding-right:14px}
+.chart{border-bottom:1px solid var(--border-strong);padding-bottom:0}
+.chart .fill{max-width:34px}
+.breakdown .row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.settings-group{font-size:15px;margin:26px 0 2px;padding-top:20px;border-top:1px solid var(--border)}
+.settings-group:first-of-type{border-top:0;padding-top:0}
+#settings-card input[type=number]{max-width:280px}
+.settings-savebar{position:sticky;bottom:14px;display:flex;align-items:center;gap:12px;margin-top:24px;padding:12px 14px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+#auth .row input{flex:1;min-width:0}
+.row{flex-wrap:wrap}.row.spread{flex-wrap:nowrap}
+@media(max-width:780px){
+  aside{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);border-right:0;border-bottom:1px solid var(--border)}
+  aside .brand{padding-bottom:8px}nav{display:flex}main{padding:24px 14px 44px}
+  .controls>*{flex:1 1 auto}.controls input{min-width:160px}
+  #toast{left:14px;right:14px;bottom:14px;max-width:none}
+  .modal{padding:20px}.settings-savebar{bottom:10px}
+}
 </style>
 </head>
 <body>
@@ -319,7 +380,8 @@ const num = (n) => Number(n || 0).toLocaleString();
 const fmtMs=(ms)=>ms==null||!Number.isFinite(ms)?"—":ms>=1000?(ms/1000).toFixed(1)+" s":Math.round(ms)+" ms";
 const compact = (n) => Intl.NumberFormat("en", {notation:"compact", maximumFractionDigits:1}).format(Number(n || 0));
 let toastTimer;
-function toast(msg,type=""){ const t=$("toast"); t.textContent=msg; t.className="show"+(type?" "+type:""); t.setAttribute("role",type==="err"?"alert":"status");
+function toast(msg,type=""){ const t=$("toast"); t.innerHTML="<span>"+esc(msg)+"</span><button type=\"button\" aria-label=\"Dismiss\">×</button>"; t.className="show"+(type?" "+type:""); t.setAttribute("role",type==="err"?"alert":"status");
+  t.querySelector("button").onclick=()=>t.classList.remove("show");
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>{t.classList.remove("show");},type==="err"?5200:2600); }
 async function api(path, opts={}){
   const res = await fetch(path, { headers:{"Content-Type":"application/json","Accept":"application/json"}, ...opts });
@@ -408,8 +470,8 @@ function confirmAction(title,message,confirmLabel="Confirm"){
   return new Promise((resolve)=>{
     const root=$("modal-root");
     root.innerHTML=`<div class="modal-backdrop"><div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title"><h2 id="modal-title">${esc(title)}</h2><p>${esc(message)}</p><div class="actions"><button class="ghost" data-modal="cancel">Cancel</button><button class="danger-solid" data-modal="ok">${esc(confirmLabel)}</button></div></div></div>`;
-    const done=(value)=>{ root.innerHTML=""; document.removeEventListener("keydown",onKey); resolve(value); };
-    const onKey=(e)=>{ if(e.key==="Escape") done(false); };
+    const previous=document.activeElement; const done=(value)=>{ root.innerHTML=""; document.removeEventListener("keydown",onKey); previous?.focus?.(); resolve(value); };
+    const onKey=(e)=>{ if(e.key==="Escape") done(false); if(e.key==="Tab"){ const items=[...root.querySelectorAll("button,input")]; const first=items[0],last=items[items.length-1]; if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();} else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();} } };
     document.addEventListener("keydown",onKey);
     root.querySelector('[data-modal="cancel"]').onclick=()=>done(false);
     root.querySelector('[data-modal="ok"]').onclick=()=>done(true);
@@ -421,7 +483,7 @@ function promptAction(title,label,value=""){
   return new Promise((resolve)=>{
     const root=$("modal-root");
     root.innerHTML=`<div class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><h2 id="modal-title">${esc(title)}</h2><label for="modal-input">${esc(label)}</label><input id="modal-input" value="${esc(value)}"><div class="actions"><button class="ghost" data-modal="cancel">Cancel</button><button data-modal="ok">Save</button></div></div></div>`;
-    const done=(v)=>{root.innerHTML="";document.removeEventListener("keydown",onKey);resolve(v);};
+    const previous=document.activeElement; const done=(v)=>{root.innerHTML="";document.removeEventListener("keydown",onKey);previous?.focus?.();resolve(v);};
     const onKey=(e)=>{if(e.key==="Escape")done(null); if(e.key==="Enter")done($("modal-input").value);};
     document.addEventListener("keydown",onKey);
     root.querySelector('[data-modal="cancel"]').onclick=()=>done(null);
@@ -434,6 +496,8 @@ function table(cols, rows, empty){
   return "<div class=\"table-wrap\"><table><thead><tr>"+cols.map(c=>"<th>"+esc(c)+"</th>").join("")+"</tr></thead><tbody>"+rows.join("")+"</tbody></table></div>";
 }
 const fmtTime = (v) => v ? new Date(v).toLocaleString() : "—";
+const fmtRelative=(v)=>{if(!v)return "—";const s=Math.round((Date.now()-new Date(v).getTime())/1000);if(s<45)return "just now";const m=Math.round(s/60);if(m<60)return m+" min ago";const h=Math.round(m/60);if(h<24)return h+"h ago";return Math.round(h/24)+"d ago";};
+const fmtPercent=(r)=>r==null?"—":r>0&&r<0.01?"<1%":Math.round(r*100)+"%";
 function statCards(cards){
   return cards.map(([k,v,d])=>
     `<div class="card stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join("");
@@ -448,12 +512,12 @@ async function loadOverview(){
   const extraTotal=quotas.reduce((sum,q)=>sum+(q.additionalTokens||0),0);
   const lowest=quotas.length?Math.min(...quotas.map(q=>q.remainingPercent??100)):null;
   const checked=quotas.map(q=>q.checkedAt).filter(Boolean).sort().pop();
-  $("quota-freshness").textContent=checked?"Quota last checked "+fmtTime(checked)+".":"Quota has not been checked yet.";
+  $("quota-freshness").textContent=checked?"Quota checked "+fmtRelative(checked)+" ("+fmtTime(checked)+").":"Quota has not been checked yet.";
   $("stats").innerHTML=statCards([
     ["Requests today",num(u?.today.requests),num(u?.today.tokens)+" tokens estimated"],
-    ["Errors (14d)",num(u?.totals.errors),u?.totals.requests?Math.round(u.totals.errors/u.totals.requests*100)+"% of requests":"no requests yet"],
+    ["Errors (14d)",num(u?.totals.errors),u?.totals.requests?fmtPercent(u.totals.errors/u.totals.requests)+" of requests":"no requests yet"],
     ["Avg latency (14d)",u?.totals.requests?fmtMs(u.totals.avgMs):"—",num(u?.totals.cached)+" cached-chat turns"],
-    ["Lowest weekly quota",lowest===null?"—":Math.round(lowest)+"% left",extraTotal?"+"+compact(extraTotal)+" additional tokens":"no additional tokens"],
+    ["Weekly quota left",lowest===null?"—":Math.round(lowest)+"% left",extraTotal?"+"+compact(extraTotal)+" extra tokens":"no additional tokens"],
   ]);
   const attention=[];
   if(!accounts.length) attention.push(["No Muse account connected","Import an account before clients send chat requests.","accounts","Add account"]);
@@ -472,7 +536,7 @@ async function loadOverview(){
   $("overview-accounts").innerHTML=accounts.length?`<div class="account-summary">`+accounts.map(a=>{
     const q=a.quota,left=q?.remainingPercent;
     const status=a.error?"error":a.enabled===false?"disabled":a.coolingDown?"cooling down":a.connected?"connected":"saved";
-    return `<div class="item"><span><strong>${esc(a.label||a.id)}</strong><br><span class="small-text">${esc(status)}${a.lastUsed?" · last used "+esc(fmtTime(a.lastUsed)):""}</span></span><span style="text-align:right"><strong>${left==null?"—":Math.round(left)+"%"}</strong><br><span class="small-text">weekly left</span></span></div>`;
+    return `<div class="item"><span><strong>${esc(a.label||a.id)}</strong><br><span class="small-text">${esc(status)}${a.lastUsed?" · last used "+esc(fmtRelative(a.lastUsed)):""}</span></span><span style="text-align:right"><strong>${left==null?"—":Math.round(left)+"%"}</strong><br><span class="small-text">weekly left</span></span></div>`;
   }).join("")+`</div>`:emptyState("No accounts yet","Import from your browser to start serving requests.");
   if(!accounts.length||!s.authRequired) $("connect-card").open=true;
 }
@@ -505,7 +569,7 @@ function accountStatus(a){
 function renderAccounts(el, accounts, deletable){
   el.innerHTML=table(["Account","Status","Quota usage","Last used",deletable?"Actions":""].filter(Boolean),(accounts||[]).map(a=>
     `<tr><td><strong>${esc(a.label||a.id)}</strong><br><span class="small-text">${esc(a.id)}${a.error?" · "+esc(a.error):""}</span></td>`+
-    `<td>${accountStatus(a)}</td><td>${quotaCell(a)}</td><td>${a.lastUsed?esc(fmtTime(a.lastUsed)):"—"}<br><span class="small-text">${num(a.useCount)} uses this run</span></td>`+
+    `<td>${accountStatus(a)}</td><td>${quotaCell(a)}</td><td title="${esc(fmtTime(a.lastUsed))}">${a.lastUsed?esc(fmtRelative(a.lastUsed)):"—"}<br><span class="small-text">${num(a.useCount)} uses this run</span></td>`+
     (deletable?`<td style="text-align:right;white-space:nowrap"><button class="ghost small" data-account-action="rename" data-id="${esc(a.id)}" data-label="${esc(a.label||a.id)}">Rename</button><button class="ghost small" data-account-action="toggle" data-id="${esc(a.id)}" data-enabled="${a.enabled!==false}">${a.enabled===false?"Enable":"Disable"}</button><button class="ghost small" data-account-action="revalidate" data-id="${esc(a.id)}">Revalidate</button><button class="danger small" data-del-account="${esc(a.id)}">Remove</button></td>`:"")+"</tr>"),
     emptyState("No accounts yet","Import from your browser above, paste a cookie, or run muse-app login. Chat requests fail until an account exists."));
 }
@@ -580,9 +644,9 @@ async function loadUsage(){
   $("usage-updated").textContent="Updated "+new Date().toLocaleTimeString();
   $("usage-stats").innerHTML=statCards([
     ["Requests",num(u.totals.requests),num(u.totals.promptTokens+u.totals.completionTokens)+" tokens estimated"],
-    ["Error rate",u.totals.requests?Math.round((u.totals.errorRate||0)*100)+"%":"—",num(u.totals.errors)+" errors"],
+    ["Error rate",u.totals.requests?fmtPercent(u.totals.errorRate||0):"—",num(u.totals.errors)+" errors"],
     ["Latency p50 / p95",u.totals.requests?fmtMs(u.totals.p50Ms)+" / "+fmtMs(u.totals.p95Ms):"—","average "+fmtMs(u.totals.avgMs)],
-    ["Cache hit rate",u.totals.requests?Math.round((u.totals.cacheRate||0)*100)+"%":"—",num(u.totals.cached)+" cached-chat turns"],
+    ["Cache hit rate",u.totals.requests?fmtPercent(u.totals.cacheRate||0):"—",num(u.totals.cached)+" cached-chat turns"],
   ]);
   const max=Math.max(1,...u.daily.map(d=>d.requests));
   $("usage-chart").innerHTML=u.daily.map(d=>`<div class="col" title="${esc(d.day)}: ${num(d.requests)} requests, ${num(d.tokens)} tokens"><div class="fill" style="height:${Math.max(3,Math.round(d.requests/max*100))}%"></div><div class="lab">${esc(d.day.slice(5))}</div></div>`).join("");
@@ -600,8 +664,8 @@ document.querySelectorAll("[data-activity-tab]").forEach(btn=>btn.onclick=()=>{
 });
 async function loadSessions(){
   const r = await api("/admin/api/sessions");
-  $("sessions-table").innerHTML = table(["Session","Created","Age",""], r.data.map(s=>
-    `<tr><td class="mono">${esc(s.id)}</td><td>${esc(fmtTime(s.createdAt))}</td><td>${esc(Math.max(0,Math.round((Date.now()-s.createdAt)/60000))+" min")}</td>`+
+  $("sessions-table").innerHTML = table(["Session","Account","State","Last used","Delete attempts",""], r.data.map(s=>
+    `<tr><td class="mono" title="${esc(s.id)}">${esc(String(s.id).slice(0,8))}…</td><td>${esc(s.accountId||"—")}</td><td><span class="pill ${s.state==="delete_failed"?"bad":"dim"}">${esc((s.state||"active").replaceAll("_"," "))}</span>${s.lastError?`<br><span class="small-text">${esc(s.lastError)}</span>`:""}</td><td title="${esc(fmtTime(s.lastUsedAt||s.createdAt))}">${esc(fmtRelative(s.lastUsedAt||s.createdAt))}</td><td>${num(s.deleteAttempts)}</td>`+
     `<td style="text-align:right"><button class="danger small" data-del-session="${esc(s.id)}">Delete chat</button></td></tr>`),
     emptyState("No side chats right now", "Chats appear here while a conversation is cached, then clean themselves up."));
 }
@@ -695,7 +759,7 @@ async function loadSettings(){
   } else $("diagnostics").textContent="Diagnostics unavailable.";
   let html="<strong>Gateway behavior</strong><p class=\"hint\">Empty fields use the default. Changes apply to new requests unless marked restart-required.</p>";
   for(const group of ["Sessions","Streaming","Limits"]){
-    html+=`<h2 style="font-size:15px;margin:22px 0 4px">${group}</h2>`;
+    html+=`<h2 class="settings-group">${group}</h2>`;
     for(const [key,type,title,desc,,factor,unit] of SETTING_FIELDS.filter(f=>f[4]===group)){
       const rule=schema[key]||{}, stored=settings[key], effective=stored??rule.default;
       const meta=(stored===undefined?"Default":"Custom")+(rule.restart?" · restart required":"");
@@ -707,9 +771,9 @@ async function loadSettings(){
       }
     }
   }
-  html+='<button id="settings-save" style="margin-top:20px">Save settings</button> <span class="small-text" id="settings-dirty"></span>';
+  html+='<div class="settings-savebar"><button id="settings-save">Save settings</button><span class="small-text" id="settings-dirty">No unsaved changes</span></div>';
   $("settings-card").innerHTML=html;
-  const updateDirty=()=>{$("settings-dirty").textContent=settingsDirty()?"Unsaved changes":"";};
+  const updateDirty=()=>{$("settings-dirty").textContent=settingsDirty()?"Unsaved changes":"No unsaved changes";};
   document.querySelectorAll("[data-setting]").forEach(el=>el.addEventListener("input",updateDirty));
   $("settings-save").onclick=async(e)=>{
     const patch={};

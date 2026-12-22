@@ -204,3 +204,23 @@ test("Gateway admin requires login without MUSE_APP_ADMIN_KEY and pools expose a
     await new Promise((resolve) => started.server.close(resolve));
   }
 });
+
+test("AccountPool warmup pre-connects enabled accounts only", async () => {
+  const connected = [];
+  const pool = new AccountPool({
+    accounts: [
+      { id: "on", cookie: "hatch_sess=on" },
+      { id: "off", cookie: "hatch_sess=off", enabled: false },
+    ],
+    connect: async ({ cookie, signal }) => {
+      assert.equal(signal, undefined, "shared connect inherits no caller signal");
+      connected.push(cookie);
+      return { cookie, closed: false };
+    },
+  });
+  await pool.warmup();
+  assert.deepEqual(connected, ["hatch_sess=on"]);
+  assert.equal(pool.describe().find((a) => a.id === "on").connected, true);
+  assert.equal((await pool.getGateway()).cookie, "hatch_sess=on");
+  assert.equal(connected.length, 1, "warm gateway is reused, not reconnected");
+});

@@ -55,6 +55,16 @@ export function openDb(dataDir = defaultDataDir()) {
   db.exec(SCHEMA);
   const keyCols = db.prepare("PRAGMA table_info(api_keys)").all().map((c) => c.name);
   if (!keyCols.includes("expires_at")) db.exec("ALTER TABLE api_keys ADD COLUMN expires_at TEXT");
+  const sessionCols = db.prepare("PRAGMA table_info(sessions)").all().map((c) => c.name);
+  const sessionMigrations = {
+    account_id: "ALTER TABLE sessions ADD COLUMN account_id TEXT",
+    state: "ALTER TABLE sessions ADD COLUMN state TEXT NOT NULL DEFAULT 'active'",
+    last_used_at: "ALTER TABLE sessions ADD COLUMN last_used_at INTEGER",
+    delete_attempts: "ALTER TABLE sessions ADD COLUMN delete_attempts INTEGER NOT NULL DEFAULT 0",
+    last_error: "ALTER TABLE sessions ADD COLUMN last_error TEXT",
+  };
+  for (const [col, sql] of Object.entries(sessionMigrations)) if (!sessionCols.includes(col)) db.exec(sql);
+  db.exec("UPDATE sessions SET last_used_at = created_at WHERE last_used_at IS NULL");
   try { chmodSync(file, 0o600); } catch { /* ignore */ }
   migrateJson(db, dataDir);
   cache.set(file, db);

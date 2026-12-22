@@ -260,7 +260,7 @@ export function startGateway(options = {}) {
     return gateway;
   };
   const runPinned = (sessionKey, fn) => sessions.runPinned(sessionKey, fn);
-  const onSession = (sessionId) => sessions.onSession(sessionId);
+  const onSession = (sessionId, meta) => sessions.onSession(sessionId, meta);
   const cleanupSessions = () => sessions.sweep(resolveForSweep);
   sessions.start(resolveForSweep);
 

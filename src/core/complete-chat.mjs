@@ -99,7 +99,7 @@ export async function completeChat(options) {
 
   const sessionId = options.sessionId ?? cacheHit?.sessionId ?? randomUUID();
   // Record before sending so a crash mid-turn still leaves a cleanup trail.
-  try { options.onSession?.(sessionId); } catch { /* ignore */ }
+  try { options.onSession?.(sessionId, { accountId: gateway.accountId ?? null }); } catch { /* ignore */ }
   let baseline = options.baseline ?? cacheHit?.baselineSeq ?? 0;
   let rawReply = "";
   let finalParsed;

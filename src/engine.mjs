@@ -74,7 +74,7 @@ export function createEngine(options = {}) {
       ...coreEnvOptions(),
       onTextDelta,
       onStatus,
-      onSession: (id) => sessions.onSession(id),
+      onSession: (id, meta) => sessions.onSession(id, meta),
       signal,
       sessionKey,
     }));

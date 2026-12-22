@@ -122,8 +122,11 @@ export class AccountPool {
         if (state.gateway?.closed) state.gateway = null;
         if (!state.gateway) {
           if (!state.connecting) {
+            // Singleflight connect is shared by concurrent requests, so it
+            // must not inherit one caller's abort signal: that client
+            // disconnecting would otherwise cancel everyone else's connect.
             state.connecting = Promise.resolve()
-              .then(() => this.connect({ cookie: state.cookie, signal, log: this.log }))
+              .then(() => this.connect({ cookie: state.cookie, log: this.log }))
               .then((gateway) => {
                 state.gateway = gateway;
                 state.error = null;
@@ -151,6 +154,29 @@ export class AccountPool {
         // Auth failures on one account should not block other accounts; try the next one.
       }
     }
+  }
+
+  /** Pre-connect enabled accounts so the first request does not pay
+   * token + VM wake + WebSocket + Noise handshake latency. Best effort:
+   * failures land in state.error/cooldown exactly like a lazy connect. */
+  async warmup() {
+    const enabled = this.states.filter((s) => s.enabled);
+    await Promise.allSettled(enabled.map(async (state) => {
+      if (state.gateway && !state.gateway.closed) return;
+      if (!state.connecting) {
+        state.connecting = Promise.resolve()
+          .then(() => this.connect({ cookie: state.cookie, log: this.log }))
+          .then((gateway) => {
+            state.gateway = gateway;
+            state.error = null;
+            try { gateway.accountId = state.id; gateway.accountLabel = state.label; } catch { /* ignore */ }
+            return gateway;
+          })
+          .catch((e) => { state.error = e?.message ?? String(e); state.cooldownUntil = this.now() + this.cooldownMs; throw e; })
+          .finally(() => { state.connecting = null; });
+      }
+      await state.connecting;
+    }));
   }
 
   async refreshQuota(id) {

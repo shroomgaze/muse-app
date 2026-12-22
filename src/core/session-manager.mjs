@@ -31,8 +31,12 @@ export class SessionManager {
   }
 
   /** Record a session before first use so a crash leaves a cleanup trail. */
-  onSession(sessionId) {
-    if (this.shouldDelete()) this.ledger?.add(sessionId);
+  onSession(sessionId, meta = {}) {
+    if (this.shouldDelete()) this.ledger?.add(sessionId, meta);
+  }
+
+  touch(sessionId, meta = {}) {
+    try { this.ledger?.touch?.(sessionId, meta); } catch { /* best effort */ }
   }
 
   async attemptDelete(sessionId, gateway = this.lastGateway) {
@@ -40,6 +44,7 @@ export class SessionManager {
     if (!this.shouldDelete()) { this.ledger?.remove(sessionId); return true; }
     if (!gateway || typeof gateway.deleteSession !== "function") {
       this.pendingDeletes.set(sessionId, (this.pendingDeletes.get(sessionId) ?? 0) + 1);
+      try { this.ledger?.markDeleteFailed?.(sessionId, "no gateway available"); } catch { /* ignore */ }
       return false;
     }
     try {
@@ -48,8 +53,9 @@ export class SessionManager {
       this.pendingDeletes.delete(sessionId);
       this.ledger?.remove(sessionId);
       return true;
-    } catch {
+    } catch (e) {
       this.pendingDeletes.set(sessionId, (this.pendingDeletes.get(sessionId) ?? 0) + 1);
+      try { this.ledger?.markDeleteFailed?.(sessionId, e); } catch { /* ignore */ }
       return false;
     }
   }
@@ -67,6 +73,9 @@ export class SessionManager {
     for (const sessionId of result?.evictedSessions ?? []) this.deleteSession(sessionId, gateway);
     if ((!this.threadCache || result?.ephemeral) && this.shouldDelete() && result?.sessionId) {
       this.deleteSession(result.sessionId, gateway);
+    } else if (result?.sessionId) {
+      // Cached chats stay alive: record use so staleness means idle.
+      this.touch(result.sessionId, { accountId: gateway?.accountId ?? null });
     }
   }
 

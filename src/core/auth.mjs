@@ -107,17 +107,19 @@ export async function wakeVm(cookie, access, vmId, retryCount = 0, { signal } = 
   if (!res.ok) throw new MuseHttpError(res.status, `Muse wake failed: HTTP ${res.status}`);
 }
 
-let tokenCache = { cookie: "", access: "", at: 0 };
+const tokenCache = new Map(); // cookie -> { access, at, pending }
 
 export async function accessTokenFor(cookie, { signal, force = false } = {}) {
-  if (!force && tokenCache.cookie === cookie && tokenCache.access && Date.now() - tokenCache.at < TOKEN_TTL_MS) {
-    return tokenCache.access;
-  }
-  const access = await fetchAccessToken(cookie, { signal });
-  tokenCache = { cookie, access, at: Date.now() };
-  return access;
+  const hit = tokenCache.get(cookie);
+  if (!force && hit?.access && Date.now() - hit.at < TOKEN_TTL_MS) return hit.access;
+  if (!force && hit?.pending) return hit.pending;
+  const pending = fetchAccessToken(cookie, { signal })
+    .then((access) => { tokenCache.set(cookie, { access, at: Date.now(), pending: null }); return access; })
+    .catch((e) => { if (tokenCache.get(cookie)?.pending === pending) tokenCache.delete(cookie); throw e; });
+  tokenCache.set(cookie, { access: hit?.access ?? "", at: hit?.at ?? 0, pending });
+  return pending;
 }
 
 export function clearTokenCache() {
-  tokenCache = { cookie: "", access: "", at: 0 };
+  tokenCache.clear();
 }

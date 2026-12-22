@@ -467,6 +467,7 @@ async function cmdServe(flags) {
     accounts = new AccountPool({ accounts: loaded.accounts, log: debug });
     getGateway = () => accounts.getGateway();
     void accounts.refreshQuota().catch(() => {});
+    void accounts.warmup().catch(() => {});
   } else {
     // No account yet (fresh install or after logout): still serve the
     // dashboard so the user can add one; chat requests fail with a clear

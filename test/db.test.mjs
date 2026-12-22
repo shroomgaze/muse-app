@@ -51,3 +51,22 @@ test("Accounts and usage persist in SQLite", async () => {
   assert.equal(removeDbAccount("default", db), true);
   assert.equal(listDbAccounts(db).length, 0);
 });
+
+test("Session ledger tracks account, idle staleness, and delete failures", () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-db-"));
+  const db = openDb(dir);
+  let now = 1_000_000;
+  const ledger = new DbSessionLedger({ db, now: () => now });
+  ledger.add("chat-1", { accountId: "main" });
+  now += 60 * 60 * 1000; // created an hour ago...
+  ledger.touch("chat-1"); // ...but used just now, so not stale
+  assert.equal(ledger.stale(10 * 60 * 1000).length, 0);
+  now += 11 * 60 * 1000;
+  assert.equal(ledger.stale(10 * 60 * 1000).length, 1, "idle past TTL is stale");
+  ledger.markDeleteFailed("chat-1", new Error("gateway closed"));
+  const row = ledger.list()[0];
+  assert.equal(row.accountId, "main");
+  assert.equal(row.state, "delete_failed");
+  assert.equal(row.deleteAttempts, 1);
+  assert.equal(row.lastError, "gateway closed");
+});
