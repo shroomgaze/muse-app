@@ -13,7 +13,7 @@
   and an <a href="https://platform.openai.com/docs/api-reference">OpenAI-compatible</a>
   gateway for every other harness and client —
   <a href="https://hermes-agent.nousresearch.com">Hermes</a>,
-  <a href="https://openbot.ai">OpenBot</a>,
+  <a href="https://openbot.run/">OpenBot</a>,
   <a href="https://openclaw.ai">OpenClaw</a>,
   <a href="https://cline.bot">Cline</a>,
   <a href="https://continue.dev">Continue</a>,
@@ -79,7 +79,7 @@ All five share the multi-account pool with quota-aware routing.
 
 Via the gateway (OpenAI-compatible, base URL `http://127.0.0.1:18765/v1`):
 [Hermes](https://hermes-agent.nousresearch.com),
-[OpenBot](https://openbot.ai), [OpenClaw](https://openclaw.ai),
+[OpenBot](https://openbot.run/), [OpenClaw](https://openclaw.ai),
 [Cline](https://cline.bot), [Continue](https://continue.dev),
 [Aider](https://aider.chat), [Open WebUI](https://openwebui.com),
 [LibreChat](https://www.librechat.ai), and any other OpenAI client.
