@@ -320,6 +320,7 @@ td:first-child,th:first-child{padding-left:14px}td:last-child,th:last-child{padd
     </div>
   </aside>
   <main>
+    <div class="row" style="justify-content:flex-end;margin:-10px 0 12px"><a class="ghost small" href="/admin/setup">Open setup wizard</a></div>
     <div id="default-password-warning" class="notice warn hidden" style="margin:0 0 20px">
       You're still using the default admin password. Anyone who can reach this page can sign in with <span class="mono">admin</span>.
       <button class="ghost" id="goto-settings" style="padding:0;color:inherit;text-decoration:underline">Change it in Settings</button>
@@ -972,7 +973,8 @@ $("goto-settings").onclick = () => switchView("settings");
 (async()=>{
   try{
     const me=await api("/admin/api/me");
-    if(localStorage.getItem("muse-app-setup-complete")!=="1"&&!me.passwordChangeRequired) await showSetup();
+    if(location.pathname==="/admin/setup"&&!me.passwordChangeRequired){localStorage.removeItem("muse-app-setup-complete");await showSetup();}
+    else if(localStorage.getItem("muse-app-setup-complete")!=="1"&&!me.passwordChangeRequired) await showSetup();
     else await enterApp();
   }catch{showAuth();}
 })();
