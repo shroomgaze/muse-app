@@ -2,7 +2,7 @@
 // In-process, no HTTP server: Pi session -> one Muse side chat, ledgered
 // before first use and deleted on expiry/eviction/shutdown.
 import { createAssistantMessageEventStream, createProvider, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
-import { findCookie, parseCookieInput, saveCookie } from "../../src/cookies.mjs";
+import { findCookie } from "../../src/cookies.mjs";
 import { DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_MAX_OUTPUT_TOKENS, MODEL_NAME } from "../../src/config.mjs";
 import { createEngine } from "../../src/engine.mjs";
 
@@ -161,34 +161,13 @@ function streamMuse(model, context, options = {}) {
 
 const museAuth = {
   apiKey: {
-    name: "Muse (muse.ai cookie)",
+    name: "Muse account (shared muse-app database)",
     check: async () => {
-      try { return findCookie() ? { type: "api_key", source: "muse.ai cookie" } : undefined; } catch { return undefined; }
+      try { return findCookie() ? { type: "api_key", source: "shared muse-app database" } : undefined; } catch { return undefined; }
     },
     resolve: async () => {
-      try { return findCookie() ? { auth: { apiKey: "cookie" }, source: "muse.ai cookie" } : undefined; } catch { return undefined; }
+      try { return findCookie() ? { auth: { apiKey: "cookie" }, source: "shared muse-app database" } : undefined; } catch { return undefined; }
     },
-  },
-  oauth: {
-    name: "Muse (muse.ai web login)",
-    loginLabel: "Paste your muse.ai cookie",
-    async login(interaction) {
-      const detected = (() => { try { return findCookie(); } catch { return undefined; } })();
-      interaction.notify({
-        type: "info",
-        message: detected
-          ? "A muse.ai login was found on this computer. Press Enter to use it, or paste a fresh hatch_sess cookie."
-          : "Log in at muse.ai in your browser, then paste the hatch_sess cookie value (or the whole cookie header).",
-        links: [{ url: "https://muse.ai/", label: "muse.ai" }],
-      });
-      const pasted = (await interaction.prompt({ type: "secret", message: "muse.ai cookie (hatch_sess=...)" })).trim();
-      const cookie = pasted ? parseCookieInput(pasted) : detected;
-      if (!cookie) throw new Error("No Muse cookie provided");
-      saveCookie(cookie);
-      return { access: "cookie", refresh: "cookie", expires: Date.now() + 365 * 24 * 3600 * 1000 };
-    },
-    async refreshToken(credentials) { return credentials; },
-    getApiKey() { return "cookie"; },
   },
 };
 

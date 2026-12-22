@@ -18,12 +18,13 @@ pi install git:github.com/shroomgaze/muse-app
 pi install /path/to/muse-app/extensions/pi
 ```
 
-Then `/login` (or just be signed in at muse.ai in your browser; the
-cookie is detected) and pick the `muse-app/muse-spark-1.3` model.
-
-State and settings are shared with the gateway and CLI
-(`~/.config/muse-app`, `MUSE_APP_*` environment variables). Pi keeps its own
-in-process cache and session manager.
+The provider reads the Muse account saved in muse-app's SQLite database; no
+Pi `/login` step is needed. Sign in once with `muse-app login` or import the
+browser session in the admin dashboard, then select
+`muse-app/muse-spark-1.3` in Pi. Pi and the gateway share accounts, settings,
+and session state from `~/.config/muse-app` (or `MUSE_APP_*` overrides); Pi
+keeps its own in-process cache and session manager. Start Pi with the same
+`MUSE_APP_DATA_DIR` as the gateway when using a non-default data directory.
 
 ## Gateway endpoint (OpenAI-compatible)
 

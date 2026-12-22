@@ -7,6 +7,8 @@ import { planInstall, runInstall, writeOpenCodeConfig } from "../src/install.mjs
 
 test("install plans per harness", () => {
   assert.deepEqual(planInstall("pi").steps, [{ cmd: "pi", args: ["install", "git:github.com/shroomgaze/muse-app"] }]);
+  assert.match(planInstall("pi").notes[0], /shared SQLite database/);
+  assert.doesNotMatch(planInstall("pi").notes[0], /\/login/);
   assert.match(planInstall("pi", { local: true, root: "/repo" }).steps[0].args[1], /repo[\\/]extensions[\\/]pi/);
   assert.equal(planInstall("antigravity").steps[0].cmd, "agy");
   assert.match(planInstall("mcp").snippet, /ask_muse|muse-app/);

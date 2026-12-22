@@ -95,14 +95,17 @@ Pick one path to start; you can add the others later.
 | If you want to… | Choose | First step |
 |---|---|---|
 | Ask Muse from a terminal or script | **CLI** | `muse-app ask "Your question"` |
-| Use Muse as a model in Pi | **Pi** | Run `muse-app install pi`, then `/login` in Pi and select `muse-app/muse-spark-1.3` |
+| Use Muse as a model in Pi | **Pi** | Run `muse-app install pi`, sign in once with `muse-app login` (or import the browser session in the dashboard), then select `muse-app/muse-spark-1.3` |
 | Use Muse in OpenCode | **Gateway provider** | Run `muse-app` (or `muse-app serve`), then follow the [OpenCode gateway setup](extensions/opencode/README.md#gateway-endpoint-openai-compatible) |
 | Delegate a task to Muse from Antigravity | **Antigravity** | Run `muse-app install antigravity`, then ask for `muse-worker` or call `ask_muse` |
 | Connect another OpenAI-compatible app | **Gateway** | Point it at `http://127.0.0.1:18765/v1` with model `muse-spark-1.3` |
 
 The CLI and OpenAI-compatible gateway use the shared muse-app core. The gateway
 must be running for OpenCode and other endpoint clients. Pi can use its native
-extension without a gateway. Antigravity connects through MCP.
+extension without a gateway; it reads the Muse account from the shared SQLite
+database and does not need a separate Pi `/login`. Use the same
+`MUSE_APP_DATA_DIR` for Pi and the gateway when overriding the default path.
+Antigravity connects through MCP.
 
 ## Add another integration
 

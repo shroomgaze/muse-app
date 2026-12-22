@@ -16,7 +16,7 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
     case "pi":
       return {
         steps: [{ cmd: "pi", args: ["install", local ? join(root, "extensions/pi") : `git:${REPO}`] }],
-        notes: ["Then run /login in Pi and pick the muse-app/muse-spark-1.3 model."],
+        notes: ["Pi reads the account saved in muse-app's shared SQLite database; sign in once with `muse-app login` or import a browser session in the dashboard, then pick `muse-app/muse-spark-1.3` in Pi."],
       };
     case "antigravity":
     case "agy":
