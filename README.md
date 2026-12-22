@@ -2,7 +2,7 @@
   <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/mascot.webp" alt="muse-app mascot" width="420">
 </p>
 
-<h1 align="center">muse-app — Your Muse Agent, Everywhere</h1>
+<h1 align="center">Your Muse Agent, Everywhere</h1>
 
 <p align="center">
   <strong>Use your personal <a href="https://muse.ai">Muse</a> web agent in any harness.</strong><br>
