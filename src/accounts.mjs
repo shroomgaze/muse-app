@@ -108,6 +108,48 @@ export class AccountPool {
     return candidates[0];
   }
 
+  async #connectState(state) {
+    if (state.gateway?.closed) state.gateway = null;
+    if (!state.gateway) {
+      if (!state.connecting) {
+        // Singleflight connect is shared by concurrent requests, so it
+        // must not inherit one caller's abort signal: that client
+        // disconnecting would otherwise cancel everyone else's connect.
+        state.connecting = Promise.resolve()
+          .then(() => this.connect({ cookie: state.cookie, log: this.log }))
+          .then((gateway) => {
+            state.gateway = gateway;
+            state.error = null;
+            try { gateway.accountId = state.id; gateway.accountLabel = state.label; } catch { /* ignore */ }
+            return gateway;
+          })
+          .finally(() => { state.connecting = null; });
+      }
+      await state.connecting;
+    }
+    if (state.gateway?.closed) { state.gateway = null; return this.#connectState(state); }
+    state.lastUsed = this.now();
+    state.useCount++;
+    state.error = null;
+    return state.gateway;
+  }
+
+  /** Gateway for one specific account (thread-cache affinity). Throws when
+   * the account is unknown, disabled, cooling down, or fails to connect. */
+  async getGatewayForAccount(id) {
+    const state = this.states.find((s) => s.id === id);
+    if (!state) throw new Error(`Unknown Muse account: ${id}`);
+    if (!state.enabled) throw new Error(`Muse account is disabled: ${state.label}`);
+    try {
+      return await this.#connectState(state);
+    } catch (e) {
+      state.error = e?.message ?? String(e);
+      state.cooldownUntil = this.now() + this.cooldownMs;
+      state.gateway = null;
+      throw e;
+    }
+  }
+
   async getGateway(signal) {
     const exclude = new Set();
     let lastError;
@@ -119,32 +161,7 @@ export class AccountPool {
       }
       exclude.add(state.id);
       try {
-        if (state.gateway?.closed) state.gateway = null;
-        if (!state.gateway) {
-          if (!state.connecting) {
-            // Singleflight connect is shared by concurrent requests, so it
-            // must not inherit one caller's abort signal: that client
-            // disconnecting would otherwise cancel everyone else's connect.
-            state.connecting = Promise.resolve()
-              .then(() => this.connect({ cookie: state.cookie, log: this.log }))
-              .then((gateway) => {
-                state.gateway = gateway;
-                state.error = null;
-                try { gateway.accountId = state.id; gateway.accountLabel = state.label; } catch { /* ignore */ }
-                return gateway;
-              })
-              .finally(() => { state.connecting = null; });
-          }
-          await state.connecting;
-        }
-        if (state.gateway?.closed) {
-          state.gateway = null;
-          continue;
-        }
-        state.lastUsed = this.now();
-        state.useCount++;
-        state.error = null;
-        return state.gateway;
+        return await this.#connectState(state);
       } catch (e) {
         lastError = e;
         state.error = e?.message ?? String(e);
@@ -162,20 +179,8 @@ export class AccountPool {
   async warmup() {
     const enabled = this.states.filter((s) => s.enabled);
     await Promise.allSettled(enabled.map(async (state) => {
-      if (state.gateway && !state.gateway.closed) return;
-      if (!state.connecting) {
-        state.connecting = Promise.resolve()
-          .then(() => this.connect({ cookie: state.cookie, log: this.log }))
-          .then((gateway) => {
-            state.gateway = gateway;
-            state.error = null;
-            try { gateway.accountId = state.id; gateway.accountLabel = state.label; } catch { /* ignore */ }
-            return gateway;
-          })
-          .catch((e) => { state.error = e?.message ?? String(e); state.cooldownUntil = this.now() + this.cooldownMs; throw e; })
-          .finally(() => { state.connecting = null; });
-      }
-      await state.connecting;
+      try { await this.#connectState(state); }
+      catch (e) { state.error = e?.message ?? String(e); state.cooldownUntil = this.now() + this.cooldownMs; state.gateway = null; }
     }));
   }
 

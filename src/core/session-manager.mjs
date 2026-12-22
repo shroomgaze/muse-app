@@ -7,14 +7,17 @@
 // Exact-turn restore is the cache entry itself: prefix hash + baselineSeq.
 
 export class SessionManager {
-  constructor({ threadCache = null, ledger = null, shouldDelete = () => true, threadTtlMs = 10 * 60 * 1000 } = {}) {
+  constructor({ threadCache = null, ledger = null, shouldDelete = () => true, threadTtlMs = 10 * 60 * 1000, resolveAccountGateway = null, persistCache = false } = {}) {
     this.threadCache = threadCache;
     this.ledger = ledger;
     this.shouldDelete = shouldDelete;
     this.threadTtlMs = threadTtlMs;
+    this.resolveAccountGateway = resolveAccountGateway;
+    this.persistCache = persistCache;
     this.pendingDeletes = new Map(); // sessionId -> attempts
     this.sessionLocks = new Map(); // sessionKey -> promise chain
     this.timer = null;
+    this.heartbeatTimer = null;
     this.lastGateway = null;
   }
 
@@ -39,9 +42,18 @@ export class SessionManager {
     try { this.ledger?.touch?.(sessionId, meta); } catch { /* best effort */ }
   }
 
+  async gatewayFor(entry, fallback = this.lastGateway) {
+    if (entry?.accountId && this.resolveAccountGateway && fallback?.accountId !== entry.accountId) {
+      try { return await this.resolveAccountGateway(entry.accountId); } catch { return fallback; }
+    }
+    return fallback;
+  }
+
   async attemptDelete(sessionId, gateway = this.lastGateway) {
     if (!sessionId) return true;
     if (!this.shouldDelete()) { this.ledger?.remove(sessionId); return true; }
+    // Atomic claim: another live process may already be deleting this chat.
+    try { if (this.ledger?.claimDelete && !this.ledger.claimDelete(sessionId)) return true; } catch { /* claim is best effort */ }
     if (!gateway || typeof gateway.deleteSession !== "function") {
       this.pendingDeletes.set(sessionId, (this.pendingDeletes.get(sessionId) ?? 0) + 1);
       try { this.ledger?.markDeleteFailed?.(sessionId, "no gateway available"); } catch { /* ignore */ }
@@ -70,7 +82,14 @@ export class SessionManager {
    */
   finish(result, gateway) {
     if (gateway) this.lastGateway = gateway;
-    for (const sessionId of result?.evictedSessions ?? []) this.deleteSession(sessionId, gateway);
+    const evictedEntries = result?.evictedEntries ?? [];
+    const covered = new Set(evictedEntries.map((e) => e.sessionId));
+    for (const entry of evictedEntries) {
+      void this.gatewayFor(entry, gateway).then((gw) => this.deleteSession(entry.sessionId, gw));
+    }
+    for (const sessionId of result?.evictedSessions ?? []) {
+      if (!covered.has(sessionId)) this.deleteSession(sessionId, gateway);
+    }
     if ((!this.threadCache || result?.ephemeral) && this.shouldDelete() && result?.sessionId) {
       this.deleteSession(result.sessionId, gateway);
     } else if (result?.sessionId) {
@@ -82,7 +101,9 @@ export class SessionManager {
   /** Bounded cleanup sweep; resolveGateway supplies a gateway if none seen yet. */
   async sweep(resolveGateway) {
     if (this.threadCache) {
-      for (const sessionId of this.threadCache.prune()) await this.attemptDelete(sessionId);
+      for (const entry of this.threadCache.pruneEntries()) {
+        await this.attemptDelete(entry.sessionId, await this.gatewayFor(entry));
+      }
     }
     for (const sessionId of [...this.pendingDeletes.keys()]) {
       if ((this.pendingDeletes.get(sessionId) ?? 0) < 20) await this.attemptDelete(sessionId);
@@ -91,7 +112,7 @@ export class SessionManager {
       const active = this.threadCache?.entries;
       for (const row of this.ledger.stale(this.threadTtlMs)) {
         if (active?.has(row.id) || this.pendingDeletes.has(row.id)) continue;
-        const gateway = this.lastGateway ?? (resolveGateway ? await resolveGateway().catch(() => null) : null);
+        const gateway = await this.gatewayFor(row, this.lastGateway ?? (resolveGateway ? await resolveGateway().catch(() => null) : null));
         if (gateway) await this.attemptDelete(row.id, gateway);
       }
     }
@@ -101,22 +122,41 @@ export class SessionManager {
     if (this.timer) return;
     this.timer = setInterval(() => { void this.sweep(resolveGateway).catch(() => {}); }, intervalMs);
     this.timer?.unref?.();
+    this.ledger?.heartbeat?.();
+    this.heartbeatTimer = setInterval(() => this.ledger?.heartbeat?.(), 30_000);
+    this.heartbeatTimer?.unref?.();
     if (this.ledger) void this.sweep(resolveGateway).catch(() => {});
   }
 
   stop() {
     if (this.timer) clearInterval(this.timer);
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.timer = null;
+    this.heartbeatTimer = null;
   }
 
-  /** Delete every session this process owns: cached, pending, ledger rows. */
+  /**
+   * Shutdown: pending/uncached sessions are deleted. Cached sessions are
+   * kept (bounded, TTL'd, persisted) when persistCache is on so the next
+   * start restores exact-turn continuity; the next sweep deletes them
+   * once expired. Without persistence they are deleted here as before.
+   */
   async dispose() {
     this.stop();
+    const cached = this.threadCache ? [...this.threadCache.entries.values()] : [];
+    const cachedIds = new Set(cached.map((e) => e.sessionId));
+    const keep = this.persistCache && this.shouldDelete();
     const ids = new Set([
-      ...(this.threadCache ? this.threadCache.clear() : []),
+      ...(keep ? [] : cachedIds),
       ...this.pendingDeletes.keys(),
-      ...(this.ledger?.list() ?? []).filter((row) => row.pid === process.pid).map((row) => row.id),
+      ...(this.ledger?.list() ?? [])
+        .filter((row) => (row.ownerId ? row.ownerId === this.ledger.instanceId : row.pid === process.pid))
+        .filter((row) => !(keep && cachedIds.has(row.id)))
+        .map((row) => row.id),
     ]);
-    await Promise.allSettled([...ids].map((id) => this.attemptDelete(id)));
+    if (!keep) this.threadCache?.clear();
+    const byId = new Map(cached.map((e) => [e.sessionId, e]));
+    await Promise.allSettled([...ids].map(async (id) =>
+      this.attemptDelete(id, await this.gatewayFor(byId.get(id) ?? { accountId: null }))));
   }
 }

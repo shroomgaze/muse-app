@@ -152,7 +152,7 @@ test("acceptance: engine fresh hello end to end", async () => {
     );
     assert.equal(result.text, "hello");
     await engine.dispose();
-    assert.deepEqual(gw.deleted, [result.sessionId]);
+    assert.deepEqual(gw.deleted, [], "persisted cache keeps the chat for the next start");
   } finally {
     rmSync(dataDir, { recursive: true, force: true });
   }

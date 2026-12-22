@@ -238,22 +238,45 @@ export function startGateway(options = {}) {
   };
 
   const sessionLedger = options.sessionLedger ?? null;
+  const persistCache = Boolean(threadCache && sessionLedger?.bindCache && configBool("persistThreads", true));
+  if (persistCache) { try { sessionLedger.bindCache(threadCache); } catch { /* restore is best effort */ } }
   // Serialize pinned-session turns so parallel calls cannot race one chat's baseline.
   const titledSessions = new Set();
   const titleThread = (gateway, result, clientName) => {
     if (!configBool("titleThreads", true)) return;
     if (!result?.sessionId || result.ephemeral || titledSessions.has(result.sessionId)) return;
+    try { if (sessionLedger?.isTitled?.(result.sessionId)) { titledSessions.add(result.sessionId); return; } } catch { /* ignore */ }
     if (typeof gateway?.renameSession !== "function") return;
     titledSessions.add(result.sessionId);
     const title = `${clientName} session: ${result.sessionId.slice(0, 6)}`;
-    void gateway.renameSession(result.sessionId, title).catch(() => false);
+    void gateway.renameSession(result.sessionId, title)
+      .then((ok) => { if (ok !== false) { try { sessionLedger?.markTitled?.(result.sessionId); } catch { /* ignore */ } } })
+      .catch(() => false);
   };
   const sessions = new SessionManager({
     threadCache,
     ledger: sessionLedger,
     shouldDelete: shouldDeleteThreads,
     threadTtlMs: configNum("threadTtlMs", 10 * 60 * 1000),
+    resolveAccountGateway: accounts ? (id) => accounts.getGatewayForAccount(id) : null,
+    persistCache,
   });
+  // Resolve the turn's gateway after the cache lookup so a hit routes
+  // back to the account that owns its side chat (multi-account affinity).
+  const turnGateway = () => {
+    let gateway = null;
+    return {
+      get gateway() { return gateway; },
+      resolve: async (cacheHit) => {
+        if (cacheHit?.accountId && accounts) {
+          try { gateway = await accounts.getGatewayForAccount(cacheHit.accountId); return gateway; }
+          catch { /* owner unavailable: fall through to pool, full replay */ }
+        }
+        gateway = await resolveGateway();
+        return gateway;
+      },
+    };
+  };
   const resolveForSweep = async () => {
     const gateway = await resolveGateway();
     sessions.lastGateway = gateway;
@@ -561,8 +584,7 @@ export function startGateway(options = {}) {
         const model = typeof body.model === "string" && body.model ? body.model : DEFAULT_MODEL;
         const stream = body.stream === true;
         meta = { endpoint: "chat.completions", model, stream };
-        const gateway = await resolveGateway();
-        if (gateway.accountId) meta.account = gateway.accountId;
+        const turn = turnGateway();
         const id = makeId("chatcmpl-");
         const created = Math.floor(Date.now() / 1000);
         const withUsage = stream && body.stream_options && body.stream_options.include_usage === true;
@@ -609,7 +631,7 @@ export function startGateway(options = {}) {
           const sessionKey = sessionKeyOf(req, body);
           if (sessionKey) meta.session = true;
           result = await runPinned(Array.isArray(body.tools) && body.tools.length ? sessionKey : null, () => completeChat({
-            gateway, request: { ...body, model }, threadCache, ...coreEnvOptions(), ...(options.coreOptions ?? {}), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
+            resolveGateway: turn.resolve, request: { ...body, model }, threadCache, ...coreEnvOptions(), ...(options.coreOptions ?? {}), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
           }));
         } catch (e) {
           if (abort.signal.aborted) { status = 499; return; }
@@ -622,8 +644,9 @@ export function startGateway(options = {}) {
         meta.promptTokens = result.usage.prompt_tokens;
         meta.completionTokens = result.usage.completion_tokens;
         meta.cached = Boolean(result.cached);
-        sessions.finish(result, gateway);
-        titleThread(gateway, result, clientNameOf(req, body, apiKeyName));
+        if (result.accountId) meta.account = result.accountId;
+        sessions.finish(result, turn.gateway);
+        titleThread(turn.gateway, result, clientNameOf(req, body, apiKeyName));
 
         if (!stream) {
           const message = { role: "assistant", content: result.text ?? null };
@@ -697,8 +720,7 @@ export function startGateway(options = {}) {
         }
         const { model, stream, chatRequest, previousResponseId, store } = converted;
         meta = { endpoint: "responses", model, stream };
-        const gateway = await resolveGateway();
-        if (gateway.accountId) meta.account = gateway.accountId;
+        const turn = turnGateway();
         const id = makeId("resp_");
         const createdAt = Math.floor(Date.now() / 1000);
         const streamer = stream
@@ -738,7 +760,7 @@ export function startGateway(options = {}) {
           const sessionKey = sessionKeyOf(req, body);
           if (sessionKey) meta.session = true;
           result = await runPinned(Array.isArray(chatRequest.tools) && chatRequest.tools.length ? sessionKey : null, () => completeChat({
-            gateway, request: chatRequest, threadCache, ...coreEnvOptions(), ...(options.coreOptions ?? {}), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
+            resolveGateway: turn.resolve, request: chatRequest, threadCache, ...coreEnvOptions(), ...(options.coreOptions ?? {}), onTextDelta, onStatus, onSession, signal: abort.signal, sessionKey,
           }));
         } catch (e) {
           if (abort.signal.aborted) { status = 499; return; }
@@ -753,8 +775,9 @@ export function startGateway(options = {}) {
         meta.promptTokens = result.usage.prompt_tokens;
         meta.completionTokens = result.usage.completion_tokens;
         meta.cached = Boolean(result.cached);
-        sessions.finish(result, gateway);
-        titleThread(gateway, result, clientNameOf(req, body, apiKeyName));
+        if (result.accountId) meta.account = result.accountId;
+        sessions.finish(result, turn.gateway);
+        titleThread(turn.gateway, result, clientNameOf(req, body, apiKeyName));
         if (store) {
           responseStore.put(id, {
             id,
@@ -790,10 +813,7 @@ export function startGateway(options = {}) {
   server.on("clientError", (err, socket) => {
     socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
   });
-  server.on("close", () => {
-    sessions.stop();
-    for (const sessionId of threadCache ? threadCache.clear() : []) sessions.deleteSession(sessionId);
-  });
+  server.on("close", () => { sessions.stop(); });
   const dispose = async () => {
     await sessions.dispose();
     responseStore.clear();

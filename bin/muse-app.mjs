@@ -362,7 +362,7 @@ async function cmdAsk(flags, positional) {
       }
     : undefined;
   const sessionLedger = new DbSessionLedger();
-  const onSession = (id) => { if (shouldDeleteThreads()) sessionLedger.add(id); };
+  const onSession = (id, meta) => { if (shouldDeleteThreads()) sessionLedger.add(id, meta); };
   const deleteAndForget = async (id) => {
     if (!shouldDeleteThreads()) return;
     const ok = await gateway.deleteSession(id).catch(() => false);
@@ -458,7 +458,6 @@ async function cmdServe(flags) {
     : undefined;
   const loaded = loadAccounts();
   const usePool = loaded.accounts.length >= 1;
-  const multiAccount = loaded.accounts.length > 1;
   let accounts = null;
   let gatewayPromise;
   let getGateway;
@@ -485,9 +484,9 @@ async function cmdServe(flags) {
     };
   }
   const keyStore = new KeyStore();
-  // A multi-account pool may route the next request to a different account, so
-  // keep the single-account prefix/thread cache off in multi-account mode.
-  const threadCache = multiAccount ? null : undefined;
+  // Thread cache is account-affine: a hit routes back to the account that
+  // owns its side chat, so multi-account mode keeps the cache enabled.
+  const threadCache = undefined;
   const serverInfo = await startGateway({
     host, port, apiKey, adminKey, keyStore, db: openDb(),
     accounts: accounts ?? undefined,

@@ -52,10 +52,10 @@ test("opencode provider converts AI SDK prompt and tools", () => {
   assert.equal(request.parallel_tool_calls, true);
 });
 
-test("engine completes in-process and dispose deletes the cached side chat", async () => {
+test("engine completes in-process, persists cache across dispose, and restores it", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "muse-app-engine-"));
   try {
-    const gw = new FakeGateway(['{"type":"final","text":"hello"}']);
+    const gw = new FakeGateway(['{"type":"final","text":"hello"}', '{"type":"final","text":"again"}']);
     const engine = createEngine({ getGateway: async () => gw, dataDir });
     const result = await engine.complete(
       { model: "muse-spark-1.3", messages: [{ role: "user", content: "hi" }] },
@@ -64,7 +64,16 @@ test("engine completes in-process and dispose deletes the cached side chat", asy
     assert.equal(result.text, "hello");
     assert.deepEqual(gw.deleted, [], "cached chat survives the turn");
     await engine.dispose();
-    assert.deepEqual(gw.deleted, [result.sessionId], "dispose deletes the owned side chat");
+    assert.deepEqual(gw.deleted, [], "persisted cached chat survives dispose for restart continuity");
+    const engine2 = createEngine({ getGateway: async () => gw, dataDir });
+    const second = await engine2.complete(
+      { model: "muse-spark-1.3", messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }, { role: "user", content: "again" }] },
+      { sessionKey: "test-session" },
+    );
+    assert.equal(second.sessionId, result.sessionId, "restored cache reuses the same side chat");
+    assert.equal(second.cached, true);
+    assert.match(gw.sent[1].text, /\[CONVERSATION UPDATE\]/, "only the delta is sent after restore");
+    await engine2.dispose();
   } finally {
     rmSync(dataDir, { recursive: true, force: true });
   }

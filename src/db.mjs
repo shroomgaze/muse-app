@@ -62,6 +62,18 @@ export function openDb(dataDir = defaultDataDir()) {
     last_used_at: "ALTER TABLE sessions ADD COLUMN last_used_at INTEGER",
     delete_attempts: "ALTER TABLE sessions ADD COLUMN delete_attempts INTEGER NOT NULL DEFAULT 0",
     last_error: "ALTER TABLE sessions ADD COLUMN last_error TEXT",
+    owner_id: "ALTER TABLE sessions ADD COLUMN owner_id TEXT",
+    heartbeat_at: "ALTER TABLE sessions ADD COLUMN heartbeat_at INTEGER",
+    claim_token: "ALTER TABLE sessions ADD COLUMN claim_token TEXT",
+    claim_expires_at: "ALTER TABLE sessions ADD COLUMN claim_expires_at INTEGER",
+    header_key: "ALTER TABLE sessions ADD COLUMN header_key TEXT",
+    prefix_hash: "ALTER TABLE sessions ADD COLUMN prefix_hash TEXT",
+    messages_count: "ALTER TABLE sessions ADD COLUMN messages_count INTEGER",
+    baseline_seq: "ALTER TABLE sessions ADD COLUMN baseline_seq INTEGER",
+    session_key_hash: "ALTER TABLE sessions ADD COLUMN session_key_hash TEXT",
+    expires_at: "ALTER TABLE sessions ADD COLUMN expires_at INTEGER",
+    ttl_ms: "ALTER TABLE sessions ADD COLUMN ttl_ms INTEGER",
+    titled_at: "ALTER TABLE sessions ADD COLUMN titled_at INTEGER",
   };
   for (const [col, sql] of Object.entries(sessionMigrations)) if (!sessionCols.includes(col)) db.exec(sql);
   db.exec("UPDATE sessions SET last_used_at = created_at WHERE last_used_at IS NULL");
@@ -130,6 +142,7 @@ function migrateJson(db, dataDir) {
 export const SETTINGS_SCHEMA = {
   keepThreads: { type: "boolean", default: false },
   threadCache: { type: "boolean", default: true, restart: true },
+  persistThreads: { type: "boolean", default: true, restart: true },
   threadCacheMax: { type: "integer", min: 1, max: 256, default: 24, restart: true },
   threadTtlMs: { type: "integer", min: 0, max: 86400000, default: 600000, restart: true },
   replyTimeoutSeconds: { type: "integer", min: 10, max: 3600, default: 240 },

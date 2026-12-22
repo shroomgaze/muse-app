@@ -70,3 +70,33 @@ test("Session ledger tracks account, idle staleness, and delete failures", () =>
   assert.equal(row.deleteAttempts, 1);
   assert.equal(row.lastError, "gateway closed");
 });
+
+test("Session ledger lease, delete claim, and persisted thread cache", async () => {
+  const { ThreadCache } = await import("../src/core/threads.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "muse-db-"));
+  const db = openDb(dir);
+  let now = 2_000_000;
+  const a = new DbSessionLedger({ db, now: () => now, instanceId: "instance-a" });
+  const b = new DbSessionLedger({ db, now: () => now, instanceId: "instance-b" });
+  a.add("chat-lease", { accountId: "main" });
+  assert.equal(b.stale(1000).length, 0, "fresh owner heartbeat blocks other-process cleanup");
+  assert.equal(a.claimDelete("chat-lease"), true);
+  assert.equal(b.claimDelete("chat-lease"), false, "delete claim is atomic across instances");
+  now += 91_000;
+  assert.equal(b.stale(1000).length, 1, "expired lease makes the row sweepable");
+
+  const cache = new ThreadCache({ now: () => now });
+  a.bindCache(cache);
+  cache.remember({
+    sessionId: "chat-cached", messages: [{ role: "user", content: "hi" }],
+    headerKey: "h", baselineSeq: 4, sessionKey: "sess-1", accountId: "main",
+  });
+  const restored = new ThreadCache({ now: () => now });
+  assert.equal(b.bindCache(restored), 1);
+  const hit = restored.find(
+    [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }, { role: "user", content: "again" }], "h",
+  ).hit;
+  assert.equal(hit.sessionId, "chat-cached");
+  assert.equal(hit.accountId, "main");
+  assert.equal(restored.findBySessionKey("sess-1").sessionId, "chat-cached", "hashed session key restores pinning");
+});

@@ -13,17 +13,20 @@ import { closeDb, openDb } from "./db.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 
-function defaultGetGateway(log) {
+function defaultGatewaySource(log) {
   const loaded = loadAccounts();
   if (loaded.accounts.length >= 1) {
-    if (!loaded.accounts.length) throw new Error(`No accounts found in ${loaded.file}`);
     const pool = new AccountPool({ accounts: loaded.accounts, log });
     void pool.refreshQuota().catch(() => {});
-    return () => pool.getGateway();
+    void pool.warmup().catch(() => {});
+    return {
+      getGateway: () => pool.getGateway(),
+      getGatewayForAccount: (id) => pool.getGatewayForAccount(id),
+    };
   }
-  const cookie = loaded.accounts[0]?.cookie ?? findCookie();
+  const cookie = findCookie();
   let gatewayPromise;
-  return async () => {
+  const getGateway = async () => {
     if (gatewayPromise) {
       const existing = await gatewayPromise.catch(() => undefined);
       if (existing && !existing.closed) return existing;
@@ -32,6 +35,7 @@ function defaultGetGateway(log) {
     gatewayPromise = MuseGateway.connect({ cookie, log }).catch((e) => { gatewayPromise = undefined; throw e; });
     return gatewayPromise;
   };
+  return { getGateway, getGatewayForAccount: null };
 }
 
 /**
@@ -43,7 +47,10 @@ function defaultGetGateway(log) {
  */
 export function createEngine(options = {}) {
   if (!options.getGateway) migrateLegacyState({ dataDir: options.dataDir });
-  const getGateway = options.getGateway ?? defaultGetGateway(options.log);
+  const source = options.getGateway
+    ? { getGateway: options.getGateway, getGatewayForAccount: options.getGatewayForAccount ?? null }
+    : defaultGatewaySource(options.log);
+  const getGateway = source.getGateway;
   const threadCache = configBool("threadCache", true)
     ? new ThreadCache({
         maxEntries: configNum("threadCacheMax", 24),
@@ -51,11 +58,15 @@ export function createEngine(options = {}) {
       })
     : null;
   const ledger = new DbSessionLedger({ db: openDb(options.dataDir ?? DATA_DIR) });
+  const persistCache = Boolean(threadCache && configBool("persistThreads", true));
+  if (persistCache) { try { ledger.bindCache(threadCache); } catch { /* restore is best effort */ } }
   const sessions = new SessionManager({
     threadCache,
     ledger,
     shouldDelete: shouldDeleteThreads,
     threadTtlMs: configNum("threadTtlMs", 10 * 60 * 1000),
+    resolveAccountGateway: source.getGatewayForAccount,
+    persistCache,
   });
   const resolveForSweep = async () => {
     const gateway = await getGateway();
@@ -65,10 +76,18 @@ export function createEngine(options = {}) {
   sessions.start(resolveForSweep);
 
   async function complete(request, { sessionKey = null, signal, onTextDelta, onStatus } = {}) {
-    const gateway = await getGateway();
+    let gateway = null;
+    const resolveGateway = async (cacheHit) => {
+      if (cacheHit?.accountId && source.getGatewayForAccount) {
+        try { gateway = await source.getGatewayForAccount(cacheHit.accountId); return gateway; }
+        catch { /* owner unavailable: pool + full replay */ }
+      }
+      gateway = await getGateway();
+      return gateway;
+    };
     const pinned = Array.isArray(request.tools) && request.tools.length ? sessionKey : null;
     const result = await sessions.runPinned(pinned, () => completeChat({
-      gateway,
+      resolveGateway,
       request,
       threadCache,
       ...coreEnvOptions(),

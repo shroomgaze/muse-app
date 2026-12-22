@@ -492,7 +492,7 @@ async function pollForReply(gateway, sessionId, baseline, { signal, timeoutMs = 
   }
 }
 
-async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeoutMs = 240_000, pollMs = 800, onUpdate, onStatus } = {}) {
+async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeoutMs = 240_000, pollMs = 800, onUpdate, onStatus, onSubscribed, gate } = {}) {
   const started = Date.now();
   let subscription;
   let done;
@@ -579,6 +579,7 @@ async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeo
   const onAbort = () => wake?.();
   try {
     subscription = await gateway.subscribe(sessionId, onEvent, { signal });
+    onSubscribed?.(true);
     subscription.ended?.then(() => { ended = true; wake?.(); });
     timer = setTimeout(() => wake?.(), Math.max(1, timeoutMs - (Date.now() - started)));
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -588,6 +589,7 @@ async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeo
       break; // done, timeout, abort or subscription ended: fall through to lookup/polling
     }
     if (done) {
+      if (gate) await gate; // never resolve from pre-send history/events
       // Fetch the canonical completed event so seq/text match the history baseline.
       const until = Date.now() + 3000;
       for (;;) {
@@ -600,6 +602,7 @@ async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeo
       if (reply) return reply;
     }
   } catch (e) {
+    onSubscribed?.(false);
     if (e?.name === "AbortError") throw e;
     // Subscription unavailable on this chat; fall back to history polling.
     if (Date.now() - started > timeoutMs) {
@@ -610,13 +613,50 @@ async function waitViaSubscription(gateway, sessionId, baseline, { signal, timeo
     signal?.removeEventListener("abort", onAbort);
     try { subscription?.close(); } catch { /* ignore */ }
   }
+  if (gate) await gate;
   return pollForReply(gateway, sessionId, baseline, { signal, timeoutMs: Math.max(1000, timeoutMs - (Date.now() - started)), pollMs, onUpdate });
 }
 
 export async function waitForReply(gateway, sessionId, baseline, options = {}) {
-  const { signal } = options;
   if (typeof gateway.subscribe === "function") {
     return waitViaSubscription(gateway, sessionId, baseline, options);
   }
   return pollForReply(gateway, sessionId, baseline, options);
+}
+
+/**
+ * Start listening for a reply before the turn is sent, so no delta or
+ * completion event can slip between send and subscribe. Await `ready`
+ * (subscription accepted, or polling fallback armed), then send, then
+ * await `wait()`. `cancel()` tears the waiter down when sending fails.
+ */
+export function startReplyWait(gateway, sessionId, baseline, options = {}) {
+  const controller = new AbortController();
+  const signal = options.signal;
+  const onAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener?.("abort", onAbort, { once: true });
+  let readyResolve;
+  const ready = new Promise((resolve) => { readyResolve = resolve; });
+  // Never let a slow subscription block the send for long; the gate still
+  // prevents resolving from pre-send events, and polling is the fallback.
+  const readyTimer = setTimeout(() => readyResolve(false), 3_000);
+  readyTimer.unref?.();
+  void ready.then(() => clearTimeout(readyTimer));
+  let sentResolve;
+  const gate = new Promise((resolve) => { sentResolve = resolve; });
+  const promise = typeof gateway.subscribe === "function"
+    ? waitForReply(gateway, sessionId, baseline, {
+        ...options, signal: controller.signal, gate,
+        onSubscribed: (ok) => readyResolve(ok),
+      })
+    : gate.then(() => waitForReply(gateway, sessionId, baseline, { ...options, signal: controller.signal }));
+  if (typeof gateway.subscribe !== "function") readyResolve(false);
+  promise.catch(() => {}); // caller observes via wait(); avoid unhandled if cancelled
+  return {
+    ready,
+    wait: () => promise.finally(() => signal?.removeEventListener?.("abort", onAbort)),
+    markSent: () => sentResolve(),
+    cancel: () => { sentResolve(); controller.abort(); signal?.removeEventListener?.("abort", onAbort); },
+  };
 }

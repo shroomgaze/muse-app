@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { attachmentError, DEFAULT_INLINE_ATTACHMENT_BYTES } from "./attachments.mjs";
 import { newId } from "./prompt.mjs";
 import { parseReply, protocolSignal } from "./reply.mjs";
-import { waitForReply } from "./link.mjs";
+import { startReplyWait } from "./link.mjs";
 import { MuseReplyError } from "./errors.mjs";
 import { buildPrompt, MAX_BATCH, MAX_REPAIRS, normalizeToolChoice, normalizeTools, protocolHeader, repairInstruction, validateStructured } from "./protocol.mjs";
 
@@ -12,13 +12,17 @@ const estimateTokens = (text) => Math.ceil(String(text ?? "").length / 4);
 
 /**
  * Execute one chat completion against Muse.
- * options: gateway, signal, timeoutMs, sessionId?, threadCache?, sessionKey?,
+ * options: gateway? | resolveGateway(cacheHit), signal, timeoutMs,
+ * sessionId?, threadCache?, sessionKey?,
  * maxPromptChars?, inlineFileMaxBytes?, statusDelayMs?, oneshotTtlMs?
  * Returns { text, toolCalls?, finishReason, usage, sessionId, rawReply, structured? }
  */
+const sessionGone = (e) => e?.status === 404 || /not found|deleted|unknown session|no such (chat|session)/i.test(String(e?.message ?? e));
+
 export async function completeChat(options) {
-  const { gateway, signal } = options;
-  if (!gateway) throw new Error("completeChat requires a gateway");
+  const { signal } = options;
+  let gateway = options.gateway ?? null;
+  if (!gateway && typeof options.resolveGateway !== "function") throw new Error("completeChat requires a gateway");
   const request = options.request ?? {};
   const rawMessages = request.messages;
   const allTools = normalizeTools(request.tools);
@@ -49,6 +53,7 @@ export async function completeChat(options) {
   const headerKey = createHash("sha256").update(headerText).digest("hex");
   let cacheHit = null;
   let pendingEvictions = [];
+  let pendingEvictedEntries = [];
   // Explicit client session affinity (x-session-id / metadata.session_id),
   // Session affinity: pin the main tool conversation to one Muse side chat.
   // No-tool auxiliary calls never pin, so titles/memory/evaluation cannot
@@ -58,9 +63,36 @@ export async function completeChat(options) {
     const found = options.threadCache.find(rawMessages, headerKey);
     cacheHit = found.hit;
     pendingEvictions = found.evicted;
+    pendingEvictedEntries = found.evictedEntries ?? [];
     if (!cacheHit && sessionKey) {
       const pinned = options.threadCache.findBySessionKey(sessionKey);
       if (pinned) cacheHit = { ...pinned, resync: true };
+    }
+  }
+  // Account affinity: a cached side chat lives on one account, so route
+  // back to its owner. If that account is unavailable the resolver may
+  // return another account; then the hit is unusable and we replay full
+  // context into a fresh chat instead of sending a delta into the void.
+  if (typeof options.resolveGateway === "function") {
+    gateway = await options.resolveGateway(cacheHit);
+  }
+  if (!gateway) throw new Error("completeChat requires a gateway");
+  if (cacheHit?.accountId && gateway.accountId && cacheHit.accountId !== gateway.accountId) cacheHit = null;
+  // Self-healing: a cached chat deleted outside muse-app (or restored
+  // after its account changed) must not fail the turn or silently lose
+  // context. Validate the baseline; on a missing/short history, drop the
+  // hit and replay the full conversation into a new side chat.
+  if (cacheHit && typeof gateway.history === "function") {
+    try {
+      const events = await gateway.history(cacheHit.sessionId, 1, signal);
+      const maxSeq = (events ?? []).reduce((m, ev) => Math.max(m, Number(ev?.seq ?? 0)), 0);
+      if (maxSeq < Number(cacheHit.baselineSeq ?? 0)) {
+        options.threadCache?.remove?.(cacheHit.sessionId);
+        cacheHit = null;
+      }
+    } catch (e) {
+      if (e?.name === "AbortError") throw e;
+      if (sessionGone(e)) { options.threadCache?.remove?.(cacheHit.sessionId); cacheHit = null; }
     }
   }
   const fullPrompt = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, resync: Boolean(cacheHit?.resync), maxChars: options.maxPromptChars ?? 180_000 });
@@ -68,7 +100,7 @@ export async function completeChat(options) {
   const promptData = deltaMessages
     ? buildPrompt({ messages: deltaMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, update: true, maxChars: options.maxPromptChars ?? 180_000 })
     : fullPrompt;
-  const { prompt, attachments } = promptData;
+  let { prompt, attachments } = promptData;
   const inlineMax = options.inlineFileMaxBytes ?? DEFAULT_INLINE_ATTACHMENT_BYTES;
   const sentAttachments = [];
   for (const attachment of attachments) {
@@ -97,7 +129,7 @@ export async function completeChat(options) {
     });
   }
 
-  const sessionId = options.sessionId ?? cacheHit?.sessionId ?? randomUUID();
+  let sessionId = options.sessionId ?? cacheHit?.sessionId ?? randomUUID();
   // Record before sending so a crash mid-turn still leaves a cleanup trail.
   try { options.onSession?.(sessionId, { accountId: gateway.accountId ?? null }); } catch { /* ignore */ }
   let baseline = options.baseline ?? cacheHit?.baselineSeq ?? 0;
@@ -164,23 +196,51 @@ export async function completeChat(options) {
   }
 
   const sendTurn = async (text, { stream = false } = {}) => {
-    const sent = await gateway.sendChat({ text, items: [{ type: "text", text }, ...sentAttachments], sessionId, signal });
     const onUpdate = stream
       ? (delta, full) => {
           if (/^\s*\{\s*"type"\s*:/.test(full)) return; // never stream a possible tool envelope
           options.onTextDelta(delta, full);
         }
       : undefined;
-    const reply = await waitForReply(gateway, sessionId, baseline, {
+    // Subscribe before sending so no delta/completion can slip between
+    // the send ack and the subscription opening.
+    const waiter = startReplyWait(gateway, sessionId, baseline, {
       signal, timeoutMs, pollMs: stream ? 250 : 700, onUpdate,
       onStatus: emitStatus,
     });
+    let sent;
+    try {
+      await waiter.ready;
+      sent = await gateway.sendChat({ text, items: [{ type: "text", text }, ...sentAttachments], sessionId, signal });
+      waiter.markSent();
+    } catch (e) {
+      waiter.cancel();
+      throw e;
+    }
+    const reply = await waiter.wait();
     baseline = reply.seq;
     replySeq = reply.seq;
     return { ...reply, ack: sent };
   };
 
-  let turn = await sendTurn(prompt, { stream: streamPlain });
+  const sendFirstTurn = async () => {
+    try {
+      return await sendTurn(prompt, { stream: streamPlain });
+    } catch (e) {
+      // Cached chat vanished between validation and send: recreate once
+      // with full context rather than failing the user's turn.
+      if (!cacheHit || e?.name === "AbortError" || !sessionGone(e)) throw e;
+      options.threadCache?.remove?.(cacheHit.sessionId);
+      cacheHit = null;
+      sessionId = randomUUID();
+      baseline = 0;
+      prompt = fullPrompt.prompt;
+      try { options.onSession?.(sessionId, { accountId: gateway.accountId ?? null }); } catch { /* ignore */ }
+      return sendTurn(prompt, { stream: streamPlain });
+    }
+  };
+
+  let turn = await sendFirstTurn();
   rawReply = turn.text;
 
   for (;;) {
@@ -254,8 +314,10 @@ export async function completeChat(options) {
       // chats expire quickly instead of lingering in the Muse chat list.
       ttlMs: tools.length ? undefined : oneshotTtlMs,
       sessionKey: sessionKey ?? undefined,
+      accountId: gateway.accountId ?? null,
     });
     pendingEvictions = [...pendingEvictions, ...remembered.evicted];
+    pendingEvictedEntries = [...pendingEvictedEntries, ...(remembered.evictedEntries ?? [])];
   }
 
   const usage = {
@@ -277,6 +339,9 @@ export async function completeChat(options) {
     cached: Boolean(cacheHit),
     ephemeral,
     evictedSessions: [...new Set(pendingEvictions)],
+    evictedEntries: pendingEvictedEntries,
+    gateway,
+    accountId: gateway.accountId ?? null,
     structured: finalParsed.kind === "final" ? finalParsed.structured : undefined,
   };
 }

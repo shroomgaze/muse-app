@@ -224,3 +224,42 @@ test("AccountPool warmup pre-connects enabled accounts only", async () => {
   assert.equal((await pool.getGateway()).cookie, "hatch_sess=on");
   assert.equal(connected.length, 1, "warm gateway is reused, not reconnected");
 });
+
+test("Gateway thread cache routes hits back to the owning account", async () => {
+  const { ThreadCache } = await import("../src/core/threads.mjs");
+  const { DbSessionLedger } = await import("../src/db-ledger.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "muse-affinity-"));
+  const db = openDb(dir);
+  const gateways = { "hatch_sess=a": fakeGateway(), "hatch_sess=b": fakeGateway() };
+  const pool = new AccountPool({
+    accounts: [
+      { id: "a", cookie: "hatch_sess=a", quota: { remainingPercent: 90 } },
+      { id: "b", cookie: "hatch_sess=b", quota: { remainingPercent: 10 } },
+    ],
+    connect: async ({ cookie }) => gateways[cookie],
+  });
+  const info = await startGateway({
+    port: 0, host: "127.0.0.1", apiKey: "", db, accounts: pool,
+    threadCache: new ThreadCache(), sessionLedger: new DbSessionLedger({ db }),
+  });
+  try {
+    const post = (messages) => fetch(`${info.url}/v1/chat/completions`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "muse-spark-1.3", messages }),
+    });
+    assert.equal((await post([{ role: "user", content: "hi" }])).status, 200);
+    assert.equal(gateways["hatch_sess=a"].sent.length, 1, "healthy account takes the first turn");
+    // Quota flips: a fresh request would pick b, but the cached chat lives on a.
+    pool.states.find((s) => s.id === "a").quota = { remainingPercent: 0 };
+    pool.states.find((s) => s.id === "b").quota = { remainingPercent: 99 };
+    assert.equal((await post([
+      { role: "user", content: "hi" }, { role: "assistant", content: "ok" }, { role: "user", content: "again" },
+    ])).status, 200);
+    assert.equal(gateways["hatch_sess=a"].sent.length, 2, "cache hit stays on its owning account");
+    assert.equal(gateways["hatch_sess=b"].sent.length, 0);
+    assert.match(gateways["hatch_sess=a"].sent[1].text, /CONVERSATION UPDATE/, "delta prompt on the owning account");
+  } finally {
+    await info.dispose();
+    await new Promise((r) => info.server.close(r));
+  }
+});

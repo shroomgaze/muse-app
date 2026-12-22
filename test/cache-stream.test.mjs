@@ -236,3 +236,26 @@ test("completeChat streams subscription deltas and forwards Muse activity status
   assert.deepEqual(statuses, ["Searching project files"]);
   assert.ok(!deltas.join("").includes("Checking memory"));
 });
+
+test("completeChat subscribes before sending and heals a deleted cached chat", async () => {
+  const order = [];
+  class OrderGateway extends FakeGateway {
+    async subscribe(sessionId, onEvent) {
+      order.push("subscribe");
+      return { close() {}, ended: new Promise(() => {}) };
+    }
+    async sendChat(args) { order.push("send"); return super.sendChat(args); }
+  }
+  const gw = new OrderGateway(['{"type":"final","text":"one"}', '{"type":"final","text":"two"}']);
+  const cache = new ThreadCache();
+  const first = await completeChat({ gateway: gw, threadCache: cache, request: { messages: [{ role: "user", content: "hi" }] } });
+  assert.deepEqual(order.slice(0, 2), ["subscribe", "send"], "subscription opens before the turn is sent");
+  gw.events = []; // side chat deleted outside muse-app: history is gone
+  const second = await completeChat({
+    gateway: gw, threadCache: cache,
+    request: { messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "one" }, { role: "user", content: "again" }] },
+  });
+  assert.notEqual(second.sessionId, first.sessionId, "deleted cached chat is recreated");
+  assert.equal(second.cached, false);
+  assert.match(gw.sent[1].text, /\[USER\]\nhi/, "full context is replayed into the new chat");
+});
