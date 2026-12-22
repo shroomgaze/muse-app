@@ -17,7 +17,7 @@ pi install /path/to/muse-app/extensions/pi
 ```
 
 Then `/login` (or just be signed in at muse.ai in your browser; the
-cookie is detected) and pick the `meta/muse-spark-1.3` model.
+cookie is detected) and pick the `muse-app/muse-spark-1.3` model.
 
 State and config are shared with the gateway and CLI
 (`~/.config/muse-app`, `MUSE_APP_*` environment variables).

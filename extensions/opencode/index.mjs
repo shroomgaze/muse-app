@@ -1,6 +1,6 @@
 // opencode-muse-app: AI SDK provider package over the shared muse-app
 // core. In-process, no HTTP server. Configure in opencode.jsonc:
-//   "providers": { "meta": { "name": "Meta (Muse)",
+//   "providers": { "muse-app": { "name": "Muse App (Muse Web)",
 //     "package": "opencode-muse-app",
 //     "models": { "muse-spark-1.3": { "name": "Muse Spark 1.3" } } } }
 import { createEngine } from "../../src/engine.mjs";
@@ -76,7 +76,7 @@ const contentOf = (result) => result.toolCalls?.length
 function languageModel(modelId) {
   return {
     specificationVersion: "v2",
-    provider: "meta",
+    provider: "muse-app",
     modelId,
     supportedUrls: {},
     async doGenerate(options) {

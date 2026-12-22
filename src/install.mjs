@@ -15,7 +15,7 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
     case "pi":
       return {
         steps: [{ cmd: "pi", args: ["install", local ? join(root, "extensions/pi") : `git:${REPO}`] }],
-        notes: ["Then run /login in Pi and pick the meta/muse-spark-1.3 model."],
+        notes: ["Then run /login in Pi and pick the muse-app/muse-spark-1.3 model."],
       };
     case "antigravity":
     case "agy":
@@ -29,14 +29,14 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
         configPath: join(home, ".config/opencode/opencode.json"),
         config: {
           providers: {
-            meta: {
-              name: "Meta (Muse)",
+            "muse-app": {
+              name: "Muse App (Muse Web)",
               package: `file://${join(root, "extensions/opencode/index.mjs")}`,
               models: { "muse-spark-1.3": { name: "Muse Spark 1.3" } },
             },
           },
         },
-        notes: ["Then pick the meta/muse-spark-1.3 model in OpenCode."],
+        notes: ["Then pick the muse-app/muse-spark-1.3 model in OpenCode."],
       };
     case "mcp":
       return {
@@ -83,7 +83,7 @@ export async function runInstall(target, { dryRun = false, log = console.log, sp
     if (dryRun) log(`Would merge provider into ${plan.configPath}:\n${JSON.stringify(plan.config, null, 2)}`);
     else {
       const result = writeOpenCodeConfig(plan);
-      if (result.action === "written") log(`Wrote meta provider to ${result.path}`);
+      if (result.action === "written") log(`Wrote muse-app provider to ${result.path}`);
       else log(`Existing config at ${result.path} is not plain JSON; merge this manually:\n${JSON.stringify(plan.config, null, 2)}`);
     }
   }

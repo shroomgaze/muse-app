@@ -94,8 +94,8 @@ when Muse should be a delegate rather than the driver.
 | Frontend | Install | Then |
 |---|---|---|
 | Gateway + CLI | `npm install -g muse-app` ([npm](https://www.npmjs.com/package/muse-app)) | `muse-app login`, then `muse-app serve` or `muse-app ask "…"` |
-| Pi | `muse-app install pi` | `/login` in Pi, pick `meta/muse-spark-1.3` |
-| OpenCode | `muse-app install opencode` | Pick `meta/muse-spark-1.3` |
+| Pi | `muse-app install pi` | `/login` in Pi, pick `muse-app/muse-spark-1.3` |
+| OpenCode | `muse-app install opencode` | Pick `muse-app/muse-spark-1.3` |
 | Antigravity | `muse-app install antigravity` | Ask for `muse-worker`, or call `ask_muse` |
 | Any MCP host | `muse-app install mcp` (prints config) | Tools: `ask_muse`, `muse_quota` |
 
@@ -115,8 +115,8 @@ Install commands run the harness installer for you (`--local` uses this checkout
 {
   "$schema": "https://opencode.ai/config.json",
   "providers": {
-    "meta": {
-      "name": "Meta (Muse)",
+    "muse-app": {
+      "name": "Muse App (Muse Web)",
       "package": "file:///path/to/muse-app/extensions/opencode/index.mjs",
       "models": { "muse-spark-1.3": { "name": "Muse Spark 1.3" } }
     }
@@ -162,7 +162,7 @@ Settings). Manage accounts, quota, usage, sessions, API keys, and
 settings — all stored in SQLite.
 
 **2d. Coding agents:** install the Pi/OpenCode extension above and
-select `meta/muse-spark-1.3` as the model; in Antigravity, delegate
+select `muse-app/muse-spark-1.3` as the model; in Antigravity, delegate
 to the bundled `muse-worker` subagent or call `ask_muse` directly.
 
 ## Why

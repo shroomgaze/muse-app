@@ -22,7 +22,7 @@ test("opencode config merge preserves existing providers", () => {
   assert.equal(writeOpenCodeConfig(plan).action, "written");
   const saved = JSON.parse(readFileSync(join(dir, "opencode.json"), "utf8"));
   assert.ok(saved.providers.other);
-  assert.match(saved.providers.meta.package, /extensions\/opencode\/index\.mjs/);
+  assert.match(saved.providers["muse-app"].package, /extensions\/opencode\/index\.mjs/);
 });
 
 test("dry-run executes nothing", async () => {

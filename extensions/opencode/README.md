@@ -17,8 +17,8 @@ at the extension in the checkout:
 {
   "$schema": "https://opencode.ai/config.json",
   "providers": {
-    "meta": {
-      "name": "Meta (Muse)",
+    "muse-app": {
+      "name": "Muse App (Muse Web)",
       "package": "file:///path/to/muse-app/extensions/opencode/index.mjs",
       "models": {
         "muse-spark-1.3": { "name": "Muse Spark 1.3" }

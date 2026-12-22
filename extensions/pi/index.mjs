@@ -167,12 +167,12 @@ const museAuth = {
 
 export default function (pi) {
   pi.registerProvider(createProvider({
-    id: "meta",
-    name: "Meta (Muse)",
+    id: "muse-app",
+    name: "Muse App (Muse Web)",
     baseUrl: "muse-app://cookie",
     auth: museAuth,
     models: [{
-      id: DEFAULT_MODEL, name: MODEL_NAME, api: "muse-app", provider: "meta", baseUrl: "muse-app://cookie",
+      id: DEFAULT_MODEL, name: MODEL_NAME, api: "muse-app", provider: "muse-app", baseUrl: "muse-app://cookie",
       reasoning: true, input: ["text", "image"],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: MODEL_CONTEXT_WINDOW, maxTokens: MODEL_MAX_OUTPUT_TOKENS,
