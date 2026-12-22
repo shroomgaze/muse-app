@@ -34,13 +34,110 @@ muse-app serve
 # model: muse-spark-1.3
 ```
 
+## Choose your frontend
+
+One shared core, five ways in. Every frontend uses the same login,
+the same SQLite state (`~/.config/muse-app/muse-app.db`: settings,
+accounts, sessions, API keys, usage), and the same no-chat-pile-up
+session lifecycle.
+
+| | Gateway | CLI | Pi | OpenCode | Antigravity |
+|---|---|---|---|---|---|
+| **What it is** | OpenAI-compatible HTTP server | `muse-app ask` in your terminal | Native Pi model provider | Native OpenCode model provider | Plugin + MCP tools (`ask_muse`, `muse_quota`) |
+| **Best for** | Any OpenAI client, other apps, sharing on your LAN | Scripts, quick questions, pipes | Coding in Pi with Muse as the model | Coding in OpenCode with Muse as the model | Delegating reviews/second opinions to Muse from Antigravity |
+| **Server needed** | Yes — `muse-app serve` (local) | No | No (in-process) | No (in-process) | No (MCP stdio subprocess) |
+| **Tool calling** | Yes, emulated + validated | `--tools readonly` local tools | Yes, Pi tools | Yes, OpenCode tools | Muse answers as a tool result; Antigravity keeps its own tools |
+| **Streaming** | SSE (Chat Completions + Responses) | Token stream to stdout | Yes | Yes | No, complete reply |
+| **Session model** | Prefix cache reuses one side chat per conversation | One-shot, deleted after | One Pi session = one side chat, pinned | Prefix cache per conversation | Optional named `session` to continue; one-shot otherwise |
+| **Admin dashboard** | Yes, `/admin` | — (shares the same DB) | — | — | — |
+| **Multi-account pool** | Yes, quota-aware routing | Yes | Yes | Yes | Yes |
+
+Rule of thumb: use the **native extension** for your coding agent
+(no server, pinned sessions), the **gateway** for everything else
+that speaks OpenAI, the **CLI** for scripts, and **Antigravity**
+when Muse should be a delegate rather than the driver.
+
+## Install
+
+| Frontend | Install | Then |
+|---|---|---|
+| Gateway + CLI | `npm install -g muse-app` | `muse-app login`, then `muse-app serve` or `muse-app ask "…"` |
+| Pi | `pi install /path/to/muse-app/extensions/pi` (from a checkout) | `/login` in Pi, pick `meta/muse-spark-1.3` |
+| OpenCode | Add the provider to `opencode.jsonc` (below) | Pick `meta/muse-spark-1.3` |
+| Antigravity | `agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity` | Ask for `muse-worker`, or call `ask_muse` |
+| Any MCP host | `muse-app mcp` (stdio) | Tools: `ask_muse`, `muse_quota` |
+
+From a checkout (all frontends):
+
+```bash
+git clone https://github.com/shroomgaze/muse-app.git
+cd muse-app
+npm link          # global `muse-app` command
+npm test          # offline suite, no account needed
+```
+
+OpenCode provider config:
+
+```jsonc
+// opencode.jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "meta": {
+      "name": "Meta (Muse)",
+      "package": "file:///path/to/muse-app/extensions/opencode/index.mjs",
+      "models": { "muse-spark-1.3": { "name": "Muse Spark 1.3" } }
+    }
+  }
+}
+```
+
+## How to use
+
+**1. Log in once** (shared by every frontend):
+
+```bash
+muse-app login     # imports your signed-in muse.ai browser cookie
+muse-app whoami
+muse-app quota
+```
+
+**2a. Terminal:**
+
+```bash
+muse-app ask "Explain this repo in one paragraph"
+cat error.log | muse-app ask "What went wrong?"
+muse-app ask --tools readonly "Where is auth handled?"
+```
+
+**2b. Gateway + any OpenAI client:**
+
+```bash
+muse-app serve     # http://127.0.0.1:18765/v1, model muse-spark-1.3
+curl http://127.0.0.1:18765/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hello"}]}'
+```
+
+Point your client's base URL at `http://127.0.0.1:18765/v1`. Create
+API keys in the dashboard if other apps/people connect.
+
+**2c. Dashboard:** open `http://127.0.0.1:18765/admin` while serving.
+Password-only login, default password `admin` (change it in
+Settings). Manage accounts, quota, usage, sessions, API keys, and
+settings — all stored in SQLite.
+
+**2d. Coding agents:** install the Pi/OpenCode extension above and
+select `meta/muse-spark-1.3` as the model; in Antigravity, delegate
+to the bundled `muse-worker` subagent or call `ask_muse` directly.
+
 ## Why
 
 - **No chat pile-up.** Every side chat created on your Muse account is recorded in a persistent ledger and deleted when its session ends or expires. Auxiliary one-shot calls (titles, memory, evaluation) are ephemeral and deleted immediately.
 - **Zero runtime dependencies.** Node.js `>= 22`, pure ESM, no browser automation, no sidecar. The wire protocol (Noise XX, protobuf envelopes, WebSocket transport) is implemented from scratch in `src/`.
 - **Real tool calling.** Prompt-emulated, JSON-Schema-validated, with bounded repair. Malformed tool envelopes never leak to the user as raw text.
 - **Quiet by default.** Fast turns produce no thinking block; progress appears only when a turn actually runs long, and can be turned off.
-- **One core, every harness.** Native frontends for coding agents plus this gateway for everything else. See [docs/ROADMAP.md](docs/ROADMAP.md).
+- **One core, every harness.** Native Pi/OpenCode providers, an Antigravity MCP plugin, this gateway, and a CLI — all over one shared core. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```
 OpenAI client / CLI / coding agent
@@ -94,39 +191,18 @@ same upstream agent.
   - Enabled by default in single-account mode: exact message prefixes reuse the same Muse side chat and send only the appended messages
   - Bounded in-memory LRU with TTL; evicted chats are deleted
 - **Multi-account pool**
-  - Load several Muse logins from a JSON file, route requests by cached quota/health, cool down failing accounts, and expose status through the admin API
-- **API keys, admin API, and browser dashboard**
-  - Env keys and file-backed keys (SHA-256 hashes only, `0600`)
-  - Admin endpoints for status, request log, accounts, quota refresh, and key create/list/revoke
-  - Built-in dashboard at `GET /admin` (zero external assets): overview, accounts with quota refresh, recent requests, and key creation/revocation
+  - Muse accounts saved in SQLite (legacy `accounts.json` imported), quota/health-aware routing, cooldown for failing accounts, add/remove from the dashboard
+- **SQLite state, admin dashboard, and usage**
+  - Settings, accounts, session ledger, API keys (SHA-256 hashes only), usage history, and admin login in `muse-app.db` (`node:sqlite`, zero dependencies)
+  - Dashboard at `GET /admin` (zero external assets, mascot included): overview, usage charts, accounts with quota bars, sessions, API keys, requests, settings
+  - Password-only admin login (default `admin`, change in Settings); legacy `MUSE_APP_ADMIN_KEY` Bearer still works for scripts
 - **Standalone CLI**
   - Global command `muse-app`
-  - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`, `keys`
+  - `muse-app login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`, `mcp`, `keys`
   - `ask` streams plain-text output by default; supports `-m/--model`, `-s/--system`, `--system-file`, `--schema`, `--json`, `-o/--output`, `--stream`/`--no-stream`, `-f/--file`, `-i/--image`, `--timeout`
   - `ask --tools readonly` enables sandboxed local read-only tools (`read`, `ls`, `find`, `grep`) with `--cwd`, `--max-turns`, and `--verbose`
 - **Direct protocol implementation**
   - Noise `XX_25519_AESGCM_SHA256`, protobuf envelopes, chunked transport frame reassembly, WebSocket upgrade/framing, wake/retry, NDJSON chat subscription, and gateway requests are implemented from scratch in `src/`.
-
-## Install
-
-```bash
-npm install -g muse-app
-```
-
-Or run it without installing:
-
-```bash
-npx muse-app ask "Say hello"
-```
-
-From a checkout:
-
-```bash
-git clone https://github.com/shroomgaze/muse-app.git
-cd muse-app
-npm link
-muse-app --version
-```
 
 ## Login
 
