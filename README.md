@@ -65,10 +65,10 @@ when Muse should be a delegate rather than the driver.
 | Frontend | Install | Then |
 |---|---|---|
 | Gateway + CLI | `npm install -g muse-app` ([npm](https://www.npmjs.com/package/muse-app)) | `muse-app login`, then `muse-app serve` or `muse-app ask "…"` |
-| Pi | `pi install git:github.com/shroomgaze/muse-app` | `/login` in Pi, pick `meta/muse-spark-1.3` |
-| OpenCode | Add the provider to `opencode.jsonc` (below) | Pick `meta/muse-spark-1.3` |
-| Antigravity | `agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity` | Ask for `muse-worker`, or call `ask_muse` |
-| Any MCP host | `npx -y muse-app mcp` (stdio) | Tools: `ask_muse`, `muse_quota` |
+| Pi | `muse-app install pi` | `/login` in Pi, pick `meta/muse-spark-1.3` |
+| OpenCode | `muse-app install opencode` | Pick `meta/muse-spark-1.3` |
+| Antigravity | `muse-app install antigravity` | Ask for `muse-worker`, or call `ask_muse` |
+| Any MCP host | `muse-app install mcp` (prints config) | Tools: `ask_muse`, `muse_quota` |
 
 From a checkout (all frontends):
 
@@ -79,7 +79,7 @@ npm link          # global `muse-app` command
 npm test          # offline suite, no account needed
 ```
 
-OpenCode provider config:
+Install commands run the harness installer for you (`--local` uses this checkout, `--dry-run` only prints). OpenCode provider config they write:
 
 ```jsonc
 // opencode.jsonc

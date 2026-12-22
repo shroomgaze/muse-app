@@ -14,6 +14,7 @@ import { coreEnvOptions, DATA_DIR, DEFAULT_MODEL, MODEL_NAME, shouldDeleteThread
 import { completeChat } from "../src/core/complete-chat.mjs";
 import { migrateLegacyState } from "../src/migrate.mjs";
 import { serveMcp } from "../src/mcp.mjs";
+import { runInstall } from "../src/install.mjs";
 import { startGateway } from "../src/gateway.mjs";
 import { MuseGateway, MuseGatewayError, sleep } from "../src/core/link.mjs";
 import { createReadonlyTools } from "../src/local-tools.mjs";
@@ -33,6 +34,7 @@ Usage:
   muse-app ask [prompt] [options]
   muse-app serve [--host HOST] [--port PORT] [--api-key KEY] [--admin-key KEY]
   muse-app mcp            MCP stdio server (ask_muse, muse_quota) for MCP hosts
+  muse-app install <pi|opencode|antigravity|mcp> [--local] [--dry-run]
   muse-app keys list
   muse-app keys create [name]
   muse-app keys revoke <id>
@@ -100,7 +102,7 @@ function parseArgs(argv) {
         key = aliases[arg] ? `--${aliases[arg]}` : arg;
       }
       const name = key.replace(/^--?/, "");
-      if (["json", "no-stream", "help", "version", "stream", "verbose"].includes(name)) {
+      if (["json", "no-stream", "help", "version", "stream", "verbose", "local", "dry-run"].includes(name)) {
         flags[name] = true;
         continue;
       }
@@ -534,6 +536,7 @@ async function main() {
       case "ask": return await cmdAsk(flags, positional);
       case "serve": return await cmdServe(flags);
       case "mcp": return await serveMcp();
+      case "install": return await runInstall(positional[0], { local: !!flags.local, dryRun: !!flags["dry-run"] });
       case "keys": return cmdKeys(flags, positional);
       default: return fail(`Unknown command ${JSON.stringify(command)}. Run muse-app --help.`);
     }
