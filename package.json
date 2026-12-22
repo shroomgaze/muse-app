@@ -1,6 +1,6 @@
 {
   "name": "muse-app",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "Your Muse web agent everywhere: OpenAI-compatible gateway, CLI, Pi/OpenCode providers, Antigravity MCP plugin. Zero dependencies.",
   "type": "module",
   "license": "MIT",

@@ -227,7 +227,7 @@ td:first-child,th:first-child{padding-left:14px}td:last-child,th:last-child{padd
 #setup-wizard{min-height:100vh;padding:20px;background:radial-gradient(ellipse at 50% 0%,rgba(79,140,255,.13),transparent 55%),var(--bg)}
 .setup-shell{max-width:980px;margin:0 auto}.setup-top{display:flex;align-items:center;justify-content:space-between;padding:8px 0}.setup-brand{display:flex;align-items:center;gap:9px;font-weight:650}.setup-brand img{width:34px;height:34px;object-fit:contain}
 .setup-content{max-width:760px;margin:clamp(32px,9vh,100px) auto 40px}.setup-progress{display:flex;gap:8px;margin-bottom:32px}.setup-progress span{height:4px;flex:1;border-radius:99px;background:var(--border-strong)}.setup-progress span.active,.setup-progress span.done{background:var(--accent)}
-.setup-step{animation:enter 280ms var(--ease-out)}.setup-step h1{font-size:clamp(30px,5vw,44px);line-height:1.08;letter-spacing:-.04em;margin:8px 0 12px}.setup-copy{font-size:16px;color:var(--muted);max-width:58ch;margin-bottom:28px}.eyebrow{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.12em}.setup-hero{width:112px;height:112px;object-fit:contain;margin-bottom:24px}.setup-card{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:20px}.setup-card code{display:block;background:var(--inset);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;font-size:12px}.setup-card .hint{margin:5px 0 14px}.setup-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}.setup-options button{margin-top:12px}.setup-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:22px}.setup-actions button:first-child{margin-right:auto}.setup-step button.primary{padding:10px 18px}.setup-step [disabled]{opacity:.45}@media(max-width:700px){.setup-options{grid-template-columns:1fr}.setup-content{margin-top:34px}.setup-actions{flex-wrap:wrap}.setup-actions button:first-child{margin-right:auto}}
+.setup-step{animation:enter 280ms var(--ease-out)}.setup-step h1{font-size:clamp(30px,5vw,44px);line-height:1.08;letter-spacing:-.04em;margin:8px 0 12px}.setup-copy{font-size:16px;color:var(--muted);max-width:58ch;margin-bottom:28px}.eyebrow{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.12em}.setup-hero{width:112px;height:112px;object-fit:contain;margin-bottom:24px}.setup-card{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:20px}.setup-card code{display:block;background:var(--inset);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;font-size:12px}.setup-card .hint{margin:5px 0 14px}.setup-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}.setup-agent{min-width:0;display:flex;flex-direction:column;align-items:flex-start}.setup-agent-head{display:flex;align-items:center;gap:10px;min-height:36px}.setup-agent-logo{width:30px;height:30px;object-fit:contain;flex:none}.setup-agent-status{display:flex;align-items:center;gap:7px;margin:0 0 12px;font-size:12px;color:var(--muted)}.setup-agent-status[data-state=checking]::before{content:"";width:12px;height:12px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:setup-spin .7s linear infinite}.setup-agent-status[data-state=ready]::before{content:"✓";color:var(--ok);font-weight:700}.setup-agent-status[data-state=missing]::before,.setup-agent-status[data-state=unsafe]::before{content:"!";color:var(--warn);font-weight:700}.setup-agent-path{display:block;margin:-5px 0 12px;color:var(--faint);font-size:11px;overflow-wrap:anywhere}.setup-agent-install{width:100%;margin-top:auto}.setup-manual{margin-top:13px;font-size:12px;color:var(--muted)}.setup-manual summary{cursor:pointer}.setup-manual code{margin-top:8px}.setup-card .hint{margin:5px 0 14px}.setup-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:22px}.setup-actions button:first-child{margin-right:auto}.setup-step button.primary{padding:10px 18px}.setup-step [disabled]{opacity:.45}@keyframes setup-spin{to{transform:rotate(360deg)}}@media(max-width:700px){.setup-options{grid-template-columns:1fr}.setup-content{margin-top:34px}.setup-actions{flex-wrap:wrap}.setup-actions button:first-child{margin-right:auto}}
 .row{flex-wrap:wrap}.row.spread{flex-wrap:nowrap}
 @media(max-width:780px){
   aside{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);border-right:0;border-bottom:1px solid var(--border)}
@@ -278,9 +278,24 @@ td:first-child,th:first-child{padding-left:14px}td:last-child,th:last-child{padd
         <p class="eyebrow">STEP 2 OF 2</p><h1>Connect an agent</h1>
         <p class="setup-copy">Choose an integration. You can configure more clients later from the dashboard.</p>
         <div class="setup-options">
-          <article class="setup-card"><strong>Pi</strong><p class="hint">Install the native Pi provider.</p><code>muse-app install pi</code><button class="ghost small setup-copy-command" data-copy="muse-app install pi">Copy command</button></article>
-          <article class="setup-card"><strong>OpenCode</strong><p class="hint">Use the gateway as an OpenAI-compatible provider.</p><code id="setup-base-url">http://127.0.0.1:18765/v1</code><button class="ghost small setup-copy-command" data-copy-base="true">Copy base URL</button></article>
-          <article class="setup-card"><strong>Antigravity</strong><p class="hint">Install the MCP plugin.</p><code>muse-app install antigravity</code><button class="ghost small setup-copy-command" data-copy="muse-app install antigravity">Copy command</button></article>
+          <article class="setup-card setup-agent" data-agent="pi">
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/pi-logo.svg" alt=""><strong>Pi</strong></div>
+            <p class="hint">Install the native Pi provider.</p><p class="setup-agent-status" data-agent-status="pi" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="pi"></code>
+            <button class="primary setup-agent-install" data-agent-install="pi" disabled>Checking…</button>
+            <details class="setup-manual"><summary>Or install manually in your terminal</summary><code>muse-app install pi</code><button class="ghost small setup-copy-command" data-copy="muse-app install pi">Copy command</button></details>
+          </article>
+          <article class="setup-card setup-agent" data-agent="opencode">
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/opencode-logo.svg" alt=""><strong>OpenCode</strong></div>
+            <p class="hint">Install the native provider directly into OpenCode.</p><p class="setup-agent-status" data-agent-status="opencode" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="opencode"></code>
+            <button class="primary setup-agent-install" data-agent-install="opencode" disabled>Checking…</button>
+            <details class="setup-manual"><summary>Or install manually in your terminal</summary><code>muse-app install opencode</code><button class="ghost small setup-copy-command" data-copy="muse-app install opencode">Copy command</button></details>
+          </article>
+          <article class="setup-card setup-agent" data-agent="antigravity">
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/antigravity-logo.png" alt=""><strong>Antigravity</strong></div>
+            <p class="hint">Install the MCP plugin.</p><p class="setup-agent-status" data-agent-status="antigravity" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="antigravity"></code>
+            <button class="primary setup-agent-install" data-agent-install="antigravity" disabled>Checking…</button>
+            <details class="setup-manual"><summary>Or install manually in your terminal</summary><code>muse-app install antigravity</code><button class="ghost small setup-copy-command" data-copy="muse-app install antigravity">Copy command</button></details>
+          </article>
         </div>
         <p class="hint">Need an API key for a remote client? Create one in API keys after setup. Local clients can use the gateway without a key unless you configured authentication.</p>
         <div class="setup-actions"><button class="ghost" data-setup-next="account">Back</button><button class="primary" id="setup-finish">Open dashboard</button></div>
@@ -454,6 +469,7 @@ async function showSetup(){
   try{const r=await api("/admin/api/accounts");setupAccountConnected=(r.data||[]).length>0;}catch{setupAccountConnected=false;}
   $("setup-account-next").disabled=!setupAccountConnected;
   showSetupStep(setupAccountConnected?"connect":"welcome");
+  if(setupAccountConnected) refreshIntegrationChecks();
 }
 async function enterApp(){
   const me = await api("/admin/api/me");
@@ -474,12 +490,41 @@ $("setup-skip").onclick=()=>{localStorage.setItem("muse-app-setup-complete","1")
 $("setup-finish").onclick=()=>{localStorage.setItem("muse-app-setup-complete","1");enterApp();};
 $("setup-manual").onclick=()=>{enterApp().then(()=>{switchView("accounts",{focus:true});const card=$("acct-cookie-card");card.classList.remove("hidden");card.scrollIntoView({behavior:"smooth",block:"center"});});};
 document.querySelectorAll(".setup-copy-command").forEach(btn=>btn.onclick=async()=>{const value=btn.dataset.copyBase?$("setup-base-url").textContent:btn.dataset.copy;try{await navigator.clipboard.writeText(value);toast("Copied");}catch{toast(value);}});
+async function refreshIntegrationChecks(){
+  for(const status of document.querySelectorAll("[data-agent-status]")){status.dataset.state="checking";status.textContent="Checking this machine…";const button=document.querySelector(`[data-agent-install="${status.dataset.agentStatus}"]`);button.disabled=true;button.textContent="Checking…";}
+  try{
+    const result=await api("/admin/api/integrations");
+    for(const agent of result.data||[]){
+      const status=document.querySelector(`[data-agent-status="${agent.id}"]`),path=document.querySelector(`[data-agent-path="${agent.id}"]`),button=document.querySelector(`[data-agent-install="${agent.id}"]`);
+      if(!status||!button)continue;
+      const state=!agent.found?"missing":agent.safe?"ready":"unsafe";
+      status.dataset.state=state;
+      status.textContent=state==="ready"?"Found on this machine":state==="missing"?`${agent.command} not found on this machine`:`${agent.command} path failed safety check`;
+      if(agent.path){path.textContent=agent.path;path.classList.remove("hidden");}
+      button.disabled=state!=="ready";button.textContent=state==="ready"?"Install on this machine":"Unavailable";
+    }
+  }catch(error){
+    for(const status of document.querySelectorAll("[data-agent-status]")){status.dataset.state="missing";status.textContent="Could not check this machine";const button=document.querySelector(`[data-agent-install="${status.dataset.agentStatus}"]`);button.disabled=true;button.textContent="Check unavailable";}
+    toast(error.message,"err");
+  }
+}
+document.querySelectorAll("[data-agent-install]").forEach(button=>button.onclick=async()=>{
+  const id=button.dataset.agentInstall;button.disabled=true;button.textContent="Installing…";
+  const status=document.querySelector(`[data-agent-status="${id}"]`);status.dataset.state="checking";status.textContent="Installing integration…";
+  try{
+    const result=await api(`/admin/api/integrations/${encodeURIComponent(id)}/install`,{method:"POST"});
+    status.dataset.state="ready";status.textContent="Installed. Restart the agent to load Muse.";button.textContent="Installed";
+    toast(result.message||`${id} installed`);
+  }catch(error){
+    status.dataset.state="unsafe";status.textContent=error.message;button.disabled=false;button.textContent="Retry install";
+  }
+});
 $("setup-import").onclick=async(e)=>{
   const error=$("setup-account-error");error.classList.add("hidden");
   try{
     const r=await busy(e.currentTarget,"Looking for browser login…",()=>api("/admin/api/accounts/import-browser",{method:"POST"}));
     setupAccountConnected=true;$("setup-account-next").disabled=false;
-    toast(r.source?`Imported account from ${r.source}`:"Account imported");showSetupStep("connect");
+    toast(r.source?`Imported account from ${r.source}`:"Account imported");showSetupStep("connect");refreshIntegrationChecks();
   }catch(err){error.textContent=err.message;error.classList.remove("hidden");}
 };
 $("login-btn").onclick = async () => {

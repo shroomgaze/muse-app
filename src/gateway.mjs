@@ -20,6 +20,7 @@ import {
   login as adminLogin, logout as adminLogout, sessionCookie, sessionUser,
 } from "./admin-auth.mjs";
 import { RequestLog } from "./request-log.mjs";
+import { inspectIntegrations, installIntegration } from "./integrations.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
 import {
@@ -55,7 +56,7 @@ function html(res, status, body) {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
     "Cache-Control": "no-store",
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -294,6 +295,19 @@ export function startGateway(options = {}) {
         return sendJson(200, { ok: true, service: "muse-app", version: VERSION });
       }
 
+      const dashboardAssets = {
+        "/admin/assets/pi-logo.svg": ["image/svg+xml; charset=utf-8", "../docs/assets/pi-logo.svg"],
+        "/admin/assets/opencode-logo.svg": ["image/svg+xml; charset=utf-8", "../docs/assets/opencode-logo.svg"],
+        "/admin/assets/antigravity-logo.png": ["image/png", "../docs/assets/antigravity-logo.png"],
+      };
+      if (req.method === "GET" && dashboardAssets[url.pathname]) {
+        const [contentType, relativePath] = dashboardAssets[url.pathname];
+        const body = readFileSync(new URL(relativePath, import.meta.url));
+        res.writeHead(200, { "Content-Type": contentType, "Content-Length": body.length, "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" });
+        res.end(body);
+        return;
+      }
+
       // Browser dashboard shell. It contains no secrets; the admin key is entered in the page
       // and sent as a Bearer header to the JSON admin endpoints below.
       if (req.method === "GET" && (isAdminPage || url.pathname === "/admin" || url.pathname === "/admin/")) {
@@ -352,6 +366,22 @@ export function startGateway(options = {}) {
           if (!result.ok) return sendError(400, result.error, { code: "password_change_failed" });
           const relogin = adminLogin(body.newPassword, adminDb());
           return sendJson(200, { ok: true, mustChangePassword: false, passwordChangeRequired: false }, { "Set-Cookie": sessionCookie(relogin.token, { secure: requestIsHttps(req) }) });
+        }
+        if (req.method === "GET" && adminPath === "/admin/integrations") {
+          return sendJson(200, { data: inspectIntegrations() });
+        }
+        const installMatch = /^\/admin\/integrations\/([a-z]+)\/install$/.exec(adminPath);
+        if (req.method === "POST" && installMatch) {
+          if (requestIsRemote(req, host)) return sendError(403, "Integration installs are available only from the local machine.", { code: "local_install_required" });
+          const id = installMatch[1];
+          const integration = inspectIntegrations().find((item) => item.id === id);
+          if (!integration?.found || !integration.safe) return sendError(400, `${id} was not found at a safe executable path.`, { code: "integration_not_found" });
+          try {
+            await installIntegration(id);
+            return sendJson(200, { ok: true, id, message: `${id} integration installed.` });
+          } catch (error) {
+            return sendError(500, error?.message ?? `Could not install ${id}.`, { code: "integration_install_failed" });
+          }
         }
         if (req.method === "GET" && adminPath === "/admin/settings") {
           return sendJson(200, { settings: getSettings(adminDb()), schema: SETTINGS_SCHEMA });

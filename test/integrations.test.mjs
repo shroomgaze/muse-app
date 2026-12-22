@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { inspectIntegration, inspectIntegrations } from "../src/integrations.mjs";
+import { startGateway } from "../src/gateway.mjs";
+import { openDb } from "../src/db.mjs";
+
+function executable(dir, name) {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, name);
+  writeFileSync(file, "#!/bin/sh\nexit 0\n");
+  chmodSync(file, 0o755);
+  return file;
+}
+
+test("integration checks resolve installed commands to executable files", () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-agent-check-"));
+  const pi = executable(dir, "pi");
+  const result = inspectIntegrations({ env: { PATH: dir } });
+  assert.deepEqual(result.map((item) => item.id), ["pi", "opencode", "antigravity"]);
+  const piResult = inspectIntegration("pi", { env: { PATH: dir } });
+  assert.equal(piResult.id, "pi"); assert.equal(piResult.command, "pi");
+  assert.equal(piResult.found, true); assert.equal(piResult.safe, true);
+  assert.equal(piResult.path.endsWith("/pi"), true);
+  assert.equal(inspectIntegration("opencode", { env: { PATH: dir } }).found, false);
+  assert.throws(() => inspectIntegration("unknown"), /Unknown integration/);
+});
+
+test("integration API lists local agents and blocks remote install attempts", async () => {
+  const db = openDb(mkdtempSync(join(tmpdir(), "muse-agent-api-")));
+  const server = await startGateway({ host: "0.0.0.0", port: 0, adminKey: "test-admin", db, threadCache: null, getGateway: async () => ({ close() {} }) });
+  try {
+    const headers = { Authorization: "Bearer test-admin" };
+    const checked = await fetch(`${server.url}/admin/api/integrations`, { headers });
+    assert.equal(checked.status, 200);
+    assert.deepEqual((await checked.json()).data.map((item) => item.id), ["pi", "opencode", "antigravity"]);
+    const installed = await fetch(`${server.url}/admin/api/integrations/opencode/install`, { method: "POST", headers });
+    assert.equal(installed.status, 403);
+    assert.equal((await installed.json()).error.code, "local_install_required");
+  } finally { await new Promise((resolve) => server.server.close(resolve)); }
+});
+
+test("dashboard serves bundled agent logos with same-origin CSP", async () => {
+  const db = openDb(mkdtempSync(join(tmpdir(), "muse-agent-assets-")));
+  const server = await startGateway({ host: "127.0.0.1", port: 0, db, threadCache: null, getGateway: async () => ({ close() {} }) });
+  try {
+    const page = await fetch(`${server.url}/admin`);
+    assert.match(page.headers.get("content-security-policy"), /img-src data: 'self'/);
+    const svg = await fetch(`${server.url}/admin/assets/pi-logo.svg`);
+    assert.equal(svg.status, 200);
+    assert.match(svg.headers.get("content-type"), /image\/svg\+xml/);
+    assert.match(await svg.text(), /<svg/);
+    const png = await fetch(`${server.url}/admin/assets/antigravity-logo.png`);
+    assert.equal(png.status, 200);
+    assert.match(png.headers.get("content-type"), /image\/png/);
+  } finally { await new Promise((resolve) => server.server.close(resolve)); }
+});

@@ -47,12 +47,18 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /Usage/); assert.match(body, /data:image\/webp/);
       assert.match(body, /API keys/);
       assert.equal(body.includes("super-secret-admin"), false);
-      assert.deepEqual([...body.matchAll(/https?:\/\//g)].map((m) => m[0]), ["http://"], "only the local OpenCode gateway URL is embedded");
+      assert.deepEqual([...body.matchAll(/https?:\/\//g)].map((m) => m[0]), [], "dashboard uses a runtime-provided gateway URL");
       assert.match(body, /data-setup-step="welcome"/);
       assert.match(body, /Connect your Muse account/);
       assert.match(body, /Connect an agent/);
       assert.match(body, /async function loadRequests\(\)/);
       assert.match(body, /api\("\/admin\/requests\?limit="\+requestLimit\)/);
+      assert.match(body, /Install on this machine/);
+      assert.match(body, /muse-app install opencode/);
+      assert.match(body, /Or install manually in your terminal/);
+      assert.match(body, /\/admin\/assets\/pi-logo\.svg/);
+      assert.match(body, /data-agent-install="opencode"/);
+      assert.match(body, /data-agent-status="antigravity"/);
     }
     assert.equal(requestLog.size, 0, "dashboard/admin requests are not added to the request log");
 
