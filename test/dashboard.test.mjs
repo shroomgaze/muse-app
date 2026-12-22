@@ -41,7 +41,7 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.equal(res.headers.get("cache-control"), "no-store");
       const body = await res.text();
       assert.match(body, /<title>muse-app · Admin<\/title>/);
-      assert.match(body, /Sign in to the admin dashboard/);
+      assert.match(body, /Sign in to the muse-app admin dashboard/);
       assert.match(body, /default password is/);
       assert.equal(body.includes("Username"), false, "password-only login");
       assert.match(body, /Usage/); assert.match(body, /data:image\/webp/);
