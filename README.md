@@ -54,16 +54,15 @@ the same SQLite state (`~/.config/muse-app/muse-app.db`: settings,
 accounts, sessions, API keys, usage), and the same no-chat-pile-up
 session lifecycle.
 
-| | Gateway | CLI | Pi | OpenCode | Antigravity |
-|---|---|---|---|---|---|
-| **What it is** | OpenAI-compatible HTTP server | `muse-app ask` in your terminal | Native Pi model provider | Native OpenCode model provider | Plugin + MCP tools (`ask_muse`, `muse_quota`) |
-| **Best for** | Any OpenAI client, other apps, sharing on your LAN | Scripts, quick questions, pipes | Coding in Pi with Muse as the model | Coding in OpenCode with Muse as the model | Delegating reviews/second opinions to Muse from Antigravity |
-| **Server needed** | Yes — `muse-app serve` (local) | No | No (in-process) | No (in-process) | No (MCP stdio subprocess) |
-| **Tool calling** | Yes, emulated + validated | `--tools readonly` local tools | Yes, Pi tools | Yes, OpenCode tools | Muse answers as a tool result; Antigravity keeps its own tools |
-| **Streaming** | SSE (Chat Completions + Responses) | Token stream to stdout | Yes | Yes | No, complete reply |
-| **Session model** | Prefix cache reuses one side chat per conversation | One-shot, deleted after | One Pi session = one side chat, pinned | Prefix cache per conversation | Optional named `session` to continue; one-shot otherwise |
-| **Admin dashboard** | Yes, `/admin` | — (shares the same DB) | — | — | — |
-| **Multi-account pool** | Yes, quota-aware routing | Yes | Yes | Yes | Yes |
+| Harness | What it is | Best for | Server | Tools | Streaming | Sessions | Dashboard |
+|---|---|---|---|---|---|---|---|
+| **Gateway** | OpenAI-compatible HTTP server | Any OpenAI client, other apps, LAN sharing | Yes, `muse-app serve` | Emulated + validated | SSE | Prefix cache, one side chat per conversation | Yes, `/admin` |
+| **CLI** | `muse-app ask` in your terminal | Scripts, quick questions, pipes | No | `--tools readonly` | Token stream | One-shot, deleted after | — |
+| **Pi** | Native Pi model provider | Coding in Pi with Muse as the model | No, in-process | Pi tools | Yes | One Pi session = one pinned side chat | — |
+| **OpenCode** | Native OpenCode model provider | Coding in OpenCode with Muse as the model | No, in-process | OpenCode tools | Yes | Prefix cache per conversation | — |
+| **Antigravity** | Plugin + MCP tools (`ask_muse`, `muse_quota`) | Delegating reviews/second opinions | No, MCP stdio | Muse as a tool result | No | Optional named `session`; one-shot otherwise | — |
+
+All five share the multi-account pool with quota-aware routing.
 
 Rule of thumb: use the **native extension** for your coding agent
 (no server, pinned sessions), the **gateway** for everything else

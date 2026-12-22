@@ -1,7 +1,7 @@
 {
   "name": "muse-app",
   "version": "0.10.1",
-  "description": "OpenAI-compatible gateway and CLI for the Muse web agent",
+  "description": "Your Muse web agent everywhere: OpenAI-compatible gateway, CLI, Pi/OpenCode providers, Antigravity MCP plugin. Zero dependencies.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -35,7 +35,12 @@
     "opencode",
     "antigravity",
     "mcp",
-    "coding-agent"
+    "coding-agent",
+    "llm",
+    "ai-agent",
+    "sqlite",
+    "dashboard",
+    "openai-compatible"
   ],
   "repository": {
     "type": "git",
