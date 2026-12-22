@@ -161,11 +161,26 @@ function openBrowser(url) {
 async function cmdLogin(flags) {
   const finish = async (inputCookie, sourceLabel) => {
     const cookie = parseCookieInput(inputCookie);
-    await accessTokenFor(cookie, { force: true });
+    const access = await accessTokenFor(cookie, { force: true });
     saveCookie(cookie);
-    process.stdout.write(sourceLabel
-      ? `Muse login validated and saved (from ${sourceLabel}).\n`
-      : "Muse login validated and saved.\n");
+    let quotaLine = "";
+    try {
+      const q = await fetchQuota(access);
+      const plan = q.isPaid === false ? "Free plan" : q.isPaid === true ? "Paid plan" : (q.tierName || "Plan");
+      const extra = q.topupTokensLeft ? ` · +${Intl.NumberFormat("en", { notation: "compact" }).format(q.topupTokensLeft)} additional tokens` : "";
+      quotaLine = `  Quota      ${plan} · ${Math.round(q.percentUsed)}% weekly used${extra}`;
+    } catch { /* quota is a nicety, login already validated */ }
+    process.stdout.write([
+      `Logged in to Muse${sourceLabel ? ` (from ${sourceLabel})` : ""} — login validated and saved.`,
+      "",
+      ...(quotaLine ? [quotaLine] : []),
+      `  Saved to   ${join(DATA_DIR, "cookie.txt")} (mode 0600)`,
+      "",
+      "  Next:  muse-app serve --background   gateway + dashboard",
+      '         muse-app ask "Say hello"       one-shot chat',
+      "         muse-app quota                 weekly + additional tokens",
+      "",
+    ].join("\n"));
   };
   const fromBrowser = async () => {
     const found = readBrowserCookie({ refresh: true });
@@ -212,7 +227,7 @@ async function cmdLogin(flags) {
 
 function cmdLogout() {
   const removed = clearSavedCookie();
-  process.stdout.write(removed ? "Muse login removed.\n" : "No saved Muse login found.\n");
+  process.stdout.write(removed ? "Logged out — saved Muse login removed.\n" : "No saved Muse login found.\n");
 }
 
 async function cmdWhoami(flags) {
