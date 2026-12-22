@@ -9,28 +9,28 @@
 :root{
   --bg:#0a0b0e;--surface:#101218;--surface-2:#161923;--inset:#0d0f14;
   --text:#eceef4;--muted:#8b93a7;--faint:#5c6376;--border:#1f2330;--border-strong:#2b3040;
-  --accent:#4f8cff;--accent-ink:#fff;--danger:#f26d7d;--ok:#3ecf8e;--warn:#e8b34b;
+  --accent:#4f8cff;--accent-ink:#fff;--primary:#f4f4f5;--primary-ink:#0a0b0e;--danger:#f26d7d;--ok:#3ecf8e;--warn:#e8b34b;
   --ease-out:cubic-bezier(.23,1,.32,1);--ease-in-out:cubic-bezier(.77,0,.175,1);
   --radius:12px;
 }
 @media (prefers-color-scheme:light){:root{
   --bg:#f4f4f2;--surface:#fff;--surface-2:#ececea;--inset:#f7f7f5;
-  --text:#16181d;--muted:#5f6572;--faint:#9aa0ad;--border:#e2e2de;--border-strong:#cfcfc9;
+  --text:#16181d;--primary:#111214;--primary-ink:#fff;--muted:#5f6572;--faint:#9aa0ad;--border:#e2e2de;--border-strong:#cfcfc9;
 }}
 *{box-sizing:border-box;margin:0}
 body{font:14.5px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
   background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;letter-spacing:-.008em;min-height:100vh}
 ::selection{background:rgba(79,140,255,.35)}
 button{font:inherit;font-weight:550;cursor:pointer;border:1px solid transparent;border-radius:9px;
-  padding:8px 16px;background:var(--accent);color:var(--accent-ink);
-  transition:transform 160ms var(--ease-out),background-color 160ms ease,border-color 160ms ease,color 160ms ease}
+  padding:8px 16px;background:var(--primary);color:var(--primary-ink);
+  transition:transform 160ms var(--ease-out),background-color 160ms ease,border-color 160ms ease,color 160ms ease,opacity 160ms ease}
 button:active{transform:scale(.97)}
 button:disabled{opacity:.55;cursor:default;transform:none}
 button.ghost{background:transparent;color:var(--muted);border-color:transparent;padding:6px 10px}
 button.danger{background:transparent;color:var(--danger);padding:6px 10px}
 button.small{padding:5px 11px;font-size:13px;border-radius:8px}
 @media (hover:hover) and (pointer:fine){
-  button:hover{background:#3d7bf0}
+  button:hover{opacity:.88}
   button.ghost:hover{background:var(--surface-2);color:var(--text)}
   button.danger:hover{background:rgba(242,109,125,.12)}
   nav button:hover{background:var(--surface-2);color:var(--text)}
@@ -54,9 +54,9 @@ label{display:block;font-size:13px;font-weight:550;margin:16px 0 2px}
 #auth{min-height:100vh;display:grid;place-items:center;padding:20px}
 #auth .card{width:min(392px,100%);padding:34px 32px;animation:enter 320ms var(--ease-out)}
 @keyframes enter{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}
-.mascot{width:72px;height:72px;object-fit:contain}
-#auth h1{font-size:24px;letter-spacing:-.025em;margin-top:14px}
-#auth p.sub{color:var(--muted);margin:3px 0 4px}
+.mascot{width:72px;height:72px;object-fit:contain;display:block;margin:0 auto}
+#auth h1{font-size:24px;letter-spacing:-.025em;margin-top:14px;text-align:center}
+#auth p.sub{color:var(--muted);margin:3px 0 4px;text-align:center}
 #auth button.primary{width:100%;margin-top:20px;padding:11px;font-size:15px}
 /* app frame */
 #app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
