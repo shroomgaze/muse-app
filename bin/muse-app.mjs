@@ -465,13 +465,17 @@ async function cmdServe(flags) {
     getGateway = () => accounts.getGateway();
     void accounts.refreshQuota().catch(() => {});
   } else {
-    const cookie = loaded.accounts[0]?.cookie ?? findCookie();
+    // No account yet (fresh install or after logout): still serve the
+    // dashboard so the user can add one; chat requests fail with a clear
+    // message until a login exists. Reload per request so `muse-app login`
+    // while the server runs takes effect without a restart.
     getGateway = async () => {
       if (gatewayPromise) {
         const existing = await gatewayPromise.catch(() => undefined);
         if (existing && !existing.closed) return existing;
         gatewayPromise = undefined;
       }
+      const cookie = findCookie();
       gatewayPromise = connectGateway(cookie).catch((e) => { gatewayPromise = undefined; throw e; });
       return gatewayPromise;
     };
@@ -496,7 +500,7 @@ async function cmdServe(flags) {
     "",
     `  Gateway    ${serverInfo.url}/v1  (OpenAI-compatible, model ${DEFAULT_MODEL})`,
     `  Dashboard  ${serverInfo.url}/admin  (password: admin until changed in Settings)`,
-    `  Accounts   ${loaded.accounts.length} loaded from database`,
+    `  Accounts   ${loaded.accounts.length ? `${loaded.accounts.length} loaded from database` : "none — run `muse-app login` or add one in the dashboard"}`,
     `  Auth       ${authNote}`,
     "",
     "  Press Ctrl+C to stop. Background: muse-app serve --background",
