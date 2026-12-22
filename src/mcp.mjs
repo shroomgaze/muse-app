@@ -25,7 +25,7 @@ const TOOLS = [
   },
   {
     name: "muse_quota",
-    description: "Check your Muse weekly usage quota (used %, reset time, extra tokens).",
+    description: "Check your Muse weekly usage quota (used %, reset time, additional tokens).",
     inputSchema: { type: "object", properties: {} },
   },
 ];

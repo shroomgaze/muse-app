@@ -48,6 +48,15 @@ test("AccountPool prefers higher remaining quota, then least recently used, and 
   const second = await pool.getGateway();
   assert.equal(second.cookie, "hatch_sess=b", "a healthy account stays preferred over low-quota accounts");
   assert.equal(pool.describe().find((a) => a.id === "healthy").quota.remainingPercent, 50);
+  const topped = new AccountPool({
+    accounts: [
+      { id: "capped", cookie: "hatch_sess=x", quota: { remainingPercent: 0, topupBalance: 3_000_000, topupTotal: 3_000_000 } },
+      { id: "tight2", cookie: "hatch_sess=y", quota: { remainingPercent: 2 } },
+    ],
+    connect: async ({ cookie }) => ({ cookie, closed: false }),
+  });
+  assert.equal((await topped.getGateway()).cookie, "hatch_sess=x", "additional tokens keep a capped account ahead of a tight one");
+  assert.equal(topped.describe()[0].quota.additionalTokens, 3_000_000);
   pool.states.find((s) => s.id === "healthy").quota = { remainingPercent: 0, percentUsed: 100 };
   now += 100;
   const third = await pool.getGateway();

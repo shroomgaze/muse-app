@@ -189,7 +189,7 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
       <div class="grid" id="stats"></div>
       <div class="card"><div class="row spread"><strong>Muse accounts &amp; quota</strong>
         <button class="ghost small" id="quota-btn">Refresh quota</button></div>
-        <p class="hint">Quota is cached and refreshed on startup. The pool routes new requests to the account with the most headroom.</p>
+        <p class="hint">Weekly quota plus additional (top-up) tokens, cached and refreshed on startup. Accounts with additional tokens stay usable past the weekly cap.</p>
         <div id="overview-accounts"></div></div>
       <div class="card" style="margin-top:14px"><strong>Connect a client</strong>
         <p class="hint">Point any OpenAI-compatible harness at this base URL and pick model <code>muse-spark-1.3</code>.</p>
@@ -274,6 +274,7 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = (n) => Number(n || 0).toLocaleString();
+const compact = (n) => Intl.NumberFormat("en", {notation:"compact", maximumFractionDigits:1}).format(Number(n || 0));
 let toastTimer;
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show");
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2600); }
@@ -351,8 +352,11 @@ function quotaCell(a){
   const q = a.quota;
   if(!q || q.remainingPercent == null) return '<span style="color:var(--muted)">not checked yet</span>';
   const pct = Math.max(0, Math.min(100, q.remainingPercent));
-  return `<div class="row"><div class="bar${pct<20?" low":""}"><i style="width:${pct}%"></i></div>`+
-    `<span>${pct.toFixed(0)}% left${q.plan ? " · " + esc(q.plan) : ""}</span></div>`;
+  const extra = q.additionalTokens != null
+    ? `<div class="hint" style="margin:5px 0 0">+${compact(q.additionalTokens)} additional tokens` +
+      (q.additionalTokensLabel ? ` · ${esc(q.additionalTokensLabel)}` : "") + "</div>" : "";
+  return `<div class="row"><div class="bar${pct<20 && !q.additionalTokens ? " low":""}"><i style="width:${pct}%"></i></div>`+
+    `<span>${pct.toFixed(0)}% left${q.plan ? " · " + esc(q.plan) : ""}</span></div>` + extra;
 }
 function renderAccounts(el, accounts, deletable){
   el.innerHTML = table(["Account","Status","Quota usage","Uses", deletable ? "" : ""].filter(Boolean),

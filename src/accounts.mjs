@@ -51,6 +51,12 @@ function quotaRemainingPercent(quota) {
   return typeof value === "number" ? value : null;
 }
 
+/** Additional (top-up) tokens keep an account usable past its weekly cap. */
+function hasAdditionalTokens(quota) {
+  const balance = quota?.topupBalance ?? quota?.topup_balance;
+  return typeof balance === "number" && balance > 0;
+}
+
 /**
  * Pool of one or more Muse accounts. connect() and getQuota() are injectable for tests.
  */
@@ -88,11 +94,11 @@ export class AccountPool {
     candidates.sort((a, b) => {
       const ra = remaining(a);
       const rb = remaining(b);
-      const aLow = ra !== null && ra <= 0 ? 1 : 0;
-      const bLow = rb !== null && rb <= 0 ? 1 : 0;
+      const aLow = ra !== null && ra <= 0 && !hasAdditionalTokens(a.quota) ? 1 : 0;
+      const bLow = rb !== null && rb <= 0 && !hasAdditionalTokens(b.quota) ? 1 : 0;
       if (aLow !== bLow) return aLow - bLow; // exhausted accounts last
-      const aTight = ra !== null && ra < 5 ? 1 : 0;
-      const bTight = rb !== null && rb < 5 ? 1 : 0;
+      const aTight = ra !== null && ra < 5 && !hasAdditionalTokens(a.quota) ? 1 : 0;
+      const bTight = rb !== null && rb < 5 && !hasAdditionalTokens(b.quota) ? 1 : 0;
       if (aTight !== bTight) return aTight - bTight; // low-quota accounts later
       // least recently used, then lowest use count, then weight
       if (a.lastUsed !== b.lastUsed) return a.lastUsed - b.lastUsed;
@@ -201,7 +207,11 @@ export class AccountPool {
         quota: s.quota ? {
           remainingPercent: remaining,
           usedPercent: s.quota.usedPercent ?? s.quota.usage?.percent_used ?? null,
-          plan: s.quota.tierName ?? s.quota.planLabel ?? s.quota.plan ?? s.quota.tier ?? null,
+          plan: s.quota.tierName || s.quota.planLabel || s.quota.plan || s.quota.tier || null,
+          resetsAt: s.quota.resetsAt ?? null,
+          additionalTokens: typeof s.quota.topupBalance === "number" ? s.quota.topupBalance : null,
+          additionalTokensTotal: typeof s.quota.topupTotal === "number" ? s.quota.topupTotal : null,
+          additionalTokensLabel: s.quota.topupValueLabel || null,
           checkedAt: s.quotaAt ? new Date(s.quotaAt).toISOString() : null,
         } : null,
       };

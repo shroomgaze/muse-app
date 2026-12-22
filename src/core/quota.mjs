@@ -70,7 +70,7 @@ export function formatQuota(q) {
     q.quotaStatus || q.state ? `Status: ${[q.quotaStatus, q.state].filter(Boolean).join(" / ")}` : "",
     q.resetsAt ? `Resets: ${q.resetsAt}${q.statusSubtitle ? ` (${q.statusSubtitle})` : ""}` : q.statusSubtitle ? `Reset info: ${q.statusSubtitle}` : "",
     q.topupBalance !== null
-      ? `Extra tokens: ${q.topupBalance.toLocaleString("en-US")}${q.topupTotal !== null ? ` / ${q.topupTotal.toLocaleString("en-US")}` : ""}${q.topupValueLabel ? ` (${q.topupValueLabel})` : ""}`
+      ? `Additional tokens: ${q.topupBalance.toLocaleString("en-US")}${q.topupTotal !== null ? ` / ${q.topupTotal.toLocaleString("en-US")}` : ""}${q.topupValueLabel ? ` (${q.topupValueLabel})` : ""}`
       : "",
   ].filter(Boolean);
   return ["Muse Quota", "", ...lines].join("\n");
