@@ -18,9 +18,7 @@
   <a href="https://cline.bot">Cline</a>,
   <a href="https://continue.dev">Continue</a>,
   <a href="https://aider.chat">Aider</a>,
-  <a href="https://openwebui.com">Open WebUI</a>,
-  <a href="https://www.librechat.ai">LibreChat</a>, and anything else
-  that speaks OpenAI.
+and anything else that speaks OpenAI.
 </p>
 
 <p align="center">
@@ -78,11 +76,14 @@ session lifecycle.
 All five share the multi-account pool with quota-aware routing.
 
 Via the gateway (OpenAI-compatible, base URL `http://127.0.0.1:18765/v1`):
-[Hermes](https://hermes-agent.nousresearch.com),
-[OpenBot](https://openbot.run/), [OpenClaw](https://openclaw.ai),
-[Cline](https://cline.bot), [Continue](https://continue.dev),
-[Aider](https://aider.chat), [Open WebUI](https://openwebui.com),
-[LibreChat](https://www.librechat.ai), and any other OpenAI client.
+
+- [Hermes](https://hermes-agent.nousresearch.com)
+- [OpenBot](https://openbot.run/)
+- [OpenClaw](https://openclaw.ai)
+- [Cline](https://cline.bot)
+- [Continue](https://continue.dev)
+- [Aider](https://aider.chat)
+- Any other OpenAI client
 
 Rule of thumb: use the **native extension** for your coding agent
 (no server, pinned sessions), the **gateway** for everything else
