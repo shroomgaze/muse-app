@@ -37,5 +37,7 @@ jobs:
           node -e "JSON.parse(require('fs').readFileSync('extensions/antigravity/mcp_config.json','utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('extensions/pi/package.json','utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('extensions/opencode/package.json','utf8'))"
+      - name: Install extension test host dependency
+        run: npm install --no-save --ignore-scripts @earendil-works/pi-ai@1.11.0
       - name: Test
         run: npm test
