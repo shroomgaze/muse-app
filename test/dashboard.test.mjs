@@ -69,6 +69,11 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /Reads your signed-in muse\.ai session/);
       assert.equal(body.includes("account-import-2"), false, "duplicate browser import is not offered after the first account");
       assert.match(body, /main\{max-width:1440px/);
+      assert.match(body, /id="settings-subnav"/);
+      assert.match(body, /data-settings-section="behavior"/);
+      assert.match(body, /data-settings-panel="backup"/);
+      assert.match(body, /id="settings-revert"/);
+      assert.equal(body.includes("settings-jump"), false, "settings uses the sidebar submenu");
     }
     assert.equal(requestLog.size, 0, "dashboard/admin requests are not added to the request log");
 

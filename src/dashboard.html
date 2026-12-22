@@ -225,8 +225,13 @@ button:hover{opacity:1}
 @media(hover:hover) and (pointer:fine){button:not(.ghost):not(.danger):hover{filter:brightness(1.06)}}
 select{min-height:38px;transition:border-color 160ms ease,box-shadow 160ms ease}
 select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.22)}
-input[type=checkbox]:not(.switch input){appearance:auto;width:17px;height:17px;accent-color:var(--accent);padding:0;flex:none}
-input[type=checkbox]:not(.switch input)::after{display:none}
+input[type=checkbox]:not([role="switch"]){appearance:auto;width:17px;height:17px;accent-color:var(--accent);padding:0;flex:none}
+input[type=checkbox]:not([role="switch"])::after{display:none}
+.nav-sub{display:grid;gap:1px;margin:1px 0 4px 17px;padding-left:9px;border-left:1px solid var(--border)}
+nav .nav-sub button{width:100%;padding:6px 9px;margin:0;min-height:29px;font-size:12.5px;font-weight:500;border-radius:7px;color:var(--muted)}
+nav .nav-sub button:hover{background:var(--surface-2);color:var(--text)}
+nav .nav-sub button.active{background:var(--surface-2);color:var(--text);font-weight:600;box-shadow:none}
+nav .nav-sub button.has-unsaved::after{content:"";width:6px;height:6px;margin-left:auto;border-radius:50%;background:var(--accent)}
 .tabs{display:inline-flex;gap:2px;padding:3px;background:var(--surface-2);border:1px solid var(--border);border-radius:11px}
 .tabs button{border:0;border-radius:8px;padding:6px 14px;background:transparent}
 .tabs button[aria-selected="true"]{background:var(--surface);color:var(--text);border-color:transparent;box-shadow:0 1px 4px rgba(0,0,0,.16)}
@@ -248,10 +253,60 @@ td:first-child,th:first-child{padding-left:14px}td:last-child,th:last-child{padd
 .chart{border-bottom:1px solid var(--border-strong);padding-bottom:0}
 .chart .fill{max-width:34px}
 .breakdown .row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.settings-group{font-size:15px;margin:26px 0 2px;padding-top:20px;border-top:1px solid var(--border)}
-.settings-group:first-of-type{border-top:0;padding-top:0}
-#settings-card input[type=number]{max-width:280px}
-.settings-savebar{position:sticky;bottom:14px;display:flex;align-items:center;gap:12px;margin-top:24px;padding:12px 14px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+/* settings */
+.settings-panel{scroll-margin-top:24px}
+.panel-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:18px}
+.panel-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);color:var(--accent);flex:none}
+.panel-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.panel-head h2{font-size:16px;line-height:1.3;letter-spacing:-.015em}
+.panel-head p{font-size:12.5px;color:var(--muted);margin-top:2px;max-width:76ch}
+.settings-section+.settings-section{margin-top:8px;padding-top:18px;border-top:1px solid var(--border)}
+.settings-section-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 2px}
+.settings-section-head h3{font-size:11px;color:var(--faint);font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+.settings-section-head p{font-size:12px;color:var(--faint)}
+.setting-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,230px);align-items:center;gap:20px;padding:15px 0;border-bottom:1px solid var(--border)}
+.setting-row:last-child{border-bottom:0;padding-bottom:2px}
+.setting-copy label{display:block;margin:0;font-size:14px;font-weight:600;letter-spacing:-.005em}
+.setting-copy .hint{margin:3px 0 0;max-width:72ch;font-size:12.5px}
+.setting-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:11.5px;color:var(--faint)}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);font-size:10.5px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
+.badge.accent{border-color:rgba(79,140,255,.35);background:rgba(79,140,255,.12);color:var(--accent)}
+.badge.warn{border-color:rgba(232,179,75,.28);background:rgba(232,179,75,.08);color:var(--warn)}
+.setting-control{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+.number-field{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0;flex:1}
+.number-field input{width:118px;min-width:0;text-align:right;padding:8px 10px;flex:none}
+.number-field .unit{font-size:12px;color:var(--muted);min-width:44px;line-height:1.2}
+.setting-reset{padding:4px 8px;border-radius:7px;font-size:11.5px;background:transparent;color:var(--muted);border-color:transparent}
+.setting-reset:hover{background:var(--surface-2);color:var(--text);opacity:1}
+.setting-row.is-dirty .setting-copy label{color:var(--text)}
+.setting-row.is-dirty .setting-copy label::after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;border-radius:50%;background:var(--accent);vertical-align:middle}
+.settings-savebar{display:flex;align-items:center;gap:10px;margin-top:20px;padding:11px 12px 11px 15px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px}
+.settings-savebar #settings-dirty{margin-right:auto;font-weight:550;color:var(--muted)}
+.settings-savebar.has-changes #settings-dirty{color:var(--text)}
+.settings-savebar button{padding:7px 14px;font-size:13px}
+.settings-savebar button.ghost{padding:7px 10px}
+.panel-actions{display:flex;justify-content:flex-end;margin-top:18px}
+#password-card .form-grid{gap:2px 18px}
+#password-card .hint{max-width:42ch}
+.diag-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--border);border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.diag-item{display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:var(--inset);min-width:0}
+.diag-item.wide{grid-column:span 2}
+.diag-label{font-size:10.5px;font-weight:650;text-transform:uppercase;letter-spacing:.07em;color:var(--faint)}
+.diag-value{font-size:13px;color:var(--text);overflow-wrap:anywhere}
+.backup-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.backup-actions button.ghost{border:1px solid var(--border);background:var(--inset);padding:7px 11px}
+.backup-actions button.ghost:hover{border-color:var(--border-strong)}
+#settings-sessions .row button.ghost{border:1px solid var(--border);background:var(--inset);padding:7px 11px}
+#settings-sessions .row button.ghost:hover{border-color:var(--border-strong)}
+#settings-sessions .row button.danger{border:1px solid rgba(242,109,125,.28);background:rgba(242,109,125,.06);padding:7px 11px}
+.danger-zone{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+.danger-zone strong{font-size:13.5px}
+.danger-zone .hint{margin:3px 0 0;max-width:70ch}
+details.settings-panel summary .summary-copy{display:flex;flex-direction:column;gap:2px}
+details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--muted);font-weight:450}
+@media(max-width:900px){.diag-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.setting-row{grid-template-columns:1fr;gap:10px;padding:14px 0}.setting-control{justify-content:space-between}.number-field{justify-content:flex-start;flex:0 1 auto}.number-field input{width:120px}.settings-savebar{flex-wrap:wrap}.settings-savebar #settings-dirty{flex:1 1 100%;margin:0 0 2px}.settings-savebar button{flex:1}.danger-zone{align-items:flex-start;flex-direction:column}}
+@media(max-width:520px){.diag-grid{grid-template-columns:1fr}.diag-item.wide{grid-column:auto}}
 #auth .row input{flex:1;min-width:0}
 #setup-wizard{position:relative;min-height:100vh;min-height:100svh;padding:clamp(12px,2vw,28px);background:radial-gradient(ellipse at 50% 0%,rgba(79,140,255,.13),transparent 55%),var(--bg)}
 .setup-shell{width:min(100%,1440px);min-height:calc(100vh - 56px);min-height:calc(100svh - 56px);margin:0 auto}.setup-top{display:flex;align-items:center;justify-content:space-between;padding:8px 0}.setup-brand{display:flex;align-items:center;gap:9px;font-weight:650}.setup-brand img{width:clamp(28px,2.4vw,38px);height:clamp(28px,2.4vw,38px);object-fit:contain}
@@ -260,10 +315,10 @@ td:first-child,th:first-child{padding-left:14px}td:last-child,th:last-child{padd
 .row{flex-wrap:wrap}.row.spread{flex-wrap:nowrap}
 @media(max-width:780px){
   aside{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);border-right:0;border-bottom:1px solid var(--border)}
-  aside .brand{padding-bottom:8px}nav{display:flex}main{padding:24px 14px 44px}
+  aside .brand{padding-bottom:8px}nav{display:flex}aside .nav-sub{display:flex;flex-wrap:wrap;flex-basis:100%;width:100%;margin:2px 0 0;padding:4px 0 0;border-left:0;border-top:1px solid var(--border);overflow:visible}nav .nav-sub button{width:auto;padding:6px 8px;white-space:nowrap}main{padding:24px 14px 44px}
   .controls>*{flex:1 1 auto}.controls input{min-width:160px}
   #toast{left:14px;right:14px;bottom:14px;max-width:none}
-  .modal{padding:20px}.settings-savebar{bottom:10px}
+  .modal{padding:20px}
 }
 </style>
 </head>
@@ -340,6 +395,12 @@ td:first-child,th:first-child{padding-left:14px}td:last-child,th:last-child{padd
       <button data-view="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><span>Accounts</span></button>
       <button data-view="keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 4l3 3M14 7l3 3"/></svg><span>API keys</span></button>
       <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><span>Settings</span></button>
+      <div class="nav-sub hidden" id="settings-subnav" aria-label="Settings sections">
+        <button type="button" data-settings-section="access" class="active" aria-current="page">Admin access</button>
+        <button type="button" data-settings-section="behavior">Gateway behavior</button>
+        <button type="button" data-settings-section="backup">Backup &amp; diagnostics</button>
+        <button type="button" data-settings-section="sessions">Side chats</button>
+      </div>
     </nav>
     <div class="foot">
       <button id="logout-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>Sign out</span></button>
@@ -434,25 +495,60 @@ td:first-child,th:first-child{padding-left:14px}td:last-child,th:last-child{padd
     </div>
 
     <div class="view hidden" id="view-settings">
-      <h1>Settings</h1><p class="sub">Stored in SQLite (<span class="mono">muse-app.db</span>) and shared by gateway, CLI, and extensions. Env is bootstrap only (data dir, host/port, secrets); restart <span class="mono">serve</span> after changing cache or timeout settings.</p>
-      <div class="card" id="password-card"><strong>Admin password</strong>
-        <p class="hint">Protects this dashboard. Minimum 8 characters; changing it signs out other dashboard sessions.</p>
+      <p class="eyebrow">ADMIN</p>
+      <h1>Settings</h1>
+      <p class="sub">Manage dashboard access, gateway behavior, and backups. Changes are stored locally in <span class="mono">muse-app.db</span> and apply to new requests unless marked restart required.</p>
+      <section class="card settings-panel" id="password-card" data-settings-panel="access">
+        <div class="panel-head">
+          <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+          <div><h2>Admin access</h2><p>Password for this dashboard. Minimum 8 characters; changing it signs out other dashboard sessions.</p></div>
+        </div>
         <div class="form-grid">
           <div><label for="set-current">Current password</label>
-            <p class="hint">The one you signed in with.</p>
+            <p class="hint">The password you signed in with.</p>
             <input id="set-current" type="password" autocomplete="current-password"></div>
           <div><label for="set-new">New password</label>
             <p class="hint">Not <code>admin</code>, at least 8 characters.</p>
             <input id="set-new" type="password" autocomplete="new-password"></div>
         </div>
-        <button id="set-password-btn" style="margin-top:18px">Change password</button>
-      </div>
-      <div class="card" id="settings-card" style="margin-top:14px"></div>
-      <div class="card" style="margin-top:14px"><strong>Backup &amp; diagnostics</strong><p class="hint">Export settings before major changes. For a full backup, stop the gateway and copy the database file shown below.</p><div id="diagnostics" class="small-text">Loading diagnostics…</div><div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="ghost small" id="settings-export">Export settings</button><label class="ghost small" style="margin:0;cursor:pointer">Import settings<input id="settings-import" type="file" accept="application/json" class="hidden"></label><button class="ghost small" id="diagnostics-download">Download diagnostics</button><button class="danger small" id="settings-reset">Reset behavior settings</button></div></div>
-      <details class="card" style="margin-top:14px"><summary>Advanced · Muse side-chat sessions</summary>
-        <p class="hint" style="margin-top:10px">Side chats recorded before first use. They normally delete themselves on expiry or eviction; this is the safety net.</p>
-        <div class="row" style="margin:10px 0;flex-wrap:wrap"><button class="ghost small" id="sessions-cleanup">Clean up stale</button><button class="danger small" id="sessions-delete-all">Delete all</button></div><div id="sessions-table"></div>
-        <p class="hint" style="margin-top:12px">Deleting removes the chat from Muse web right away. The next turn starts a fresh chat with context replayed.</p></details>
+        <div class="panel-actions"><button id="set-password-btn">Change password</button></div>
+      </section>
+
+      <section class="card settings-panel hidden" id="settings-behavior" data-settings-panel="behavior">
+        <div class="panel-head">
+          <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>
+          <div><h2>Gateway behavior</h2><p>Leave number fields empty to use the default. Restart-required changes apply after restarting <span class="mono">serve</span>.</p></div>
+        </div>
+        <div id="settings-card">Loading settings…</div>
+      </section>
+
+      <section class="card settings-panel hidden" id="settings-backup" data-settings-panel="backup">
+        <div class="panel-head">
+          <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/></svg></span>
+          <div><h2>Backup &amp; diagnostics</h2><p>Export or restore behavior settings, download runtime details, or copy the database file for a full backup after stopping the gateway.</p></div>
+        </div>
+        <div id="diagnostics" class="diag-grid">Loading diagnostics…</div>
+        <div class="backup-actions">
+          <button class="ghost small" id="settings-export">Export settings</button>
+          <button class="ghost small" id="settings-import-btn">Import settings</button>
+          <input id="settings-import" type="file" accept="application/json" class="hidden">
+          <button class="ghost small" id="diagnostics-download">Download diagnostics</button>
+        </div>
+        <div class="danger-zone">
+          <div><strong>Reset behavior settings</strong><p class="hint">Restore all gateway behavior settings to defaults. Accounts, API keys, and the admin password stay unchanged.</p></div>
+          <button class="danger small" id="settings-reset">Reset settings</button>
+        </div>
+      </section>
+
+      <section class="card settings-panel hidden" id="settings-sessions" data-settings-panel="sessions">
+        <div class="panel-head">
+          <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M8 11h8M8 15h5"/></svg></span>
+          <div><h2>Side-chat sessions</h2><p>Tracked Muse side chats and cleanup controls. They normally delete themselves on expiry or eviction; this is the safety net.</p></div>
+        </div>
+        <div class="row" style="margin:0 0 14px;flex-wrap:wrap"><button class="ghost small" id="sessions-cleanup">Clean up stale</button><button class="danger small" id="sessions-delete-all">Delete all</button></div>
+        <div id="sessions-table"></div>
+        <p class="hint" style="margin-top:12px">Deleting removes the chat from Muse web right away. The next turn starts a fresh chat with context replayed.</p>
+      </section>
     </div>
   </main>
 </section>
@@ -589,11 +685,35 @@ const copyField = (id, label) => async () => {
 const loaders = {overview:loadOverview, activity:loadActivity, accounts:loadAccounts,
   keys:loadKeys, settings:loadSettings};
 const VIEW_TITLES={overview:"Overview",activity:"Activity",accounts:"Accounts",keys:"API keys",settings:"Settings"};
-let currentView="overview", viewSeq=0;
+let currentView="overview", viewSeq=0, currentSettingsSection="access";
+const SETTINGS_SECTIONS=["access","behavior","backup","sessions"];
 function routeView(){ let name=location.pathname.replace(/^\/admin\/?/,"") || location.hash.replace(/^#\/?/,"");
   if(name==="usage"||name==="requests") name="activity";
   if(name==="sessions") name="settings";
   return loaders[name] ? name : "overview"; }
+function routeSettingsSection(){
+  const section=new URLSearchParams(location.search).get("section");
+  return SETTINGS_SECTIONS.includes(section)?section:"access";
+}
+function applySettingsSection(section){
+  currentSettingsSection=SETTINGS_SECTIONS.includes(section)?section:"access";
+  const subnav=$("settings-subnav"), isSettings=currentView==="settings";
+  subnav?.classList.toggle("hidden",!isSettings);
+  subnav?.querySelectorAll("[data-settings-section]").forEach(button=>{
+    const on=button.dataset.settingsSection===currentSettingsSection;
+    button.classList.toggle("active",on);
+    if(on) button.setAttribute("aria-current","page"); else button.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-settings-panel]").forEach(panel=>panel.classList.toggle("hidden",panel.dataset.settingsPanel!==currentSettingsSection));
+}
+function switchSettingsSection(section,{push=true,focus=false}={}){
+  if(!SETTINGS_SECTIONS.includes(section)) section="access";
+  applySettingsSection(section);
+  const target=location.pathname+"?section="+section;
+  if(push && location.pathname+location.search!==target) history.pushState(null,"",target);
+  if(focus){const heading=document.querySelector(`[data-settings-panel="${section}"] h2`); if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
+  window.scrollTo({top:0,behavior:"auto"});
+}
 async function runLoader(name){
   const seq=++viewSeq, view=$("view-"+name);
   view?.setAttribute("aria-busy","true"); $("view-error").classList.add("hidden");
@@ -607,8 +727,9 @@ function switchView(name,{push=true,focus=false}={}){
   if(!loaders[name]) name="overview";
   if(passwordChangeRequired && name!=="settings") name="settings";
   currentView=name;
-  document.querySelectorAll("aside nav button").forEach(b=>{ const on=b.dataset.view===name; b.classList.toggle("active",on); if(on)b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
+  document.querySelectorAll("aside button[data-view]").forEach(b=>{ const on=b.dataset.view===name; b.classList.toggle("active",on); if(on)b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden", v.id!=="view-"+name));
+  applySettingsSection(name==="settings"?routeSettingsSection():currentSettingsSection);
   document.title=VIEW_TITLES[name]+" · muse-app Admin";
   if(push && location.pathname!=="/admin/"+name) history.pushState(null,"","/admin/"+name);
   const heading=document.querySelector("#view-"+name+" h1");
@@ -619,6 +740,8 @@ $("view-retry").onclick=()=>runLoader(currentView);
 window.addEventListener("hashchange",()=>{ if(!$("app").classList.contains("hidden")) switchView(routeView(),{push:false,focus:true}); });
 window.addEventListener("popstate",()=>{ if(!$("app").classList.contains("hidden")) switchView(routeView(),{push:false,focus:true}); });
 document.querySelector("aside").addEventListener("click", (e)=>{
+  const sectionBtn=e.target.closest("button[data-settings-section]");
+  if(sectionBtn){switchSettingsSection(sectionBtn.dataset.settingsSection,{focus:true});return;}
   const btn = e.target.closest("button[data-view]"); if(btn) switchView(btn.dataset.view,{focus:true});
 });
 document.addEventListener("keydown", (e)=>{
@@ -959,50 +1082,143 @@ const SETTING_FIELDS=[
   ["inlineFileMaxBytes","num","Inline attachment limit","Attachments up to this size ride inline; larger ones upload to the Muse workspace.","Limits",1048576,"MiB"],
   ["maxBodyBytes","num","Max request body","Gateway HTTP body limit, base64 attachments included.","Limits",1048576,"MiB"],
 ];
-let settingsOriginal={}, diagnosticsData=null;
-function settingsDirty(){
-  return [...document.querySelectorAll("[data-setting]")].some(el=>{
-    const key=el.dataset.setting, factor=Number(el.dataset.factor||1);
-    const value=el.type==="checkbox"?el.checked:(el.value===""?null:Math.round(Number(el.value)*factor));
-    const original=key in settingsOriginal?settingsOriginal[key]:(el.type==="checkbox"?undefined:null);
-    return value!==original;
+let settingsOriginal={}, settingsSchema={}, diagnosticsData=null;
+const SETTING_GROUPS={
+  Sessions:["Side-chat sessions","How cached Muse chats are kept, persisted, cleaned up, and titled."],
+  Streaming:["Streaming & progress","How Muse replies and activity progress are streamed to clients."],
+  Limits:["Limits & payloads","Caps for wait times, prompt length, and request or attachment sizes."],
+};
+function settingValue(el){
+  const factor=Number(el.dataset.factor||1);
+  if(el.type==="checkbox") return el.checked;
+  return el.value===""?null:Math.round(Number(el.value)*factor);
+}
+function settingOriginalValue(el){
+  const key=el.dataset.setting;
+  if(key in settingsOriginal) return settingsOriginal[key];
+  const rule=settingsSchema[key]||{};
+  return el.type==="checkbox"?Boolean(rule.default):null;
+}
+function settingsChangedKeys(){
+  return [...document.querySelectorAll("[data-setting]")].filter(el=>{
+    const value=settingValue(el);
+    if(el.type!=="checkbox"&&value!==null&&!Number.isFinite(value)) return true;
+    return value!==settingOriginalValue(el);
+  }).map(el=>el.dataset.setting);
+}
+function settingsDirty(){return settingsChangedKeys().length>0;}
+function settingDefaultText(key,type,factor,unit){
+  const rule=settingsSchema[key]||{};
+  if(type==="bool") return rule.default?"On":"Off";
+  if(rule.default===undefined) return "—";
+  return `${rule.default/factor}${unit?" "+unit:""}`;
+}
+function formatUptime(ms){
+  let s=Math.max(0,Math.floor((ms||0)/1000));
+  const d=Math.floor(s/86400); s%=86400;
+  const h=Math.floor(s/3600); s%=3600;
+  const m=Math.floor(s/60); s%=60;
+  if(d) return `${d}d ${h}h`;
+  if(h) return `${h}h ${m}m`;
+  if(m) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+function updateSettingsState(){
+  const dirtyKeys=settingsChangedKeys(), dirtySet=new Set(dirtyKeys);
+  document.querySelectorAll("[data-setting-row]").forEach(row=>{
+    const key=row.dataset.settingRow, dirty=dirtySet.has(key), custom=key in settingsOriginal;
+    row.classList.toggle("is-dirty",dirty);
+    const badge=row.querySelector("[data-setting-badge]");
+    if(badge){badge.textContent=dirty?"Unsaved":custom?"Custom":"Default";badge.classList.toggle("accent",dirty||custom);}
+    const def=row.querySelector("[data-setting-default]");
+    if(def) def.textContent=(dirty||custom)?`Default: ${row.dataset.defaultText}`:row.dataset.defaultText;
+    const reset=row.querySelector("[data-reset-setting]");
+    if(reset) reset.classList.toggle("hidden",!(dirty||custom));
   });
+  const count=dirtyKeys.length, bar=$("settings-savebar");
+  if(bar) bar.classList.toggle("has-changes",count>0);
+  const behaviorNav=document.querySelector('[data-settings-section="behavior"]');
+  if(behaviorNav) behaviorNav.classList.toggle("has-unsaved",count>0);
+  $("settings-dirty").textContent=count?`${count} unsaved change${count===1?"":"s"}`:"No unsaved changes";
+  const save=$("settings-save"), revert=$("settings-revert");
+  if(save) save.disabled=!count;
+  if(revert) revert.disabled=!count;
+}
+function restoreSettingsInputs(){
+  document.querySelectorAll("[data-setting]").forEach(el=>{
+    const key=el.dataset.setting, factor=Number(el.dataset.factor||1), stored=key in settingsOriginal?settingsOriginal[key]:undefined;
+    if(el.type==="checkbox") el.checked=stored===undefined?Boolean(settingsSchema[key]?.default):Boolean(stored);
+    else el.value=stored===undefined||stored===null?"":String(stored/factor);
+  });
+  updateSettingsState();
 }
 window.addEventListener("beforeunload",e=>{if(currentView==="settings"&&settingsDirty()){e.preventDefault();e.returnValue="";}});
+function renderDiagnostics(diagnostics,settings){
+  const el=$("diagnostics");
+  if(!diagnostics){el.textContent="Diagnostics unavailable.";return;}
+  const mb=diagnostics.database?.bytes==null?"Unknown":(diagnostics.database.bytes/1048576).toFixed(2)+" MiB";
+  const item=(label,value,{wide=false,mono=false}={})=>`<div class="diag-item${wide?" wide":""}"><span class="diag-label">${esc(label)}</span><span class="diag-value${mono?" mono":""}">${esc(value)}</span></div>`;
+  el.innerHTML=[
+    item("Version",diagnostics.version||"Unknown",{mono:true}),
+    item("Bound to",`${diagnostics.bind?.host||"?"}:${diagnostics.bind?.port||"?"}`,{mono:true}),
+    item("Uptime",formatUptime(diagnostics.uptimeMs)),
+    item("Authentication",diagnostics.authRequired?"Required":"Off"),
+    item("Database",diagnostics.database?.file||"Unknown",{wide:true,mono:true}),
+    item("Database size",mb),
+    item("Accounts",num(diagnostics.counts?.accounts)),
+    item("API keys",num(diagnostics.counts?.keys)),
+    item("Session records",num(diagnostics.counts?.sessions)),
+    item("Requests this run",num(diagnostics.counts?.requestsThisRun)),
+    item("Custom settings",`${num(Object.keys(settings).length)} of ${num(SETTING_FIELDS.length)}`),
+  ].join("");
+}
 async function loadSettings(){
   loadSessions().catch(()=>{});
   const [{settings,schema={}},diagnostics]=await Promise.all([api("/admin/api/settings"),api("/admin/api/diagnostics").catch(()=>null)]);
-  settingsOriginal={...settings}; diagnosticsData=diagnostics;
-  if(diagnostics){
-    const mb=diagnostics.database?.bytes==null?"unknown size":(diagnostics.database.bytes/1048576).toFixed(2)+" MiB";
-    $("diagnostics").innerHTML=`Version <span class="mono">${esc(diagnostics.version)}</span> · bound to <span class="mono">${esc(diagnostics.bind.host)}:${esc(diagnostics.bind.port)}</span><br>Database <span class="mono">${esc(diagnostics.database?.file||"unknown")}</span> (${esc(mb)})<br>${num(diagnostics.counts.accounts)} account(s) · ${num(diagnostics.counts.keys)} API key(s) · ${num(diagnostics.counts.sessions)} session record(s) · ${num(diagnostics.counts.requestsThisRun)} request(s) this run`;
-  } else $("diagnostics").textContent="Diagnostics unavailable.";
-  let html="<strong>Gateway behavior</strong><p class=\"hint\">Empty fields use the default. Changes apply to new requests unless marked restart-required.</p>";
+  settingsOriginal={...settings}; settingsSchema=schema; diagnosticsData=diagnostics;
+  renderDiagnostics(diagnostics,settings);
+  let html="";
   for(const group of ["Sessions","Streaming","Limits"]){
-    html+=`<h2 class="settings-group">${group}</h2>`;
+    const [groupTitle,groupDesc]=SETTING_GROUPS[group]||[group,""];
+    html+=`<section class="settings-section"><div class="settings-section-head"><h3>${esc(groupTitle)}</h3><p>${esc(groupDesc)}</p></div>`;
     for(const [key,type,title,desc,,factor,unit] of SETTING_FIELDS.filter(f=>f[4]===group)){
       const rule=schema[key]||{}, stored=settings[key], effective=stored??rule.default;
-      const meta=(stored===undefined?"Default":"Custom")+(rule.restart?" · restart required":"");
+      const id=`setting-${key}`, defaultText=settingDefaultText(key,type,factor,unit);
+      const restart=rule.restart?'<span class="badge warn">Restart required</span>':"";
+      html+=`<div class="setting-row" data-setting-row="${key}" data-default-text="${esc(defaultText)}">`+
+        `<div class="setting-copy"><label for="${id}">${esc(title)}</label><p class="hint">${esc(desc)}</p>`+
+        `<div class="setting-meta"><span class="badge" data-setting-badge="${key}"></span><span data-setting-default="${key}">${esc(defaultText)}</span>${restart}</div></div>`+
+        `<div class="setting-control">`;
       if(type==="bool"){
-        html+=`<div class="switch"><div><label class="t" for="setting-${key}" style="margin:0">${title}</label><div class="d">${desc}<br><span class="small-text">${meta}</span></div></div><input id="setting-${key}" type="checkbox" data-setting="${key}" data-factor="1" ${effective?"checked":""}></div>`;
+        html+=`<button type="button" class="setting-reset hidden" data-reset-setting="${key}" aria-label="Reset ${esc(title)} to default">Reset</button>`+
+          `<input id="${id}" type="checkbox" role="switch" data-setting="${key}" data-factor="1" aria-label="${esc(title)}" ${effective?"checked":""}>`;
       }else{
         const display=stored===undefined?"":stored/factor, def=rule.default===undefined?"":rule.default/factor;
-        html+=`<label for="setting-${key}">${title}${unit?" ("+unit+")":""}</label><p class="hint">${desc} <span class="small-text">${meta}; effective ${esc(def)}${unit?" "+unit:""}.</span></p><input id="setting-${key}" type="number" data-setting="${key}" data-factor="${factor}" value="${esc(display)}" placeholder="default (${esc(def)})" min="${rule.min===undefined?"":rule.min/factor}" max="${rule.max===undefined?"":rule.max/factor}" step="any">`;
+        html+=`<div class="number-field"><input id="${id}" type="number" data-setting="${key}" data-factor="${factor}" value="${esc(display)}" placeholder="${esc(def)}" min="${rule.min===undefined?"":rule.min/factor}" max="${rule.max===undefined?"":rule.max/factor}" step="any" aria-label="${esc(title)}"><span class="unit">${esc(unit)}</span></div>`+
+          `<button type="button" class="setting-reset hidden" data-reset-setting="${key}" aria-label="Reset ${esc(title)} to default">Reset</button>`;
       }
+      html+="</div></div>";
     }
+    html+="</section>";
   }
-  html+='<div class="settings-savebar"><button id="settings-save">Save settings</button><span class="small-text" id="settings-dirty">No unsaved changes</span></div>';
+  html+='<div class="settings-savebar" id="settings-savebar"><span class="small-text" id="settings-dirty" aria-live="polite">No unsaved changes</span><button type="button" class="ghost" id="settings-revert" disabled>Discard</button><button type="button" id="settings-save" disabled>Save changes</button></div>';
   $("settings-card").innerHTML=html;
-  const updateDirty=()=>{$("settings-dirty").textContent=settingsDirty()?"Unsaved changes":"No unsaved changes";};
-  document.querySelectorAll("[data-setting]").forEach(el=>el.addEventListener("input",updateDirty));
+  document.querySelectorAll("[data-setting]").forEach(el=>el.addEventListener("input",updateSettingsState));
+  document.querySelectorAll("[data-reset-setting]").forEach(button=>button.onclick=()=>{
+    const key=button.dataset.resetSetting, el=document.querySelector(`[data-setting="${key}"]`);
+    if(!el) return;
+    if(el.type==="checkbox") el.checked=Boolean((schema[key]||{}).default);
+    else el.value="";
+    updateSettingsState();
+  });
+  $("settings-revert").onclick=()=>{restoreSettingsInputs();toast("Changes discarded");};
+  updateSettingsState();
   $("settings-save").onclick=async(e)=>{
     const patch={};
     for(const el of document.querySelectorAll("[data-setting]")){
-      const key=el.dataset.setting,factor=Number(el.dataset.factor||1);
-      const value=el.type==="checkbox"?el.checked:(el.value===""?null:Math.round(Number(el.value)*factor));
+      const key=el.dataset.setting, value=settingValue(el);
       if(el.type!=="checkbox"&&value!==null&&(!Number.isFinite(value)||(el.min!==""&&Number(el.value)<Number(el.min))||(el.max!==""&&Number(el.value)>Number(el.max)))){toast(key+" is outside the allowed range","err");el.focus();return;}
-      const original=key in settingsOriginal?settingsOriginal[key]:(el.type==="checkbox"?undefined:null);
-      if(value!==original)patch[key]=value;
+      if(value!==settingOriginalValue(el))patch[key]=value;
     }
     if(!Object.keys(patch).length){toast("No settings changed");return;}
     try{const r=await busy(e.currentTarget,"Saving…",()=>api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:patch})}));settingsOriginal={...r.settings};toast("Settings saved");loadSettings();}
@@ -1012,6 +1228,7 @@ async function loadSettings(){
 function downloadJson(name,data){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));a.download=name;a.click();URL.revokeObjectURL(a.href);}
 $("settings-export").onclick=()=>downloadJson("muse-app-settings.json",settingsOriginal);
 $("diagnostics-download").onclick=()=>downloadJson("muse-app-diagnostics.json",diagnosticsData||{});
+$("settings-import-btn").onclick=()=>$("settings-import").click();
 $("settings-import").onchange=async(e)=>{
   const file=e.target.files[0]; if(!file)return;
   try{const data=JSON.parse(await file.text());await api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:data})});toast("Settings imported");loadSettings();}
