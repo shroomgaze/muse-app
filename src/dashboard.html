@@ -226,10 +226,13 @@ input[type=checkbox]:checked:active::after{transform:translateX(19px) scale(.92)
             <input id="account-label" placeholder="Main"></div>
           <div><label for="account-cookie">Muse cookie</label>
             <p class="hint">Paste the <code>hatch_sess</code> value or full cookie header from a signed-in muse.ai session.</p>
-            <input id="account-cookie" placeholder="hatch_sess=…" autocomplete="off"></div>
+            <input id="account-cookie" type="password" placeholder="hatch_sess=…" autocomplete="off"></div>
         </div>
-        <button id="account-add" style="margin-top:18px">Add account</button>
-        <p class="hint" style="margin-top:8px">New accounts join the pool immediately; quota is checked in the background.</p>
+        <div class="row" style="margin-top:18px;gap:10px;flex-wrap:wrap">
+          <button id="account-import">Import from browser</button>
+          <button id="account-add" class="ghost">Add account</button>
+        </div>
+        <p class="hint" style="margin-top:8px">Import reads the signed-in muse.ai session from Chrome, Brave, Edge, Arc, or Firefox on this machine — same as <code>muse-app login</code>. Pasted cookies are validated with Muse before saving. New accounts join the pool immediately; quota is checked in the background.</p>
         <div id="accounts-table" style="margin-top:14px"></div>
       </div>
     </div>
@@ -388,7 +391,7 @@ function renderAccounts(el, accounts, deletable){
     `<td>${quotaCell(a)}</td><td>${num(a.useCount)}</td>`+
     (deletable ? `<td style="text-align:right"><button class="danger small" data-del-account="${esc(a.id)}">Remove</button></td>` : "") +
     "</tr>"),
-    emptyState("No accounts yet", "Run muse-app login, or add an account above."));
+    emptyState("No accounts yet", "Import from your browser above, paste a cookie, or run muse-app login. Chat requests fail until an account exists."));
 }
 $("quota-btn").onclick = async (e) => {
   const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Refreshing…";
@@ -399,14 +402,26 @@ $("quota-btn").onclick = async (e) => {
 async function loadAccounts(){
   const r = await api("/admin/accounts"); renderAccounts($("accounts-table"), r.data, true);
 }
-$("account-add").onclick = async () => {
+async function busy(btn, label, fn){
+  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  try{ return await fn(); } finally{ btn.disabled = false; btn.textContent = old; }
+}
+$("account-import").onclick = async (e) => {
+  try{
+    const r = await busy(e.currentTarget, "Looking for browser login…", () =>
+      api("/admin/accounts/import-browser", {method:"POST"}));
+    toast(r.source ? `Imported account from ${r.source}` : "Account imported"); loadAccounts();
+  }catch(err){ toast(err.message); }
+};
+$("account-add").onclick = async (e) => {
   if(!$("account-cookie").value.trim()){ toast("Paste a Muse cookie first"); $("account-cookie").focus(); return; }
   try{
-    await api("/admin/accounts", {method:"POST", body:JSON.stringify({
-      label:$("account-label").value, cookie:$("account-cookie").value})});
+    await busy(e.currentTarget, "Validating with Muse…", () =>
+      api("/admin/accounts", {method:"POST", body:JSON.stringify({
+        label:$("account-label").value, cookie:$("account-cookie").value})}));
     $("account-label").value = $("account-cookie").value = "";
-    toast("Account saved to database"); loadAccounts();
-  }catch(e){ toast(e.message); }
+    toast("Account validated and saved"); loadAccounts();
+  }catch(err){ toast(err.message); }
 };
 $("accounts-table").addEventListener("click", async (e)=>{
   const id = e.target.dataset?.delAccount; if(!id) return;

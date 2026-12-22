@@ -13,6 +13,8 @@ import { MuseHttpError } from "./core/auth.mjs";
 import { bearerToken } from "./keystore.mjs";
 import { getSettings, listDbAccounts, openDb, recordUsage, removeDbAccount, setSettings, upsertDbAccount, usageSummary } from "./db.mjs";
 import { parseCookieInput } from "./cookies.mjs";
+import { readBrowserCookie } from "./browser-cookies.mjs";
+import { accessTokenFor } from "./core/auth.mjs";
 import {
   changePassword, clearSessionCookie, cookieToken, ensureDefaultAdmin,
   login as adminLogin, logout as adminLogout, sessionCookie, sessionUser,
@@ -357,17 +359,34 @@ export function startGateway(options = {}) {
           const results = await accounts.refreshQuota();
           return sendJson(200, { object: "list", data: results });
         }
-        if (req.method === "POST" && url.pathname === "/admin/accounts") {
-          let body;
-          try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
-          const cookie = parseCookieInput(body?.cookie);
-          if (!cookie) return sendError(400, "A Muse cookie is required.", { code: "cookie_required" });
-          const label = String(body?.label || "Account").slice(0, 60);
-          const id = String(body?.id || label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `account-${Date.now()}`);
+        if (req.method === "POST" && (url.pathname === "/admin/accounts" || url.pathname === "/admin/accounts/import-browser")) {
+          let body = {};
+          if (url.pathname === "/admin/accounts") {
+            try { body = await readBody(req); } catch (e) { return sendError(e.status ?? 400, e.message); }
+          }
+          let rawCookie = body?.cookie;
+          let source = null;
+          if (url.pathname.endsWith("import-browser")) {
+            const found = readBrowserCookie({ refresh: true });
+            if (!found) return sendError(404, "No signed-in Muse session found in a local browser. Sign in at muse.ai, then try again — or paste a cookie below.", { code: "browser_login_not_found" });
+            rawCookie = found.cookie; source = found.source;
+          }
+          let cookie;
+          try { cookie = parseCookieInput(rawCookie); }
+          catch (e) { return sendError(400, e.message, { code: "cookie_invalid" }); }
+          try { await accessTokenFor(cookie, { force: true }); }
+          catch { return sendError(401, "That cookie was not accepted by Muse. Copy a fresh hatch_sess from a signed-in muse.ai session.", { code: "cookie_rejected" }); }
+          const existing = listDbAccounts(adminDb());
+          const label = String(body?.label || existing.find((a) => a.cookie === cookie)?.label || (existing.length ? "Account" : "Default")).slice(0, 60);
+          // First account becomes "default" so CLI login/logout and the
+          // no-pool gateway path manage the same row.
+          const same = existing.find((a) => a.cookie === cookie);
+          const id = String(body?.id || same?.id || (!existing.length ? "default"
+            : label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `account-${Date.now()}`));
           const account = upsertDbAccount({ id, label, cookie }, adminDb());
           accounts?.addAccount(account);
           void accounts?.refreshQuota(id).catch(() => {});
-          return sendJson(201, { id: account.id, label: account.label });
+          return sendJson(201, { id: account.id, label: account.label, source });
         }
         const accountMatch = /^\/admin\/accounts\/([^/]+)$/.exec(url.pathname);
         if (req.method === "DELETE" && accountMatch) {
