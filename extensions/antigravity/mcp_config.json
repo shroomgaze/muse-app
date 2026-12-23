@@ -2,7 +2,7 @@
   "mcpServers": {
     "muse": {
       "command": "npx",
-      "args": ["-y", "mcp-muse-app@dev"]
+      "args": ["-y", "mcp-muse-app@latest"]
     }
   }
 }

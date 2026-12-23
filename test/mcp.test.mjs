@@ -37,5 +37,5 @@ test("Antigravity plugin bundle is well-formed", () => {
   const plugin = JSON.parse(readFileSync(new URL("../extensions/antigravity/plugin.json", import.meta.url), "utf8"));
   assert.equal(plugin.name, "agy-muse-app");
   const mcp = JSON.parse(readFileSync(new URL("../extensions/antigravity/mcp_config.json", import.meta.url), "utf8"));
-  assert.deepEqual(mcp.mcpServers.muse.args, ["-y", "mcp-muse-app@dev"]);
+  assert.deepEqual(mcp.mcpServers.muse.args, ["-y", "mcp-muse-app@latest"]);
 });
