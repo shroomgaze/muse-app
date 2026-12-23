@@ -407,6 +407,10 @@ To return from dev to stable, reinstall from `latest` explicitly:
 `npm install -g muse-app@latest`. `muse-app update` never downgrades, so it
 will not move a dev install back to stable on its own.
 
+## Acknowledgements
+
+- Inspired by [gemini-app2api](https://github.com/ShawTim/gemini-app2api), which showed the app-to-API gateway pattern for coding agents.
+
 ## Contributing
 
 Contributions welcome:
