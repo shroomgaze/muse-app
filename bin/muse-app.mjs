@@ -78,6 +78,9 @@ Environment:
   MUSE_APP_UPDATE_CHANNEL  Update channel: latest (default) or dev (default on dev prereleases)
   Behavior settings (cache, TTLs, timeouts, reasoning) live in the
   admin dashboard / SQLite, not env.
+
+Enjoying muse-app? Star it: https://github.com/shroomgaze/muse-app
+Support development: https://github.com/sponsors/shroomgaze
 `;
 
 function fail(message, code = 1) {
