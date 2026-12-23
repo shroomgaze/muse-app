@@ -6,3 +6,4 @@ data/
 *.tgz
 coverage/
 .packages/
+.tools/
