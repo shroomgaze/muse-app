@@ -421,4 +421,4 @@ Contributions welcome:
 
 ## License
 
-MIT. Not affiliated with Muse.
+[MIT](LICENSE). Unofficial project, not affiliated with or endorsed by Muse.
