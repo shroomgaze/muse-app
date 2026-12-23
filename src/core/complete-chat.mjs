@@ -10,6 +10,56 @@ import { buildPrompt, MAX_BATCH, MAX_REPAIRS, normalizeToolChoice, normalizeTool
 
 const estimateTokens = (text) => Math.ceil(String(text ?? "").length / 4);
 
+// Natural progress line for a tool-result turn, e.g. "Checking the command
+// output · 375" or "Inspecting the document (Figcraft MCP) · 388". The
+// trailing counter keeps repeated same-tool lines unique so clients that
+// dedupe identical thinking blocks still show progress on long runs.
+const CORE_TOOL_STATUS = {
+  bash: "Checking the command output",
+  read: "Reading the file",
+  edit: "Reviewing the edit",
+  write: "Checking the written file",
+  grep: "Reviewing the search results",
+  find: "Reviewing the search results",
+  ls: "Reviewing the listing",
+  web_search: "Reviewing the search results",
+  fetch_content: "Reading the fetched content",
+  source_check: "Reviewing the sources",
+  get_search_content: "Reading the search content",
+};
+const STATUS_VERBS = new Set(("add apply ask build calculate call cancel check choose close compare compile complete compose convert copy count create delete describe download edit export fetch find format generate get import inspect install list load make move open parse plan prepare publish read remove render reply review run save search select send set show start stop store summarize sync test type undo update upload validate verify view wait watch write").split(" "));
+const VERB_OVERRIDES = { get: "Checking", fetch: "Checking", find: "Checking", search: "Reviewing", run: "Checking" };
+const DOUBLING_VERBS = new Set(["run", "stop", "set", "get", "plan", "drop", "grab"]);
+function gerund(verb) {
+  if (VERB_OVERRIDES[verb]) return VERB_OVERRIDES[verb];
+  let stem = verb;
+  if (stem.endsWith("ie")) stem = `${stem.slice(0, -2)}y`;
+  else if (stem.endsWith("e") && !stem.endsWith("ee")) stem = stem.slice(0, -1);
+  else if (DOUBLING_VERBS.has(stem)) stem += stem.at(-1);
+  return `${stem.charAt(0).toUpperCase()}${stem.slice(1)}ing`;
+}
+const statusWords = (name) => String(name).replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[_-]+/).filter(Boolean).map((w) => w.toLowerCase());
+export function toolStatusLine(name, step) {
+  const raw = String(name ?? "tool");
+  const mcp = raw.match(/^mcp__(.+?)__(.+)$/);
+  const tool = mcp ? mcp[2] : raw;
+  const suffix = mcp ? ` (${statusWords(mcp[1]).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")} MCP)` : "";
+  let phrase = CORE_TOOL_STATUS[tool];
+  if (!phrase) {
+    const words = statusWords(tool);
+    if (words.length > 1 && STATUS_VERBS.has(words[0])) {
+      const rest = words.slice(1);
+      const article = ["for", "to", "with", "from", "in", "on", "at", "by"].includes(rest[0]) ? "" : "the ";
+      phrase = `${gerund(words[0])} ${article}${rest.join(" ")}`;
+    } else if (words.length === 1 && STATUS_VERBS.has(words[0])) {
+      phrase = `${gerund(words[0])} that`;
+    } else {
+      phrase = `Reviewing the ${words.join(" ") || "result"}`;
+    }
+  }
+  return `${phrase}${suffix} · ${step}`;
+}
+
 /**
  * Execute one chat completion against Muse.
  * options: gateway? | resolveGateway(cacheHit), signal, timeoutMs,
@@ -198,8 +248,8 @@ export async function completeChat(options) {
     // dedupe/group identical thinking stop showing the
     // multistep collapsible for them.
     const step = (rawMessages ?? []).filter((m) => m?.role === "tool" || m?.role === "function").length;
-    if (trailing.length === 1) emitStatus(`Reviewing ${trailing[0]} result (step ${step}), planning next step`);
-    else if (trailing.length > 1) emitStatus(`Reviewing ${trailing.length} tool results (${trailing.join(", ")}) at step ${step}, planning next step`);
+    if (trailing.length === 1) emitStatus(toolStatusLine(trailing[0], step));
+    else if (trailing.length > 1) emitStatus(`Checking those results · ${step}`);
     // First step: no synthesized line. A plain answer should not grow a
     // thinking block just because tools were available.
   }
