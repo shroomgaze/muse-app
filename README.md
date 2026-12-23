@@ -9,8 +9,13 @@
 Coding agents can read, edit, and run, not just chat. Use **[Pi](https://pi.dev)** and **[OpenCode](https://opencode.ai)** as native providers with no gateway to keep running, delegate tasks from **[Antigravity](https://antigravity.google)** and any **[MCP](https://modelcontextprotocol.io)** client, connect **[OpenBot](https://openbot.run/)**, **[Hermes](https://hermesagent.com/)**, and anything OpenAI-compatible through the local gateway, or use the **CLI and dashboard**.
 
 <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
+<a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/dm/muse-app" alt="npm downloads"></a>
 <a href="https://github.com/shroomgaze/muse-app/releases/latest"><img src="https://img.shields.io/github/v/release/shroomgaze/muse-app" alt="GitHub release"></a>
 <a href="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml"><img src="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen?logo=node.js&logoColor=white" alt="Node.js 22 or newer"></a>
+<img src="https://img.shields.io/badge/dependencies-0-blue" alt="Zero dependencies">
+<a href="LICENSE"><img src="https://img.shields.io/github/license/shroomgaze/muse-app" alt="MIT license"></a>
+<a href="https://github.com/sponsors/shroomgaze"><img src="https://img.shields.io/badge/GitHub%20Sponsors-%E2%99%A5-db61a2?logo=githubsponsors&logoColor=white" alt="GitHub Sponsors"></a>
 
 [Getting started](#getting-started) | [Choose an integration](#choose-an-integration) | [Features](#features) | [Gateway API](#gateway-api) | [Important limits](#important-limits)
 
