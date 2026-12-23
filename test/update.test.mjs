@@ -21,8 +21,11 @@ const fakeGateway = () => ({
 });
 
 const response = (value, ok = true, status = 200) => ({
-  ok, status, json: async () => value,
+  ok, status,
+  headers: new Headers({ "content-length": String(Buffer.byteLength(JSON.stringify(value))) }),
+  json: async () => value,
 });
+const packageResponse = (value, ok = true, status = 200) => response({ name: "muse-app", ...value }, ok, status);
 
 function fakeSpawn(handler) {
   const calls = [];
@@ -52,14 +55,19 @@ test("checkForUpdate fetches and validates the latest npm version", async () => 
   const check = await checkForUpdate({
     current: "0.15.14",
     env: {},
-    fetchImpl: async (url, init) => { seen = { url, init }; return response({ version: "0.15.15" }); },
+    fetchImpl: async (url, init) => { seen = { url, init }; return packageResponse({ version: "0.15.15" }); },
   });
   assert.equal(seen.url, "https://registry.npmjs.org/muse-app/latest");
   assert.equal(seen.init.credentials, "omit");
   assert.equal(seen.init.redirect, "error");
   assert.deepEqual(check, { current: "0.15.14", latest: "0.15.15", channel: "latest", updateAvailable: true });
-  await assert.rejects(() => checkForUpdate({ current: "1.0.0", fetchImpl: async () => response({ version: "bad" }) }), /valid version/);
-  await assert.rejects(() => checkForUpdate({ current: "1.0.0", fetchImpl: async () => response({}, false, 503) }), /HTTP 503/);
+  await assert.rejects(() => checkForUpdate({ current: "1.0.0", fetchImpl: async () => packageResponse({ version: "bad" }) }), /valid version/);
+  await assert.rejects(() => checkForUpdate({ current: "1.0.0", fetchImpl: async () => packageResponse({}, false, 503) }), /HTTP 503/);
+  await assert.rejects(() => checkForUpdate({ current: "1.0.0", fetchImpl: async () => response({ name: "other-package", version: "2.0.0" }) }), /unexpected package/);
+  const tooLarge = new Response(JSON.stringify({ name: "muse-app", version: "2.0.0" }), {
+    headers: { "content-length": "1000000" },
+  });
+  await assert.rejects(() => checkForUpdate({ current: "1.0.0", fetchImpl: async () => tooLarge }), /response is too large/);
 });
 
 test("update channel follows prerelease versions and MUSE_APP_UPDATE_CHANNEL", async () => {
@@ -73,7 +81,7 @@ test("update channel follows prerelease versions and MUSE_APP_UPDATE_CHANNEL", a
   const devCheck = await checkForUpdate({
     current: "0.15.16",
     env: { MUSE_APP_UPDATE_CHANNEL: "dev" },
-    fetchImpl: async (url) => { seenUrl = url; return response({ version: "0.15.17-dev.1" }); },
+    fetchImpl: async (url) => { seenUrl = url; return packageResponse({ version: "0.15.17-dev.1" }); },
   });
   assert.equal(seenUrl, "https://registry.npmjs.org/muse-app/dev");
   assert.equal(devCheck.channel, "dev");
@@ -82,10 +90,33 @@ test("update channel follows prerelease versions and MUSE_APP_UPDATE_CHANNEL", a
   const prerelease = await checkForUpdate({
     current: "0.15.16-dev.1",
     env: {},
-    fetchImpl: async (url) => { seenUrl = url; return response({ version: "0.15.16-dev.2" }); },
+    fetchImpl: async (url) => { seenUrl = url; return packageResponse({ version: "0.15.16-dev.2" }); }
   });
   assert.equal(seenUrl, "https://registry.npmjs.org/muse-app/dev");
   assert.equal(prerelease.updateAvailable, true);
+});
+
+test("getUpdateStatus coalesces concurrent checks per database and channel", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-update-flight-"));
+  const db = openDb(dir);
+  try {
+    let calls = 0;
+    let release;
+    const fetchImpl = () => {
+      calls++;
+      return new Promise((resolve) => { release = () => resolve(packageResponse({ version: "2.0.0" })); });
+    };
+    const first = getUpdateStatus({ current: "1.0.0", db, now: 12345, env: {}, fetchImpl });
+    const second = getUpdateStatus({ current: "1.0.0", db, now: 12346, env: {}, fetchImpl });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(calls, 1);
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    assert.equal(a.latest, "2.0.0");
+    assert.equal(b.latest, "2.0.0");
+  } finally {
+    closeDb(dir);
+  }
 });
 
 test("getUpdateStatus caches success and failure per database and honors the opt-out", async () => {
@@ -95,7 +126,7 @@ test("getUpdateStatus caches success and failure per database and honors the opt
     let calls = 0;
     let failures = 0;
     let now = 1_000_000;
-    const fetchOk = async () => { calls++; return response({ version: "9.9.9" }); };
+    const fetchOk = async () => { calls++; return packageResponse({ version: "9.9.9" }); };
     const fetchOffline = async () => { failures++; throw new Error("offline"); };
     const first = await getUpdateStatus({ current: "1.0.0", db, now, fetchImpl: fetchOk, env: {} });
     assert.equal(first.updateAvailable, true);
@@ -123,7 +154,7 @@ test("getUpdateStatus caches success and failure per database and honors the opt
 
     const dev = await getUpdateStatus({
       current: "1.0.0", db, now, env: { MUSE_APP_UPDATE_CHANNEL: "dev" },
-      fetchImpl: async (url) => { assert.match(url, /\/muse-app\/dev$/); return response({ version: "2.0.0-dev.1" }); },
+      fetchImpl: async (url) => { assert.match(url, /\/muse-app\/dev$/); return packageResponse({ version: "2.0.0-dev.1" }); },
     });
     assert.equal(dev.channel, "dev");
     assert.equal(dev.latest, "2.0.0-dev.1");

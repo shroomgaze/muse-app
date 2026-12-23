@@ -15,6 +15,8 @@ export const UPDATE_RETRY_MS = 6 * 60 * 60 * 1000;
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PID_FILE = join(DATA_DIR, "serve.pid");
 const OUTPUT_LIMIT = 16_384;
+export const UPDATE_RESPONSE_LIMIT = 64 * 1024;
+const updateChecksInFlight = new WeakMap();
 
 export class UpdateError extends Error {
   constructor(message, code = "update_failed") {
@@ -84,6 +86,41 @@ export function registryUrlForChannel(channel = "latest") {
   return `${REGISTRY_PACKAGE_URL}/${normalizeUpdateChannel(channel)}`;
 }
 
+async function readLimitedJsonResponse(response, maxBytes = UPDATE_RESPONSE_LIMIT) {
+  const declaredLength = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw new UpdateError("npm registry response is too large.", "update_check_failed");
+  }
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new UpdateError("npm registry response is too large.", "update_check_failed");
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+    catch { throw new UpdateError("npm registry returned an unreadable response.", "update_check_failed"); }
+  }
+  let data;
+  try { data = await response.json(); }
+  catch { throw new UpdateError("npm registry returned an unreadable response.", "update_check_failed"); }
+  if (Buffer.byteLength(JSON.stringify(data)) > maxBytes) {
+    throw new UpdateError("npm registry response is too large.", "update_check_failed");
+  }
+  return data;
+}
+
 export async function fetchLatestVersion({ fetchImpl = globalThis.fetch, timeoutMs = 2000, channel = "latest" } = {}) {
   if (typeof fetchImpl !== "function") throw new UpdateError("Update checks require fetch().", "update_check_failed");
   const resolvedChannel = normalizeUpdateChannel(channel);
@@ -100,8 +137,8 @@ export async function fetchLatestVersion({ fetchImpl = globalThis.fetch, timeout
     throw new UpdateError("Could not reach the npm registry to check for updates.", "update_check_failed");
   }
   if (!res.ok) throw new UpdateError(`npm registry returned HTTP ${res.status}.`, "update_check_failed");
-  let data;
-  try { data = await res.json(); } catch { throw new UpdateError("npm registry returned an unreadable response.", "update_check_failed"); }
+  const data = await readLimitedJsonResponse(res);
+  if (data?.name !== "muse-app") throw new UpdateError("npm registry returned an unexpected package.", "update_check_failed");
   const latest = typeof data?.version === "string" ? data.version.trim().replace(/^v/, "") : "";
   if (!parseVersion(latest)) throw new UpdateError("npm registry did not return a valid version.", "update_check_failed");
   return latest;
@@ -142,11 +179,13 @@ function writeUpdateCache(db, state, channel = "latest") {
 
 function updateStatus(current, cache, { disabled = false, error = null, channel = "latest" } = {}) {
   const latest = cache?.latest ?? null;
+  const updateAvailable = Boolean(latest && parseVersion(current) && compareVersions(latest, current) > 0);
   return {
     current,
     latest,
     channel,
-    updateAvailable: Boolean(latest && parseVersion(current) && compareVersions(latest, current) > 0),
+    status: disabled ? "disabled" : !latest ? "unknown" : updateAvailable ? "available" : "current",
+    updateAvailable,
     checkedAt: cache?.checkedAt ? new Date(cache.checkedAt).toISOString() : null,
     disabled,
     error: error ? String(error) : null,
@@ -174,16 +213,27 @@ export async function getUpdateStatus({
     if (cached.latest && cached.checkedAt && now - cached.checkedAt < UPDATE_TTL_MS) return updateStatus(current, cached, { channel: resolvedChannel });
     if (cached.failedAt && now - cached.failedAt < UPDATE_RETRY_MS) return updateStatus(current, cached, { error: "npm registry check failed recently.", channel: resolvedChannel });
   }
-  try {
-    const latest = await fetchLatestVersion({ fetchImpl, timeoutMs, channel: resolvedChannel });
-    const fresh = { latest, checkedAt: now, failedAt: null };
-    writeUpdateCache(database, fresh, resolvedChannel);
-    return updateStatus(current, fresh, { channel: resolvedChannel });
-  } catch (error) {
-    const failed = { latest: cached?.latest ?? null, checkedAt: cached?.checkedAt ?? null, failedAt: now };
-    writeUpdateCache(database, failed, resolvedChannel);
-    return updateStatus(current, failed, { error: error?.message ?? "Could not check for updates.", channel: resolvedChannel });
+  let byChannel = updateChecksInFlight.get(database);
+  if (!byChannel) {
+    byChannel = new Map();
+    updateChecksInFlight.set(database, byChannel);
   }
+  if (byChannel.has(resolvedChannel)) return byChannel.get(resolvedChannel);
+  const check = (async () => {
+    try {
+      const latest = await fetchLatestVersion({ fetchImpl, timeoutMs, channel: resolvedChannel });
+      const fresh = { latest, checkedAt: now, failedAt: null };
+      writeUpdateCache(database, fresh, resolvedChannel);
+      return updateStatus(current, fresh, { channel: resolvedChannel });
+    } catch (error) {
+      const failed = { latest: cached?.latest ?? null, checkedAt: cached?.checkedAt ?? null, failedAt: now };
+      writeUpdateCache(database, failed, resolvedChannel);
+      return updateStatus(current, failed, { error: error?.message ?? "Could not check for updates.", channel: resolvedChannel });
+    }
+  })();
+  byChannel.set(resolvedChannel, check);
+  try { return await check; }
+  finally { if (byChannel.get(resolvedChannel) === check) byChannel.delete(resolvedChannel); }
 }
 
 export function npmCommand(platform = process.platform) {
