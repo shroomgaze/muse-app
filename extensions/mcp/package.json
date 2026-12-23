@@ -1,6 +1,6 @@
 {
   "name": "mcp-muse-app",
-  "version": "0.15.23",
+  "version": "0.16.0",
   "description": "MCP stdio server exposing Muse as ask_muse and muse_quota tools over the shared muse-app core. Zero runtime dependencies.",
   "license": "MIT",
   "type": "module",
