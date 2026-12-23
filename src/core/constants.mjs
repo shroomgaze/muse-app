@@ -1,7 +1,7 @@
 // Shared-core constants: version and Muse endpoints.
 // Frontends bundle the core as-is, so nothing here may read the
 // filesystem, environment, or gateway config.
-export const VERSION = "0.15.21";
+export const VERSION = "0.15.22";
 export const MUSE_WEB = "https://muse.ai";
 export const MUSE_API = "https://api.muse.ai";
 export const NOISE_HOST = "hatch.metaaivm.com";

@@ -1,6 +1,6 @@
 {
   "name": "opencode-muse-app",
-  "version": "0.15.21",
+  "version": "0.15.22",
   "description": "Native OpenCode V2/V1 provider plugin for Muse, in-process over the shared muse-app core.",
   "license": "MIT",
   "keywords": [

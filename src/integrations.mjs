@@ -28,32 +28,56 @@ function jsonFile(path) {
   try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
 }
 
-function piInstalled(home, cwd) {
-  for (const path of [join(home, ".pi/agent/settings.json"), join(cwd, ".pi/settings.json")]) {
-    const settings = jsonFile(path);
-    if ((settings?.packages ?? []).some((source) => /(?:git:github\.com\/shroomgaze\/muse-app|muse-app\/extensions\/pi)/i.test(String(source)))) return true;
-  }
-  return false;
-}
-
+const PI_PACKAGE_RE = /^(?:npm:pi-muse-app(?:@\S+)?|git:github\.com\/shroomgaze\/muse-app(?:#\S+)?|.*muse-app[\\/]extensions[\\/]pi)$/i;
 const OPENCODE_PLUGIN_RE = /(?:opencode-muse-app|muse-app[\\/]+extensions[\\/]+opencode)/;
 
-function opencodeInstalled(home, env) {
+function piEntries(home, cwd) {
+  const entries = [];
+  const seen = new Set();
+  for (const [path, local] of [[join(home, ".pi/agent/settings.json"), false], [join(cwd, ".pi/settings.json"), true]]) {
+    const settings = jsonFile(path);
+    for (const source of settings?.packages ?? []) {
+      if (!PI_PACKAGE_RE.test(String(source))) continue;
+      const entry = { source: String(source), local };
+      const key = `${local}:${entry.source}`;
+      if (!seen.has(key)) { seen.add(key); entries.push(entry); }
+    }
+  }
+  return entries;
+}
+
+function piSources(home, cwd) {
+  return [...new Set(piEntries(home, cwd).map((entry) => entry.source))];
+}
+
+function piInstalled(home, cwd) {
+  return piSources(home, cwd).length > 0;
+}
+
+function opencodeSources(home, env) {
   const configHome = env.XDG_CONFIG_HOME || join(home, ".config");
+  const sources = [];
   for (const path of [join(configHome, "opencode/opencode.json"), join(home, ".config/opencode/opencode.json")]) {
     const config = jsonFile(path);
-    if (config?.providers?.["muse-app"]?.package) return true;
-    if (Array.isArray(config?.plugins) && config.plugins.some((entry) => OPENCODE_PLUGIN_RE.test(String(entry)))) return true;
-    if (Array.isArray(config?.plugin) && config.plugin.some((entry) => OPENCODE_PLUGIN_RE.test(String(entry)))) return true;
+    if (config?.providers?.["muse-app"]?.package) sources.push(String(config.providers["muse-app"].package));
+    for (const entry of [...(config?.plugins ?? []), ...(config?.plugin ?? [])]) {
+      if (OPENCODE_PLUGIN_RE.test(String(entry))) sources.push(String(entry));
+    }
   }
   for (const path of [join(configHome, "opencode/opencode.jsonc"), join(home, ".config/opencode/opencode.jsonc")]) {
     try {
       const text = readFileSync(path, "utf8");
-      if (/"muse-app"\s*:\s*\{[\s\S]{0,1500}?"package"\s*:/.test(text)) return true;
-      if (/"plugins?"\s*:\s*\[[\s\S]{0,4000}?\]/.test(text) && OPENCODE_PLUGIN_RE.test(text)) return true;
+      if (/"muse-app"\s*:\s*\{[\s\S]{0,1500}?"package"\s*:/.test(text)) sources.push("legacy-provider-config");
+      if (/"plugins?"\s*:\s*\[[\s\S]{0,4000}?\]/.test(text) && OPENCODE_PLUGIN_RE.test(text)) {
+        for (const match of text.matchAll(/"((?:opencode-muse-app|[^"\n]*muse-app[\\/]extensions[\\/]opencode)[^"\n]*)"/g)) sources.push(match[1]);
+      }
     } catch {}
   }
-  return false;
+  return [...new Set(sources)];
+}
+
+function opencodeInstalled(home, env) {
+  return opencodeSources(home, env).length > 0;
 }
 
 function antigravityInstalled(env) {
@@ -85,14 +109,28 @@ export function inspectIntegration(name, { env = process.env, cwd = process.cwd(
       const stat = statSync(path);
       if (!stat.isFile()) continue;
       accessSync(path, constants.X_OK);
-      return { id: name, command: target.command, found: true, safe: isAbsolute(path), path, installed: integrationInstalled(name, home, env, cwd) };
+      const installed = integrationInstalled(name, home, env, cwd);
+      const rawSource = name === "pi" ? piSources(home, cwd)[0] : name === "opencode" ? opencodeSources(home, env)[0] : installed ? "agy-muse-app" : null;
+      const installSource = rawSource === "legacy-provider-config" ? "legacy provider config" : (rawSource ?? null);
+      return { id: name, command: target.command, found: true, safe: isAbsolute(path), path, installed, installSource };
     } catch {}
   }
-  return { id: name, command: target.command, found: false, safe: false, path: null, installed: false };
+  return { id: name, command: target.command, found: false, safe: false, path: null, installed: false, installSource: null };
 }
 
 export function inspectIntegrations(opts) {
   return Object.keys(TARGETS).map((name) => inspectIntegration(name, opts));
+}
+
+function runPackageCommand(command, args, { spawnFn = execFileSync, cwd } = {}) {
+  if (spawnFn === execFileSync) {
+    return execFileSync(command, args, { cwd, encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] });
+  }
+  return new Promise((resolve, reject) => {
+    const child = spawnFn(command, args, { cwd, stdio: "inherit" });
+    child.on("error", (error) => reject(error));
+    child.on("close", (code) => code === 0 ? resolve() : reject(new Error(`${command} ${args.join(" ")} exited with ${code}`)));
+  });
 }
 
 export async function installIntegration(name, opts = {}) {
@@ -102,4 +140,28 @@ export async function installIntegration(name, opts = {}) {
     ...opts,
     home: opts.home ?? homedir(),
   });
+}
+
+export async function uninstallIntegration(name, { env = process.env, cwd = process.cwd(), spawnFn = execFileSync } = {}) {
+  if (!TARGETS[name]) throw new Error(`Unknown integration ${JSON.stringify(name)}.`);
+  const home = homeOf(env);
+  const commands = [];
+  if (name === "pi") {
+    for (const entry of piEntries(home, cwd)) {
+      commands.push({ command: "pi", args: ["remove", entry.source, ...(entry.local ? ["-l"] : [])] });
+    }
+  } else if (name === "opencode") {
+    const sources = opencodeSources(home, env);
+    const removable = sources.filter((source) => source !== "legacy-provider-config");
+    if (!removable.length && sources.length) {
+      throw new Error("OpenCode uses a legacy muse-app provider config. Remove providers.muse-app from your OpenCode config manually.");
+    }
+    for (const source of removable) commands.push({ command: "opencode", args: ["plugin", "remove", source] });
+  } else {
+    if (antigravityInstalled(env)) commands.push({ command: "agy", args: ["plugin", "uninstall", "agy-muse-app"] });
+  }
+  if (!commands.length) return { removed: false, id: name };
+  for (const { command, args } of commands) await runPackageCommand(command, args, { spawnFn, cwd });
+  const last = commands[commands.length - 1];
+  return { removed: true, id: name, command: last.command, args: last.args, commands };
 }

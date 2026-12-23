@@ -20,7 +20,7 @@ import {
   login as adminLogin, logout as adminLogout, sessionCookie, sessionUser,
 } from "./admin-auth.mjs";
 import { RequestLog } from "./request-log.mjs";
-import { inspectIntegrations, installIntegration } from "./integrations.mjs";
+import { inspectIntegrations, installIntegration, uninstallIntegration } from "./integrations.mjs";
 import { detectInstallMethod, getUpdateStatus, isDaemonProcess, scheduleDaemonRestart, updatePackage } from "./update.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
@@ -433,17 +433,22 @@ export function startGateway(options = {}) {
             restartRequired: !restartScheduled,
           });
         }
-        const installMatch = /^\/admin\/integrations\/([a-z]+)\/install$/.exec(adminPath);
+        const installMatch = /^\/admin\/integrations\/([a-z]+)\/(install|uninstall)$/.exec(adminPath);
         if (req.method === "POST" && installMatch) {
-          if (requestIsRemote(req, host)) return sendError(403, "Integration installs are available only from the local machine.", { code: "local_install_required" });
+          if (requestIsRemote(req, host)) return sendError(403, "Integration changes are available only from the local machine.", { code: "local_install_required" });
           const id = installMatch[1];
+          const action = installMatch[2];
           const integration = inspectIntegrations().find((item) => item.id === id);
           if (!integration?.found || !integration.safe) return sendError(400, `${id} was not found at a safe executable path.`, { code: "integration_not_found" });
           try {
-            await installIntegration(id);
-            return sendJson(200, { ok: true, id, message: `${id} integration installed.` });
+            if (action === "install") {
+              await installIntegration(id);
+              return sendJson(200, { ok: true, id, message: `${id} integration installed.` });
+            }
+            const result = await uninstallIntegration(id);
+            return sendJson(200, { ok: true, id, message: result.removed ? `${id} integration uninstalled.` : `${id} integration was not installed.` });
           } catch (error) {
-            return sendError(500, error?.message ?? `Could not install ${id}.`, { code: "integration_install_failed" });
+            return sendError(500, error?.message ?? `Could not ${action} ${id}.`, { code: `integration_${action}_failed` });
           }
         }
         if (req.method === "GET" && adminPath === "/admin/settings") {

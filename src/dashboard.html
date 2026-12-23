@@ -386,19 +386,19 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
           <article class="setup-card setup-agent" data-agent="pi">
             <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/pi-logo.svg" alt=""><strong>Pi</strong></div>
             <p class="hint">Install the native Pi provider.</p><p class="setup-agent-status" data-agent-status="pi" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="pi"></code>
-            <button class="primary setup-agent-install" data-agent-install="pi" disabled>Checking…</button>
+            <button class="primary setup-agent-install" data-agent-install="pi" disabled>Checking…</button><button class="ghost small setup-agent-uninstall hidden" data-agent-uninstall="pi" type="button">Uninstall</button>
             <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install pi</code><button class="ghost small setup-copy-command" data-copy="muse-app install pi" aria-label="Copy Pi install command">Copy</button></div></div>
           </article>
           <article class="setup-card setup-agent" data-agent="opencode">
             <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/opencode-logo.svg" alt=""><strong>OpenCode</strong></div>
             <p class="hint">Install the native provider directly into OpenCode.</p><p class="setup-agent-status" data-agent-status="opencode" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="opencode"></code>
-            <button class="primary setup-agent-install" data-agent-install="opencode" disabled>Checking…</button>
+            <button class="primary setup-agent-install" data-agent-install="opencode" disabled>Checking…</button><button class="ghost small setup-agent-uninstall hidden" data-agent-uninstall="opencode" type="button">Uninstall</button>
             <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install opencode</code><button class="ghost small setup-copy-command" data-copy="muse-app install opencode" aria-label="Copy OpenCode install command">Copy</button></div></div>
           </article>
           <article class="setup-card setup-agent" data-agent="antigravity">
             <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/antigravity-logo.png" alt=""><strong>Antigravity</strong></div>
             <p class="hint">Install the MCP plugin.</p><p class="setup-agent-status" data-agent-status="antigravity" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="antigravity"></code>
-            <button class="primary setup-agent-install" data-agent-install="antigravity" disabled>Checking…</button>
+            <button class="primary setup-agent-install" data-agent-install="antigravity" disabled>Checking…</button><button class="ghost small setup-agent-uninstall hidden" data-agent-uninstall="antigravity" type="button">Uninstall</button>
             <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install antigravity</code><button class="ghost small setup-copy-command" data-copy="muse-app install antigravity" aria-label="Copy Antigravity install command">Copy</button></div></div>
           </article>
         </div>
@@ -514,26 +514,26 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
       <section class="card settings-panel" id="connect-agents">
         <div class="panel-head">
           <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg></span>
-          <div><h2>Local agents</h2><p>Detected on this machine. Install the native integration, then restart the agent to load Muse.</p></div>
+          <div><h2>Local agents</h2><p>Detected on this machine. Install or remove the integration, then restart the agent to apply the change.</p></div>
           <button class="ghost small connect-head-action" id="connect-refresh" type="button" aria-label="Refresh agent status">Refresh status</button>
         </div>
         <div class="setup-options">
           <article class="setup-card setup-agent" data-agent="pi">
             <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/pi-logo.svg" alt=""><strong>Pi</strong></div>
             <p class="hint">Install the native Pi provider.</p><p class="setup-agent-status" data-agent-status="pi" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="pi"></code>
-            <button class="primary setup-agent-install" data-agent-install="pi" disabled>Checking…</button>
+            <button class="primary setup-agent-install" data-agent-install="pi" disabled>Checking…</button><button class="ghost small setup-agent-uninstall hidden" data-agent-uninstall="pi" type="button">Uninstall</button>
             <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install pi</code><button class="ghost small setup-copy-command" data-copy="muse-app install pi" aria-label="Copy Pi install command">Copy</button></div></div>
           </article>
           <article class="setup-card setup-agent" data-agent="opencode">
             <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/opencode-logo.svg" alt=""><strong>OpenCode</strong></div>
             <p class="hint">Install the native provider directly into OpenCode.</p><p class="setup-agent-status" data-agent-status="opencode" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="opencode"></code>
-            <button class="primary setup-agent-install" data-agent-install="opencode" disabled>Checking…</button>
+            <button class="primary setup-agent-install" data-agent-install="opencode" disabled>Checking…</button><button class="ghost small setup-agent-uninstall hidden" data-agent-uninstall="opencode" type="button">Uninstall</button>
             <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install opencode</code><button class="ghost small setup-copy-command" data-copy="muse-app install opencode" aria-label="Copy OpenCode install command">Copy</button></div></div>
           </article>
           <article class="setup-card setup-agent" data-agent="antigravity">
             <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/antigravity-logo.png" alt=""><strong>Antigravity</strong></div>
             <p class="hint">Install the MCP plugin.</p><p class="setup-agent-status" data-agent-status="antigravity" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="antigravity"></code>
-            <button class="primary setup-agent-install" data-agent-install="antigravity" disabled>Checking…</button>
+            <button class="primary setup-agent-install" data-agent-install="antigravity" disabled>Checking…</button><button class="ghost small setup-agent-uninstall hidden" data-agent-uninstall="antigravity" type="button">Uninstall</button>
             <div class="setup-manual"><strong>Or install manually in your terminal</strong><div class="setup-command-row"><code>muse-app install antigravity</code><button class="ghost small setup-copy-command" data-copy="muse-app install antigravity" aria-label="Copy Antigravity install command">Copy</button></div></div>
           </article>
         </div>
@@ -701,9 +701,10 @@ $("connect-copy-url").onclick=()=>copyText($("connect-base-url").textContent,"Ba
 $("connect-copy-model").onclick=()=>copyText($("connect-model").textContent,"Model");
 $("connect-refresh").onclick=()=>refreshIntegrationChecks();
 async function refreshIntegrationChecks(){
-  const statuses=[...document.querySelectorAll("[data-agent-status]")], paths=[...document.querySelectorAll("[data-agent-path]")], buttons=[...document.querySelectorAll("[data-agent-install]")];
+  const statuses=[...document.querySelectorAll("[data-agent-status]")], paths=[...document.querySelectorAll("[data-agent-path]")], buttons=[...document.querySelectorAll("[data-agent-install]")], uninstallButtons=[...document.querySelectorAll("[data-agent-uninstall]")];
   for(const status of statuses){status.dataset.state="checking";status.textContent="Checking this machine…";}
   for(const button of buttons){button.disabled=true;button.textContent="Checking…";delete button.dataset.retry;}
+  for(const button of uninstallButtons){button.disabled=true;button.classList.add("hidden");}
   try{
     const result=await Promise.race([
       api("/admin/api/integrations",{signal:AbortSignal.timeout(10000)}),
@@ -714,7 +715,7 @@ async function refreshIntegrationChecks(){
       const agent=agents.get(status.dataset.agentStatus); if(!agent)continue;
       const state=!agent.found?"missing":!agent.safe?"unsafe":agent.installed?"installed":"ready";
       status.dataset.state=state;
-      status.textContent=state==="installed"?"Muse integration already installed":state==="ready"?"Found on this machine":state==="missing"?`${agent.command} not found on this machine`:`${agent.command} path failed safety check`;
+      status.textContent=state==="installed"?`Installed${agent.installSource?" · "+agent.installSource:""}`:state==="ready"?"Found on this machine":state==="missing"?`${agent.command} not found on this machine`:`${agent.command} path failed safety check`;
     }
     for(const path of paths){
       const agent=agents.get(path.dataset.agentPath);
@@ -725,11 +726,13 @@ async function refreshIntegrationChecks(){
       const state=!agent.found?"missing":!agent.safe?"unsafe":agent.installed?"installed":"ready";
       button.disabled=state!=="ready";
       button.textContent=state==="installed"?"Installed":state==="ready"?`Install to ${agent.id==="pi"?"Pi":agent.id==="opencode"?"OpenCode":"Antigravity"}`:"Unavailable";
+      for(const uninstall of uninstallButtons.filter(item=>item.dataset.agentUninstall===agent.id)){uninstall.classList.toggle("hidden",!agent.installed);uninstall.disabled=!agent.installed;uninstall.textContent="Uninstall";}
     }
   }catch(error){
     const timedOut=error.name==="TimeoutError"||error.name==="AbortError"||error.message==="Agent check timed out. Try again.";
     for(const status of statuses){status.dataset.state="missing";status.textContent=timedOut?"Agent check timed out. Try again.":"Could not check this machine";}
     for(const button of buttons){button.disabled=false;button.textContent="Retry check";button.dataset.retry="1";}
+    for(const button of uninstallButtons){button.disabled=true;button.classList.add("hidden");}
     toast(timedOut?"Agent check timed out":"Agent check failed: "+error.message,"err");
   }
 }
@@ -744,9 +747,26 @@ document.querySelectorAll("[data-agent-install]").forEach(button=>button.onclick
     for(const status of agentStatuses){status.dataset.state="installed";status.textContent="Installed. Restart the agent to load Muse.";}
     for(const item of agentButtons){item.disabled=true;item.textContent="Installed";}
     toast(result.message||`${id} installed`);
+    await refreshIntegrationChecks();
   }catch(error){
     for(const status of agentStatuses){status.dataset.state="unsafe";status.textContent=error.message;}
     for(const item of agentButtons){item.disabled=false;item.textContent="Retry install";}
+  }
+});
+document.querySelectorAll("[data-agent-uninstall]").forEach(button=>button.onclick=async()=>{
+  const id=button.dataset.agentUninstall;
+  const label=id==="pi"?"Pi":id==="opencode"?"OpenCode":"Antigravity";
+  if(!await confirmAction(`Uninstall ${label} integration?`,`This removes the Muse integration from ${label}. Restart ${label} to apply the change. The Muse account remains saved in muse-app.`,"Uninstall"))return;
+  const installButtons=[...document.querySelectorAll(`[data-agent-install="${id}"]`)], uninstallButtons=[...document.querySelectorAll(`[data-agent-uninstall="${id}"]`)], statuses=[...document.querySelectorAll(`[data-agent-status="${id}"]`)];
+  for(const item of [...installButtons,...uninstallButtons]){item.disabled=true;item.textContent=item.matches("[data-agent-uninstall]")?"Removing…":"Checking…";}
+  for(const status of statuses){status.dataset.state="checking";status.textContent="Removing integration…";}
+  try{
+    const result=await api(`/admin/api/integrations/${encodeURIComponent(id)}/uninstall`,{method:"POST"});
+    toast(result.message||`${label} uninstalled`);
+    await refreshIntegrationChecks();
+  }catch(error){
+    for(const status of statuses){status.dataset.state="unsafe";status.textContent=error.message;}
+    for(const item of uninstallButtons){item.disabled=false;item.textContent="Retry uninstall";}
   }
 });
 $("setup-import").onclick=async(e)=>{
