@@ -23,7 +23,7 @@
 </p>
 
 > [!IMPORTANT]
-> Unofficial project, not affiliated with Muse. It talks to Muse's
+> **Unofficial project, not affiliated with Muse.** It talks to Muse's
 > internal web protocol with your own signed-in cookie, so it can break
 > when that protocol changes. A dedicated Muse account for API use is
 > recommended. See [DISCLAIMER.md](DISCLAIMER.md) and
