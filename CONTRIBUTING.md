@@ -14,6 +14,8 @@ please keep it that way.
 git clone https://github.com/shroomgaze/muse-app.git
 cd muse-app
 npm test            # full offline suite, no account needed
+npm run build:extensions -- --clean  # standalone packages in .packages/
+npm run pack:extensions              # build and npm pack tarballs
 node bin/muse-app.mjs --help
 ```
 
@@ -42,7 +44,9 @@ src/dashboard.html admin dashboard (login, sessions, keys, settings)
 bin/             muse-app CLI (login, ask, serve, mcp, quota, keys)
 extensions/pi/         native Pi provider (pi-muse-app)
 extensions/opencode/   native OpenCode provider (opencode-muse-app)
+extensions/mcp/        MCP stdio package (mcp-muse-app)
 extensions/antigravity/ Antigravity plugin bundle over the MCP server
+scripts/          package builders, import-closure tracer, live check
 fixtures/contract/     shared protocol contract cases (JSON)
 test/            offline tests (node:test, fake gateways)
 docs/ROADMAP.md  design rules and phase history
@@ -85,7 +89,7 @@ docs/ROADMAP.md  design rules and phase history
 
 ## Style
 
-- Plain ESM (`.mjs`), Node >= 22, no build step, no dependencies.
+- Plain ESM (`.mjs`), Node >= 22, no runtime dependencies. Running from a checkout needs no build step; standalone extension packages are built with `npm run build:extensions`.
 - Match the surrounding code: small functions, comments that explain
   *why*, errors with actionable messages.
 - User-facing text and docs are part of the change; update the README

@@ -28,7 +28,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Syntax check
         run: |
-          for f in bin/*.mjs src/*.mjs src/core/*.mjs extensions/pi/*.mjs extensions/opencode/*.mjs scripts/*.mjs; do
+          for f in bin/*.mjs src/*.mjs src/core/*.mjs extensions/pi/*.mjs extensions/opencode/*.mjs extensions/mcp/*.mjs scripts/*.mjs scripts/lib/*.mjs; do
             node --check "$f"
           done
       - name: Validate plugin manifests
@@ -37,7 +37,10 @@ jobs:
           node -e "JSON.parse(require('fs').readFileSync('extensions/antigravity/mcp_config.json','utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('extensions/pi/package.json','utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('extensions/opencode/package.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('extensions/mcp/package.json','utf8'))"
       - name: Install extension test host dependency
         run: npm install --no-save --ignore-scripts @earendil-works/pi-ai@1.11.0
       - name: Test
         run: npm test
+      - name: Build extension packages
+        run: npm run pack:extensions
