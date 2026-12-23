@@ -12,7 +12,9 @@
   },
   "scripts": {
     "start": "node bin/muse-app.mjs serve",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "build:extensions": "node scripts/build-extensions.mjs",
+    "pack:extensions": "node scripts/build-extensions.mjs --clean --pack"
   },
   "files": [
     "bin",
