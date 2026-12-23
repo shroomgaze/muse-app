@@ -7,6 +7,7 @@ import {
   PROVIDER_ID, buildV2Models, buildV2ProviderInfo,
 } from "./models.mjs";
 import { BRIDGE_TOKEN_HEADER, startMuseV2Bridge } from "./v2-bridge.mjs";
+import { checkOpenCodeUpdate } from "./update-notice.mjs";
 
 export const OPENCODE_V2_PLUGIN_ID = "opencode-muse-app";
 export { BRIDGE_TOKEN_HEADER, startMuseV2Bridge };
@@ -15,6 +16,7 @@ export function createMuseAppOpenCodeV2Plugin(deps = {}) {
   return {
     id: OPENCODE_V2_PLUGIN_ID,
     async setup(ctx) {
+      const updateLatest = await checkOpenCodeUpdate({ deps });
       const engine = deps.engine ?? createEngine({ clientName: "OpenCode" });
       const bridge = await startMuseV2Bridge({
         engine,
@@ -26,7 +28,7 @@ export function createMuseAppOpenCodeV2Plugin(deps = {}) {
         registration = await ctx.provider.transform((editor) => {
           editor.add({
             info: buildV2ProviderInfo(bridge.baseUrl, bridge.token, BRIDGE_TOKEN_HEADER),
-            models: buildV2Models({ providerID: PROVIDER_ID }),
+            models: buildV2Models({ providerID: PROVIDER_ID, updateLatest }),
           });
         });
       } catch (error) {

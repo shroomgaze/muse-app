@@ -5,6 +5,8 @@ import { mergeOpenCodeConfig, PROVIDER_ID } from "../extensions/opencode/models.
 import { createMuseAppOpenCodeV2Plugin } from "../extensions/opencode/v2.mjs";
 import { startMuseV2Bridge, BRIDGE_TOKEN_HEADER } from "../extensions/opencode/v2-bridge.mjs";
 
+const noUpdate = async () => ({ updateAvailable: false, current: "1.0.0", latest: "1.0.0" });
+
 function fakeEngine({ result = { text: "hello", finishReason: "stop", usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 } }, onComplete } = {}) {
   const calls = [];
   return {
@@ -31,7 +33,7 @@ function sseEvents(text) {
 
 test("opencode V1 plugin config and auth loader expose shared-db provider", async () => {
   const engine = fakeEngine();
-  const createPlugin = createMuseAppOpenCodePlugin({ engine });
+  const createPlugin = createMuseAppOpenCodePlugin({ engine, getUpdateStatus: noUpdate });
   const hooks = await createPlugin({}, {});
   const config = mergeOpenCodeConfig({ providers: { other: {} }, provider: { other: {} } });
   assert.ok(config.provider.other);
@@ -55,7 +57,7 @@ test("opencode V1 fetch maps OpenAI chat and streams core deltas/tool calls", as
       };
     },
   });
-  const hooks = await (await createMuseAppOpenCodePlugin({ engine }))({}, {});
+  const hooks = await (await createMuseAppOpenCodePlugin({ engine, getUpdateStatus: noUpdate }))({}, {});
   const loader = await hooks.auth.loader();
 
   const response = await loader.fetch("http://muse-app.local/v1/chat/completions", {
@@ -100,7 +102,7 @@ test("opencode V1 fetch maps OpenAI chat and streams core deltas/tool calls", as
       usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
     },
   });
-  const toolHooks = await (await createMuseAppOpenCodePlugin({ engine: toolEngine }))({}, {});
+  const toolHooks = await (await createMuseAppOpenCodePlugin({ engine: toolEngine, getUpdateStatus: noUpdate }))({}, {});
   const toolLoader = await toolHooks.auth.loader();
   const toolResponse = await toolLoader.fetch("http://muse-app.local/v1/chat/completions", {
     method: "POST",
@@ -121,7 +123,7 @@ test("opencode V1 fetch returns OpenAI error status for rejected requests", asyn
       throw error;
     },
   });
-  const hooks = await (await createMuseAppOpenCodePlugin({ engine }))({}, {});
+  const hooks = await (await createMuseAppOpenCodePlugin({ engine, getUpdateStatus: noUpdate }))({}, {});
   const loader = await hooks.auth.loader();
   const response = await loader.fetch("http://muse-app.local/v1/chat/completions", {
     method: "POST",
@@ -166,7 +168,7 @@ test("opencode V2 plugin registers provider through transform and disposes clean
   const engine = fakeEngine();
   let added;
   let disposedRegistration = false;
-  const plugin = createMuseAppOpenCodeV2Plugin({ engine, maxBodyBytes: 1024 * 1024 });
+  const plugin = createMuseAppOpenCodeV2Plugin({ engine, maxBodyBytes: 1024 * 1024, getUpdateStatus: noUpdate });
   assert.equal(plugin.id, "opencode-muse-app");
   const cleanup = await plugin.setup({
     provider: {
@@ -204,4 +206,21 @@ test("opencode V2 plugin registers provider through transform and disposes clean
   await cleanup();
   assert.equal(disposedRegistration, true);
   assert.equal(engine.disposed, 1);
+});
+
+test("opencode update check surfaces in the model name and stays silent on failure", async () => {
+  const { checkOpenCodeUpdate } = await import("../extensions/opencode/update-notice.mjs");
+  const lines = [];
+  const latest = await checkOpenCodeUpdate({
+    deps: { getUpdateStatus: async () => ({ updateAvailable: true, current: "1.0.0", latest: "2.0.0" }) },
+    write: (line) => lines.push(line),
+  });
+  assert.equal(latest, "2.0.0");
+  assert.match(lines[0], /v1\.0\.0 -> v2\.0\.0/);
+  assert.equal(await checkOpenCodeUpdate({ deps: { getUpdateStatus: async () => { throw new Error("offline"); } }, write: () => {} }), null);
+  const hooks = await (await createMuseAppOpenCodePlugin({
+    engine: fakeEngine(),
+    getUpdateStatus: async () => ({ updateAvailable: true, current: "1.0.0", latest: "2.0.0" }),
+  }))({}, {});
+  assert.match((await hooks.provider.models())["muse-spark-1.3"].name, /update v2\.0\.0 available/);
 });

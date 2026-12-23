@@ -2,6 +2,7 @@
 // OpenCode V2 uses ./server (see server.mjs and v2.mjs).
 import { createEngine } from "../../src/engine.mjs";
 import { createOpenAiFetch } from "./openai-fetch.mjs";
+import { checkOpenCodeUpdate } from "./update-notice.mjs";
 import {
   PROVIDER_ID, VIRTUAL_BASE_URL, buildV1Model, mergeOpenCodeConfig,
 } from "./models.mjs";
@@ -15,9 +16,10 @@ export function createMuseAppOpenCodePlugin(deps = {}) {
     return sharedEngine;
   };
   return async function MuseAppOpenCodePlugin() {
+    const updateLatest = await checkOpenCodeUpdate({ deps });
     return {
       async config(cfg) {
-        mergeOpenCodeConfig(cfg);
+        mergeOpenCodeConfig(cfg, updateLatest);
       },
       auth: {
         provider: PROVIDER_ID,
@@ -30,7 +32,7 @@ export function createMuseAppOpenCodePlugin(deps = {}) {
       provider: {
         id: PROVIDER_ID,
         async models() {
-          return buildV1Model();
+          return buildV1Model(updateLatest);
         },
       },
     };

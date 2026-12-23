@@ -16,11 +16,15 @@ const REASONING_VARIANTS = Object.fromEntries(
   MODEL_REASONING_EFFORTS.map((effort) => [effort, { reasoningEffort: effort }]),
 );
 
-export function buildV1Model() {
+export function modelDisplayName(updateLatest = null) {
+  return updateLatest ? `${MODEL_NAME} (update v${updateLatest} available)` : MODEL_NAME;
+}
+
+export function buildV1Model(updateLatest = null) {
   return {
     [DEFAULT_MODEL]: {
       id: DEFAULT_MODEL,
-      name: MODEL_NAME,
+      name: modelDisplayName(updateLatest),
       attachment: true,
       reasoning: MODEL_REASONING_EFFORTS.length > 0,
       tool_call: true,
@@ -35,23 +39,23 @@ export function buildV1Model() {
   };
 }
 
-export function buildV1ProviderConfig() {
+export function buildV1ProviderConfig(updateLatest = null) {
   return {
     npm: "@ai-sdk/openai-compatible",
     name: PROVIDER_NAME,
     api: VIRTUAL_BASE_URL,
     options: { baseURL: VIRTUAL_BASE_URL },
-    models: buildV1Model(),
+    models: buildV1Model(updateLatest),
   };
 }
 
-export function mergeOpenCodeConfig(cfg) {
+export function mergeOpenCodeConfig(cfg, updateLatest = null) {
   if (!cfg || typeof cfg !== "object") return cfg;
   cfg.provider = cfg.provider && typeof cfg.provider === "object" ? cfg.provider : {};
   const existing = cfg.provider[PROVIDER_ID] && typeof cfg.provider[PROVIDER_ID] === "object"
     ? cfg.provider[PROVIDER_ID]
     : {};
-  const defaults = buildV1ProviderConfig();
+  const defaults = buildV1ProviderConfig(updateLatest);
   cfg.provider[PROVIDER_ID] = {
     ...defaults,
     ...existing,
@@ -67,12 +71,12 @@ export function mergeOpenCodeConfig(cfg) {
   return cfg;
 }
 
-export function buildV2Models({ providerID = PROVIDER_ID } = {}) {
+export function buildV2Models({ providerID = PROVIDER_ID, updateLatest = null } = {}) {
   return [{
     id: DEFAULT_MODEL,
     modelID: DEFAULT_MODEL,
     providerID,
-    name: MODEL_NAME,
+    name: modelDisplayName(updateLatest),
     capabilities: {
       tools: true,
       input: [...MODEL_INPUT_MODALITIES],
