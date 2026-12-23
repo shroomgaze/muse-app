@@ -6,11 +6,9 @@
 
 <p align="center">
   <strong>Use your personal <a href="https://muse.ai">Muse</a> web agent in any harness, with real tool calling.</strong>
-</p>
-
-<p align="center">
-  Coding agents can read, edit, and run, not just chat. Parallel <code>tool_calls</code>,
-  <code>tool_choice</code>, and local validation with repair are included.
+  <br><br>
+  Coding agents can read, edit, and run, not just chat.<br>
+  Parallel <code>tool_calls</code>, <code>tool_choice</code>, and local validation with repair are included.
 </p>
 
 - **[Pi](https://pi.dev) and [OpenCode](https://opencode.ai)**: native providers, no gateway to keep running
