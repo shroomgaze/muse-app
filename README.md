@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/mascot.webp" alt="muse-app mascot" width="420">
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/banner-muse-app.webp" alt="muse-app — Your Muse agent, everywhere" width="960">
 </p>
 
 <h1 align="center">Your Muse Agent, Everywhere</h1>
@@ -8,15 +8,10 @@
   <strong>Use your personal <a href="https://muse.ai">Muse</a> web agent in any harness.</strong>
 </p>
 
-<p align="center">
-  Native providers for <a href="https://pi.dev">Pi</a> and
-  <a href="https://opencode.ai">OpenCode</a> ·
-  <a href="https://antigravity.google">Antigravity</a> plugin over
-  <a href="https://modelcontextprotocol.io">MCP</a> ·
-  standalone CLI ·
-  <a href="https://platform.openai.com/docs/api-reference">OpenAI-compatible</a>
-  gateway for everything else
-</p>
+- Native providers for [Pi](https://pi.dev) and [OpenCode](https://opencode.ai)
+- [Antigravity](https://antigravity.google) plugin over [MCP](https://modelcontextprotocol.io)
+- Standalone CLI
+- [OpenAI-compatible](https://platform.openai.com/docs/api-reference) gateway for everything else
 
 <p align="center">
   <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
@@ -55,7 +50,7 @@
 
 ## Getting started
 
-You need **Node.js 22 or newer**. Install muse-app globally, then start it:
+You need **Node.js 22 or newer** on macOS, Linux, or Windows. Install muse-app globally, then start it:
 
 ```sh
 npm install -g muse-app
@@ -67,8 +62,10 @@ first visit, use the setup wizard to connect a Muse account and choose an agent
 integration. The dashboard is at `http://127.0.0.1:18765/admin`.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/dashboard.webp" alt="muse-app dashboard with gateway health, account status, and setup checklist" width="760">
-  <br><sub>Dashboard preview. Your first visit opens the setup wizard.</sub>
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/setup-welcome.webp" alt="Setup wizard welcome step" width="32%">
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/setup-account.webp" alt="Setup wizard: connect your Muse account" width="32%">
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/setup-connect.webp" alt="Setup wizard: connect an agent" width="32%">
+  <br><sub>First-run setup wizard: welcome, connect your Muse account, connect an agent.</sub>
 </p>
 
 Once an account is connected, try a terminal request:
@@ -98,8 +95,8 @@ Pick one path to start; you can add the others later.
 | If you want to… | Choose | First step |
 |---|---|---|
 | Ask Muse from a terminal or script | **CLI** | `muse-app ask "Your question"` |
-| Use Muse as a model in Pi | **Pi** | Run `muse-app install pi`, sign in once with `muse-app login` (or import the browser session in the dashboard), then select `muse-app/muse-spark-1.3` |
-| Use Muse in OpenCode | **Native provider** | Run `muse-app install opencode`, sign in once with `muse-app login` (or import the browser session), then select `muse-app/muse-spark-1.3` |
+| Use Muse as a model in Pi | **Pi provider** | Run `muse-app install pi`, sign in once with `muse-app login` (or import the browser session in the dashboard), then select `muse-app/muse-spark-1.3` |
+| Use Muse in OpenCode | **OpenCode provider** | Run `muse-app install opencode`, sign in once with `muse-app login` (or import the browser session), then select `muse-app/muse-spark-1.3` |
 | Delegate a task to Muse from Antigravity | **Antigravity** | Run `muse-app install antigravity`, then ask for `muse-worker` or call `ask_muse` |
 | Connect another OpenAI-compatible app | **Gateway** | Point it at `http://127.0.0.1:18765/v1` with model `muse-spark-1.3` |
 
@@ -125,14 +122,27 @@ muse-app install mcp
 
 `muse-app install opencode` invokes OpenCode's native plugin installer for
 `opencode-muse-app`; `muse-app install pi` installs `pi-muse-app`. Select
-`--channel dev` to install from npm's `dev` dist-tag, or use the optional
-gateway provider described in the [OpenCode guide](extensions/opencode/README.md).
+`--channel dev` to install those two from npm's `dev` dist-tag, or use the
+optional gateway provider described in the
+[OpenCode guide](extensions/opencode/README.md). The channel does not apply
+to Antigravity, which installs from GitHub `main` and runs
+`mcp-muse-app@latest`, or to the `install mcp` snippet, which is
+channel-independent.
 
 Installer options:
 
 - `--dry-run` prints the plan without changing files.
 - `--local` uses the current repository checkout instead of the published package.
-- `--channel dev` installs the harness extension from npm's `dev` tag.
+- `--channel dev` installs the Pi or OpenCode extension from npm's `dev` tag.
+
+Standalone packages, if you prefer installing an integration directly:
+
+| Package | Install | Guide |
+|---|---|---|
+| `pi-muse-app` | `pi install npm:pi-muse-app` | [Pi guide](extensions/pi/README.md) |
+| `opencode-muse-app` | `opencode plugin add opencode-muse-app` | [OpenCode guide](extensions/opencode/README.md) |
+| `agy-muse-app` | `agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity` | [Antigravity guide](extensions/antigravity/README.md) |
+| `mcp-muse-app` | `npx -y mcp-muse-app` | [MCP guide](extensions/mcp/README.md) |
 
 To run from a source checkout:
 
@@ -154,13 +164,22 @@ Login is password-only. The first run seeds the default password
 - On a non-loopback bind or remote forwarded request, changing it is required first.
 - Forgot it? Run `muse-app reset-admin-password` on the machine.
 
-Five real pages, so refresh, back/forward, and bookmarks work:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/dashboard.webp" alt="muse-app dashboard with gateway health, account status, and setup checklist" width="760">
+</p>
+
+Five real pages, so refresh, back/forward, and bookmarks work. The first-run
+setup wizard lives at `/admin/setup` and can be reopened any time:
 
 - **Overview** — setup checklist, health, quota, and attention items
-- **Activity** — usage summary, request search and filters, live tail, CSV export
 - **Accounts** — import, rename, enable/disable, revalidate, and remove Muse accounts
-- **Connect** — install Pi, OpenCode, or Antigravity integrations; OpenAI-compatible endpoint details; create, expire, disable, rotate, and revoke API keys
-- **Settings** — collapsible sidebar sections for admin access, gateway behavior, diagnostics and backups, and side-chat cleanup
+- **Connect** — install or uninstall Pi, OpenCode, or Antigravity integrations; OpenAI-compatible endpoint details; create, expire, disable, rotate, and revoke API keys
+- **Activity** — usage summary, request search and filters, live tail, CSV export
+- **Settings** — sidebar submenu with four pages:
+  - Admin access
+  - Gateway behavior
+  - Backup & diagnostics
+  - Side chats
 
 ## How sessions work
 
@@ -440,7 +459,7 @@ Dashboard pages are real URLs; JSON endpoints live under `/admin/api/*`
 
 | Endpoint | Description |
 |---|---|
-| `GET /admin`, `/admin/overview`, `/admin/activity`, `/admin/accounts`, `/admin/connect`, `/admin/settings` | Dashboard pages (`/admin/keys` aliases to Connect) |
+| `GET /admin`, `/admin/overview`, `/admin/accounts`, `/admin/connect`, `/admin/activity`, `/admin/settings`, `/admin/setup` | Dashboard pages and setup wizard (`/admin/keys` aliases to Connect) |
 | `POST /admin/api/login` / `POST /admin/api/logout` | Dashboard session |
 | `POST /admin/api/change-password` | Change admin password |
 | `GET /admin/api/status` | Version, uptime, bind, auth state, cache/session counts |
@@ -462,6 +481,11 @@ Dashboard pages are real URLs; JSON endpoints live under `/admin/api/*`
 | `PATCH /admin/api/keys/:id` | Rename, enable/disable, or change expiry |
 | `POST /admin/api/keys/:id/rotate` | Replace the secret; new secret returned once |
 | `DELETE /admin/api/keys/:id` | Revoke a stored key |
+| `GET /admin/api/integrations` | Pi, OpenCode, and Antigravity detection and install state |
+| `POST /admin/api/integrations/:id/install` | Install an integration on this machine |
+| `POST /admin/api/integrations/:id/uninstall` | Uninstall an integration from this machine |
+| `GET /admin/api/update` | Cached update check for the active channel |
+| `POST /admin/api/update` | Install the available update (local requests only) |
 
 ## Configuration
 
@@ -545,6 +569,17 @@ npm install -g muse-app@latest
 npm uninstall -g muse-app
 ```
 
+Remove an integration from the dashboard Connect page (Uninstall button),
+or from its harness:
+
+```bash
+pi remove npm:pi-muse-app
+opencode plugin remove opencode-muse-app
+agy plugin uninstall agy-muse-app
+```
+
+For MCP clients, delete the `muse-app` entry from the client config.
+
 Removing `~/.config/muse-app` also deletes the saved login and database.
 
 ## Important limits
@@ -604,6 +639,10 @@ Prerelease versions automatically check the `dev` tag; a stable install can
 opt in with `muse-app update --channel dev` or
 `MUSE_APP_UPDATE_CHANNEL=dev muse-app update`. The dashboard shows the update
 notice for the active channel. Dev packages never move the `latest` tag.
+
+To return from dev to stable, reinstall from `latest` explicitly:
+`npm install -g muse-app@latest`. `muse-app update` never downgrades, so it
+will not move a dev install back to stable on its own.
 
 ## License
 

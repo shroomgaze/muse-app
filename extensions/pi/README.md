@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/banner-pi-muse-app.webp" alt="pi-muse-app — Muse as a native Pi provider" width="960">
+</p>
+
 # pi-muse-app
 
 Native Pi provider for [muse-app](https://github.com/shroomgaze/muse-app):
@@ -36,3 +40,13 @@ native Muse provider extension. Configure base URL
 `http://127.0.0.1:18765/v1`, API key (if enabled), and model
 `muse-spark-1.3` in Pi's OpenAI-compatible provider settings. The gateway then
 owns the cache and session lifecycle for those requests.
+
+## Uninstall
+
+```sh
+pi remove npm:pi-muse-app
+```
+
+Or use the Uninstall button on the muse-app dashboard Connect page.
+See the [main README](https://github.com/shroomgaze/muse-app#readme) for
+setup, login, and the other integrations.

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/banner-opencode-muse-app.webp" alt="opencode-muse-app — Muse as a native OpenCode provider" width="960">
+</p>
+
 # opencode-muse-app
 
 Native OpenCode provider for [muse-app](https://github.com/shroomgaze/muse-app):
@@ -20,10 +24,12 @@ Auxiliary one-shot calls are ephemeral.
 Install the standalone native plugin with OpenCode's package manager:
 
 ```sh
+opencode plugin add opencode-muse-app
+# test the dev channel:
 opencode plugin add opencode-muse-app@dev
 ```
 
-For stable releases, omit `@dev`. The equivalent convenience command is
+The equivalent convenience command is
 `muse-app install opencode`, which delegates to `opencode plugin add` and uses
 the channel selected by `MUSE_APP_UPDATE_CHANNEL` (default `latest`). From a
 checkout, add `--local` to install the local `extensions/opencode` directory.
@@ -70,3 +76,13 @@ Create a key with `muse-app keys create OpenCode`. Treat it as a secret and
 store it in OpenCode's protected auth store or an environment variable rather
 than committing it in project config. If the gateway has no API key enabled,
 the `apiKey` option can be omitted. Select `muse-app/muse-spark-1.3`.
+
+## Uninstall
+
+```sh
+opencode plugin remove opencode-muse-app
+```
+
+Or use the Uninstall button on the muse-app dashboard Connect page.
+See the [main README](https://github.com/shroomgaze/muse-app#readme) for
+setup, login, and the other integrations.
