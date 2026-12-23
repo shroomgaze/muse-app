@@ -5,14 +5,18 @@
 <h1 align="center">Your Muse Agent, Everywhere</h1>
 
 <p align="center">
-  <strong>Use your personal <a href="https://muse.ai">Muse</a> web agent in any harness.</strong>
+  <strong>Use your personal <a href="https://muse.ai">Muse</a> web agent in any harness, with real tool calling.</strong>
+</p>
+
+<p align="center">
+  Coding agents can read, edit, and run, not just chat. Parallel <code>tool_calls</code>,
+  <code>tool_choice</code>, and local validation with repair are included.
 </p>
 
 - **[Pi](https://pi.dev) and [OpenCode](https://opencode.ai)**: native providers, no gateway to keep running
 - **[Antigravity](https://antigravity.google) and any [MCP](https://modelcontextprotocol.io) client**: delegate tasks to Muse over MCP
 - **[OpenBot](https://openbot.run/), [Hermes](https://hermesagent.com/), and anything OpenAI-compatible**: point it at the local gateway
 - **CLI and dashboard**: ask from the terminal, manage accounts and integrations in the browser
-- **Full tool calling**: Pi, OpenCode, and gateway clients get real `tool_calls` back (parallel calls, `tool_choice`, local validation with repair), so coding agents can actually read, edit, and run, not just chat
 
 <p align="center">
   <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
