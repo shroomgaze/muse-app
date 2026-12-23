@@ -23,6 +23,6 @@ test("quota decode + format are English with additional tokens", () => {
   assert.equal(q.topupPercentUsed, 2);
   const text = formatQuota(q);
   assert.match(text, /Plan: Free plan/);
-  assert.match(text, /Additional tokens: 2% used \(2,900,000,000 tokens left\), never expires/);
+  assert.match(text, /Additional tokens: 2% used \(2\.9B tokens left\), never expires/);
   assert.doesNotMatch(text, /digunakan|Gratis/);
 });

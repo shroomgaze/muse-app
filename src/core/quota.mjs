@@ -90,6 +90,12 @@ export function decodeQuota(data) {
 
 export function formatQuota(q) {
   const pct = (n) => `${n.toFixed(1)}%`;
+  const compactTokens = (value) => {
+    if (value >= 1e9) return `${(value / 1e9).toFixed(value % 1e9 === 0 ? 0 : 1)}B`;
+    if (value >= 1e6) return `${(value / 1e6).toFixed(value % 1e6 === 0 ? 0 : 1)}M`;
+    if (value >= 1e3) return `${(value / 1e3).toFixed(value % 1e3 === 0 ? 0 : 1)}K`;
+    return value.toLocaleString("en-US");
+  };
   const plan = q.isPaid === false ? "Free plan" : q.isPaid === true ? "Paid plan" : (q.tierName || q.planLabel);
   const lines = [
     plan ? `Plan: ${plan}` : "",
@@ -98,7 +104,7 @@ export function formatQuota(q) {
     q.quotaStatus || q.state ? `Status: ${[q.quotaStatus, q.state].filter(Boolean).join(" / ")}` : "",
     q.resetsAt ? `Weekly limit resets: ${q.resetsAt.slice(0, 10)}` : "",
     q.topupBalance !== null
-      ? `Additional tokens: ${q.topupPercentUsed ?? (q.topupTotal ? Math.round((1 - q.topupBalance / q.topupTotal) * 100) : 0)}% used${q.topupTokensLeft !== null && q.topupTokensLeft !== undefined ? ` (${q.topupTokensLeft.toLocaleString("en-US")} tokens left)` : ""}, never expires`
+      ? `Additional tokens: ${q.topupPercentUsed ?? (q.topupTotal ? Math.round((1 - q.topupBalance / q.topupTotal) * 100) : 0)}% used${q.topupTokensLeft !== null && q.topupTokensLeft !== undefined ? ` (${compactTokens(q.topupTokensLeft)} tokens left)` : ""}, never expires`
       : "",
   ].filter(Boolean);
   return ["Muse Quota", "", ...lines].join("\n");
