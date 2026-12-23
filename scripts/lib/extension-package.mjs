@@ -30,6 +30,7 @@ export const EXTENSION_TARGETS = Object.freeze({
   opencode: {
     dir: "extensions/opencode",
     entry: "extensions/opencode/index.mjs",
+    entries: ["extensions/opencode/index.mjs", "extensions/opencode/server.mjs"],
     readme: "extensions/opencode/README.md",
     allowedExternal: [],
   },
@@ -215,13 +216,13 @@ export function buildExtensionPackage({
       ...Object.keys(manifest.peerDependencies ?? {}),
     ]),
   ];
-  const runtimeFiles = traceRuntimeClosure({
+  const runtimeFiles = [...new Set((config.entries ?? [config.entry]).flatMap((entry) => traceRuntimeClosure({
     baseRoot: root,
-    entry: config.entry,
+    entry,
     allowedRoots: [`${config.dir}/`, "src/"],
     allowedExternal,
     label: manifest.name,
-  });
+  })))].sort();
 
   for (const doc of REQUIRED_DOCS) {
     if (!existsSync(path.join(root, doc.source))) {

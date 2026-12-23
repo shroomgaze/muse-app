@@ -79,7 +79,7 @@ test("runtime closure traces only reachable files within allowed roots", () => {
   });
   assert.ok(opencodeFiles.includes("extensions/opencode/index.mjs"));
   assert.ok(opencodeFiles.includes("src/engine.mjs"));
-  assert.ok(opencodeFiles.every((file) => file === "extensions/opencode/index.mjs" || file.startsWith("src/")));
+  assert.ok(opencodeFiles.every((file) => file.startsWith("extensions/opencode/") || file.startsWith("src/")));
 });
 
 test("runtime closure rejects undeclared externals and unapproved roots", () => {
@@ -119,7 +119,12 @@ test("standalone extension packages contain only their traced closure and remapp
     const opencodePkg = JSON.parse(readFileSync(join(byTarget.opencode.outDir, "package.json"), "utf8"));
     assert.equal(opencodePkg.name, "opencode-muse-app");
     assert.equal(opencodePkg.main, "./extensions/opencode/index.mjs");
-    assert.deepEqual(opencodePkg.exports, { ".": "./extensions/opencode/index.mjs" });
+    assert.deepEqual(opencodePkg.exports, {
+      ".": "./extensions/opencode/index.mjs",
+      "./server": "./extensions/opencode/server.mjs",
+    });
+    assert.ok(byTarget.opencode.runtimeFiles.includes("extensions/opencode/v2.mjs"));
+    assert.ok(byTarget.opencode.runtimeFiles.includes("extensions/opencode/v2-bridge.mjs"));
 
     const mcpPkg = JSON.parse(readFileSync(join(byTarget.mcp.outDir, "package.json"), "utf8"));
     assert.equal(mcpPkg.name, "mcp-muse-app");
@@ -158,9 +163,10 @@ test("built standalone packages import and run from their own output directory",
     await handler.dispose();
 
     const opencode = await import(pathToFileURL(join(built.opencode.outDir, "extensions/opencode/index.mjs")).href);
-    const provider = opencode.createMuseApp();
-    assert.equal(provider.specificationVersion, "v2");
-    assert.equal(typeof provider.languageModel, "function");
+    assert.equal(typeof opencode.default, "function");
+    const server = await import(pathToFileURL(join(built.opencode.outDir, "extensions/opencode/server.mjs")).href);
+    assert.equal(server.default.id, "opencode-muse-app");
+    assert.equal(typeof server.default.setup, "function");
 
     const pi = await import(pathToFileURL(join(built.pi.outDir, "extensions/pi/index.mjs")).href);
     assert.equal(typeof pi.default, "function");

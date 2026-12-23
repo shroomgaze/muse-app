@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEngine } from "../src/engine.mjs";
-import { toRequest as opencodeRequest } from "../extensions/opencode/index.mjs";
 import { toRequest as piRequest } from "../extensions/pi/index.mjs";
 
 class FakeGateway {
@@ -60,24 +59,6 @@ test("Pi provider maps assistant tool calls and results for replay", () => {
   });
   assert.equal(request.messages[0].tool_calls[0].function.name, "read_file");
   assert.deepEqual(request.messages[1], { role: "tool", tool_call_id: "call-1", content: "hello" });
-});
-
-test("opencode provider converts AI SDK prompt and tools", () => {
-  const request = opencodeRequest("muse-spark-1.3", {
-    prompt: [
-      { role: "system", content: "be terse" },
-      { role: "user", content: [{ type: "text", text: "color?" }] },
-      { role: "assistant", content: [{ type: "tool-call", toolCallId: "c1", toolName: "get_color", input: { user: "a" } }] },
-      { role: "tool", content: [{ type: "tool-result", toolCallId: "c1", toolName: "get_color", output: { type: "text", value: "blue" } }] },
-    ],
-    tools: [{ type: "function", name: "get_color", description: "", inputSchema: { type: "object", properties: {} } }],
-    toolChoice: { type: "auto" },
-  });
-  assert.equal(request.messages[0].role, "system");
-  assert.equal(request.messages[2].tool_calls[0].function.name, "get_color");
-  assert.deepEqual(request.messages[3], { role: "tool", tool_call_id: "c1", content: "blue" });
-  assert.equal(request.tools[0].function.name, "get_color");
-  assert.equal(request.parallel_tool_calls, true);
 });
 
 test("engine completes in-process, persists cache across dispose, and restores it", async () => {

@@ -1,13 +1,35 @@
 {
   "name": "opencode-muse-app",
-  "version": "0.15.16",
-  "description": "Talk to your Muse personal agent from OpenCode, in-process over the shared muse-app core.",
+  "version": "0.15.17",
+  "description": "Native OpenCode V2/V1 provider plugin for Muse, in-process over the shared muse-app core.",
   "license": "MIT",
-  "keywords": ["opencode", "provider", "muse"],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "provider",
+    "muse"
+  ],
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "main": "./index.mjs",
-  "exports": { ".": "./index.mjs" },
-  "files": ["index.mjs", "README.md"],
-  "repository": { "type": "git", "url": "https://github.com/shroomgaze/muse-app", "directory": "extensions/opencode" }
+  "exports": {
+    ".": "./index.mjs",
+    "./server": "./server.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "models.mjs",
+    "openai-fetch.mjs",
+    "server.mjs",
+    "v2.mjs",
+    "v2-bridge.mjs",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shroomgaze/muse-app",
+    "directory": "extensions/opencode"
+  }
 }

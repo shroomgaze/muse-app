@@ -29,15 +29,12 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
         steps: [],
         configPath: join(home, ".config/opencode/opencode.json"),
         config: {
-          providers: {
-            "muse-app": {
-              name: "Muse App (Muse Web)",
-              package: `file://${join(root, "extensions/opencode/index.mjs")}`,
-              models: { "muse-spark-1.3": { name: "Muse Spark 1.3" } },
-            },
-          },
+          plugins: [join(root, "extensions/opencode")],
         },
-        notes: ["Then pick the muse-app/muse-spark-1.3 model in OpenCode."],
+        notes: [
+          "Restart OpenCode if it is already running; the plugin runs the shared muse-app core in-process.",
+          "Sign in with `muse-app login` or import a browser session in the dashboard, then pick muse-app/muse-spark-1.3 in OpenCode.",
+        ],
       };
     case "mcp":
       return {
@@ -68,7 +65,13 @@ export function writeOpenCodeConfig(plan) {
     catch { return { action: "snippet", path: plan.configPath }; }
   }
   existing.$schema ??= "https://opencode.ai/config.json";
-  existing.providers = { ...(existing.providers ?? {}), ...plan.config.providers };
+  if (plan.config.plugins) {
+    const current = Array.isArray(existing.plugins) ? existing.plugins : [];
+    existing.plugins = [...new Set([...current, ...plan.config.plugins])];
+  }
+  if (plan.config.providers) {
+    existing.providers = { ...(existing.providers ?? {}), ...plan.config.providers };
+  }
   mkdirSync(dirname(plan.configPath), { recursive: true });
   writeFileSync(plan.configPath, JSON.stringify(existing, null, 2) + "\n");
   return { action: "written", path: plan.configPath };

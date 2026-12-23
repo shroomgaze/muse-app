@@ -24,7 +24,6 @@ function defaultGatewaySource(log) {
       getGatewayForAccount: (id) => pool.getGatewayForAccount(id),
     };
   }
-  const cookie = findCookie();
   let gatewayPromise;
   const getGateway = async () => {
     if (gatewayPromise) {
@@ -32,7 +31,12 @@ function defaultGatewaySource(log) {
       if (existing && !existing.closed) return existing;
       gatewayPromise = undefined;
     }
-    gatewayPromise = MuseGateway.connect({ cookie, log }).catch((e) => { gatewayPromise = undefined; throw e; });
+    // Resolve the cookie only when a turn actually needs Muse. Native hosts
+    // load providers before sign-in; a missing login should fail the request,
+    // not prevent the plugin or Pi provider from loading.
+    gatewayPromise = Promise.resolve()
+      .then(() => MuseGateway.connect({ cookie: findCookie(), log }))
+      .catch((e) => { gatewayPromise = undefined; throw e; });
     return gatewayPromise;
   };
   return { getGateway, getGatewayForAccount: null };

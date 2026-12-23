@@ -2,8 +2,14 @@
 
 Native OpenCode provider for [muse-app](https://github.com/shroomgaze/muse-app):
 talk to your Muse personal agent from OpenCode through its provider protocol.
-The current provider runs the shared Muse core in-process; it does not require
+The provider runs the shared Muse core in-process; it does not require
 `muse-app serve`.
+
+OpenCode V2 loads the `./server` entrypoint (`server.mjs`), which registers a
+`muse-app` provider backed by a token-authenticated loopback bridge inside the
+OpenCode server. OpenCode V1 loads the package root (`index.mjs`) and receives
+the same model and OpenAI-compatible adapter through plugin hooks. Both paths
+share the muse-app SQLite database and settings.
 
 Side chats are recorded in the session ledger before first use and deleted
 on expiry or eviction, so chats do not pile up in your Muse chat list.
@@ -11,17 +17,24 @@ Auxiliary one-shot calls are ephemeral.
 
 ## Native provider (in-process)
 
-Install from the repository checkout:
+Configure the plugin with the installer:
 
 ```sh
-muse-app install opencode --local
+muse-app install opencode
 ```
+
+This adds the installed `extensions/opencode` directory to the `plugins` array
+in `~/.config/opencode/opencode.json` (or `$XDG_CONFIG_HOME/opencode`). Restart
+OpenCode if it is already running. The standalone package is also published as
+`opencode-muse-app`; add it to the `plugins` array instead of a local path if
+you prefer a package install.
 
 The native provider uses the shared core directly. Sign in at muse.ai in your
 browser (the cookie is detected), or run `muse-app login` once. State and
 settings are shared with the gateway and CLI (`~/.config/muse-app`,
-`MUSE_APP_*` environment variables). OpenCode keeps its own in-process cache
-and session manager.
+`MUSE_APP_*` environment variables). Use the same `MUSE_APP_DATA_DIR` for
+OpenCode and other muse-app clients when overriding the default path. Select
+`muse-app/muse-spark-1.3` in OpenCode.
 
 ## Gateway endpoint (OpenAI-compatible)
 

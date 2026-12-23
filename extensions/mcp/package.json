@@ -1,14 +1,32 @@
 {
   "name": "mcp-muse-app",
-  "version": "0.15.16",
+  "version": "0.15.17",
   "description": "MCP stdio server exposing Muse as ask_muse and muse_quota tools over the shared muse-app core. Zero runtime dependencies.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "keywords": ["mcp", "model-context-protocol", "muse", "ask_muse"],
-  "bin": { "mcp-muse-app": "./index.mjs" },
-  "files": ["index.mjs", "README.md"],
-  "repository": { "type": "git", "url": "git+https://github.com/shroomgaze/muse-app.git", "directory": "extensions/mcp" },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "muse",
+    "ask_muse"
+  ],
+  "bin": {
+    "mcp-muse-app": "./index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shroomgaze/muse-app.git",
+    "directory": "extensions/mcp"
+  },
   "homepage": "https://github.com/shroomgaze/muse-app#readme",
-  "bugs": { "url": "https://github.com/shroomgaze/muse-app/issues" }
+  "bugs": {
+    "url": "https://github.com/shroomgaze/muse-app/issues"
+  }
 }

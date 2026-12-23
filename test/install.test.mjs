@@ -15,16 +15,21 @@ test("install plans per harness", () => {
   assert.throws(() => planInstall("nope"), /Unknown install target/);
 });
 
-test("opencode config merge preserves existing providers", () => {
+test("opencode config merge preserves existing plugins and providers", () => {
   const home = mkdtempSync(join(tmpdir(), "muse-install-"));
   const dir = join(home, ".config/opencode");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "opencode.json"), JSON.stringify({ providers: { other: {} } }));
+  writeFileSync(join(dir, "opencode.json"), JSON.stringify({
+    providers: { other: {} },
+    plugins: ["other-plugin"],
+  }));
   const plan = planInstall("opencode", { home, root: "/repo" });
   assert.equal(writeOpenCodeConfig(plan).action, "written");
   const saved = JSON.parse(readFileSync(join(dir, "opencode.json"), "utf8"));
   assert.ok(saved.providers.other);
-  assert.match(saved.providers["muse-app"].package, /extensions[\\/]opencode[\\/]index\.mjs/);
+  assert.deepEqual(saved.plugins, ["other-plugin", join("/repo", "extensions/opencode")]);
+  assert.equal(writeOpenCodeConfig(plan).action, "written");
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "opencode.json"), "utf8")).plugins, saved.plugins);
 });
 
 test("dry-run executes nothing", async () => {

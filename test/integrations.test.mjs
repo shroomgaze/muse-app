@@ -40,9 +40,13 @@ test("integration checks resolve installed commands to executable files", () => 
   assert.ok(opencodePath.endsWith("opencode"));
   const configDir = join(dir, ".config", "opencode");
   mkdirSync(configDir, { recursive: true });
+  writeFileSync(join(configDir, "opencode.json"), JSON.stringify({ plugins: ["/muse-app/extensions/opencode"] }));
+  assert.equal(inspectIntegration("opencode", { env: { PATH: "/usr/bin", HOME: dir } }).installed, true);
   writeFileSync(join(configDir, "opencode.json"), JSON.stringify({ providers: { "muse-app": { package: "file:///muse-app/extensions/opencode/index.mjs" } } }));
   assert.equal(inspectIntegration("opencode", { env: { PATH: "/usr/bin", HOME: dir } }).installed, true);
   const jsoncPath = join(configDir, "opencode.jsonc");
+  writeFileSync(jsoncPath, '{\n  "plugins": [\n    "opencode-muse-app"\n  ]\n}\n');
+  assert.equal(inspectIntegration("opencode", { env: { PATH: "/usr/bin", HOME: dir } }).installed, true);
   writeFileSync(jsoncPath, '{\n  "providers": {\n    "muse-app": {\n      "package": "opencode-muse-app"\n    }\n  }\n}\n');
   assert.equal(inspectIntegration("opencode", { env: { PATH: "/usr/bin", HOME: dir } }).installed, true);
   assert.throws(() => inspectIntegration("unknown"), /Unknown integration/);

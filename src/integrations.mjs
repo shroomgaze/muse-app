@@ -36,16 +36,21 @@ function piInstalled(home, cwd) {
   return false;
 }
 
+const OPENCODE_PLUGIN_RE = /(?:opencode-muse-app|muse-app[\\/]+extensions[\\/]+opencode)/;
+
 function opencodeInstalled(home, env) {
   const configHome = env.XDG_CONFIG_HOME || join(home, ".config");
   for (const path of [join(configHome, "opencode/opencode.json"), join(home, ".config/opencode/opencode.json")]) {
     const config = jsonFile(path);
     if (config?.providers?.["muse-app"]?.package) return true;
+    if (Array.isArray(config?.plugins) && config.plugins.some((entry) => OPENCODE_PLUGIN_RE.test(String(entry)))) return true;
+    if (Array.isArray(config?.plugin) && config.plugin.some((entry) => OPENCODE_PLUGIN_RE.test(String(entry)))) return true;
   }
   for (const path of [join(configHome, "opencode/opencode.jsonc"), join(home, ".config/opencode/opencode.jsonc")]) {
     try {
       const text = readFileSync(path, "utf8");
       if (/"muse-app"\s*:\s*\{[\s\S]{0,1500}?"package"\s*:/.test(text)) return true;
+      if (/"plugins?"\s*:\s*\[[\s\S]{0,4000}?\]/.test(text) && OPENCODE_PLUGIN_RE.test(text)) return true;
     } catch {}
   }
   return false;
