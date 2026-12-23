@@ -1,30 +1,28 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/banner-muse-app.webp" alt="muse-app — Your Muse agent, everywhere" width="960">
-</p>
+<div align="center">
 
-<h1 align="center">Your Muse Agent, Everywhere</h1>
+<img src="https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/assets/banner-muse-app.webp" alt="muse-app — Your Muse agent, everywhere" width="960">
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
-  <a href="https://github.com/shroomgaze/muse-app/releases/latest"><img src="https://img.shields.io/github/v/release/shroomgaze/muse-app" alt="GitHub release"></a>
-  <a href="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml"><img src="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-</p>
+# Your Muse Agent, Everywhere
 
-<p align="center">
-  <strong>Use your personal <a href="https://muse.ai">Muse</a> web agent in any harness, with real tool calling.</strong><br>
-  Coding agents can read, edit, and run, not just chat.
-</p>
+**Use your personal [Muse](https://muse.ai) web agent in any harness, with real tool calling.**
 
-- **[Pi](https://pi.dev) and [OpenCode](https://opencode.ai)**: native providers, no gateway to keep running
-- **[Antigravity](https://antigravity.google) and any [MCP](https://modelcontextprotocol.io) client**: delegate tasks over MCP
-- **[OpenBot](https://openbot.run/), [Hermes](https://hermesagent.com/), and anything OpenAI-compatible**: local gateway
-- **CLI and dashboard**: terminal asks, browser management
+Coding agents can read, edit, and run, not just chat. Use **[Pi](https://pi.dev)** and **[OpenCode](https://opencode.ai)** as native providers with no gateway to keep running, delegate tasks from **[Antigravity](https://antigravity.google)** and any **[MCP](https://modelcontextprotocol.io)** client, connect **[OpenBot](https://openbot.run/)**, **[Hermes](https://hermesagent.com/)**, and anything OpenAI-compatible through the local gateway, or use the **CLI and dashboard**.
+
+<a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
+<a href="https://github.com/shroomgaze/muse-app/releases/latest"><img src="https://img.shields.io/github/v/release/shroomgaze/muse-app" alt="GitHub release"></a>
+<a href="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml"><img src="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+
+[Getting started](#getting-started) | [Choose an integration](#choose-an-integration) | [Features](#features) | [Gateway API](#gateway-api) | [Important limits](#important-limits)
+
+</div>
 
 > [!IMPORTANT]
 > **Unofficial project, not affiliated with Muse.** It uses your signed-in
 > cookie against Muse's internal web protocol, which can change and break
 > it. Use a dedicated account. See [DISCLAIMER.md](DISCLAIMER.md) and
 > [Important limits](#important-limits).
+
+---
 
 ## Getting started
 
