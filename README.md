@@ -12,6 +12,7 @@
 - **[Antigravity](https://antigravity.google) and any [MCP](https://modelcontextprotocol.io) client**: delegate tasks to Muse over MCP
 - **[OpenBot](https://openbot.run/), [Hermes](https://hermesagent.com/), and anything OpenAI-compatible**: point it at the local gateway
 - **CLI and dashboard**: ask from the terminal, manage accounts and integrations in the browser
+- **Full tool calling**: Pi, OpenCode, and gateway clients get real `tool_calls` back (parallel calls, `tool_choice`, local validation with repair), so coding agents can actually read, edit, and run, not just chat
 
 <p align="center">
   <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
