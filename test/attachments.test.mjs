@@ -4,7 +4,7 @@ import {
   canonicalBase64, mimeForFilename, isTextMime, isTextExtension, parseDataUrl,
 } from "../src/core/attachments.mjs";
 import { serializeMessages } from "../src/core/prompt.mjs";
-import { completeChat } from "../src/core/complete-chat.mjs";
+import { completeChat, estimateAttachmentTokens } from "../src/core/complete-chat.mjs";
 import { MuseGateway } from "../src/core/link.mjs";
 import { responsesInputToMessages, convertResponsesRequest } from "../src/responses.mjs";
 import { startGateway } from "../src/gateway.mjs";
@@ -84,6 +84,15 @@ test("serializeMessages keeps only the most recent attachments instead of failin
   assert.equal(attachments[0].filename, "shot-5.png");
   assert.equal(attachments.at(-1).filename, "shot-20.png");
   assert.match(transcript, /4 older attachment\(s\) omitted/);
+});
+
+test("attachment token estimates are capped, not base64-sized", () => {
+  const big = "A".repeat(400_000);
+  assert.equal(estimateAttachmentTokens({ mime_type: "image/png", data_base64: big }), 1600);
+  assert.equal(estimateAttachmentTokens({ mime_type: "audio/wav", data_base64: big }), 8000);
+  assert.equal(estimateAttachmentTokens({ mime_type: "video/mp4", data_base64: big }), 16000);
+  assert.equal(estimateAttachmentTokens({ mime_type: "application/pdf", data_base64: big }), 32000);
+  assert.equal(estimateAttachmentTokens({ mime_type: "image/png" }), 1600);
 });
 
 test("serializeMessages rejects malformed attachment base64 with a 400 error", () => {

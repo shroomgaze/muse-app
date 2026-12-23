@@ -10,6 +10,18 @@ import { buildPrompt, MAX_BATCH, MAX_REPAIRS, normalizeToolChoice, normalizeTool
 
 const estimateTokens = (text) => Math.ceil(String(text ?? "").length / 4);
 
+// Muse does not report token counts, so usage is estimated. Counting base64
+// bytes as text wildly overstates media: one screenshot would read as tens of
+// thousands of tokens and pin client context meters near 100%. Use flat,
+// capped per-attachment estimates instead.
+const ATTACHMENT_TOKEN_CAPS = { image: 1600, audio: 8000, video: 16000 };
+export function estimateAttachmentTokens(attachment) {
+  const mime = String(attachment?.mime_type ?? "");
+  const kind = mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime.startsWith("video/") ? "video" : "file";
+  const cap = ATTACHMENT_TOKEN_CAPS[kind] ?? 32000;
+  return Math.min(Math.ceil((attachment?.data_base64?.length ?? 0) / 4), cap) || cap;
+}
+
 // Natural progress line for a tool-result turn, e.g. "Checking the command
 // output · 375" or "Inspecting the document (Figcraft MCP) · 388". The
 // trailing counter keeps repeated same-tool lines unique so clients that
@@ -380,7 +392,7 @@ export async function completeChat(options) {
   }
 
   const usage = {
-    prompt_tokens: estimateTokens(fullPrompt.prompt) + attachments.reduce((n, a) => n + Math.ceil((a.data_base64?.length ?? 0) / 4), 0),
+    prompt_tokens: estimateTokens(fullPrompt.prompt) + attachments.reduce((n, a) => n + estimateAttachmentTokens(a), 0),
     completion_tokens: estimateTokens(rawReply),
     total_tokens: 0,
   };
