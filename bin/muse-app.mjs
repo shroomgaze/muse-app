@@ -24,7 +24,8 @@ import { openDb } from "../src/db.mjs";
 import { resetPassword } from "../src/admin-auth.mjs";
 import { randomBytes } from "node:crypto";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
-import { daemonLogs, daemonRestart, daemonStatus, daemonStop, serveBackground } from "../src/daemon.mjs";
+import { daemonLogs, daemonRestart, daemonStatus, daemonStop, pidAlive, readPid, serveBackground } from "../src/daemon.mjs";
+import { checkForUpdate, updatePackage } from "../src/update.mjs";
 import { done, green, step } from "../src/progress.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
@@ -40,6 +41,7 @@ Usage:
   muse-app                       Start the background server and open dashboard
   muse-app serve --background   Run detached; logs to DATA_DIR/serve.log
   muse-app status | logs [--lines N] | stop | restart   Manage the server
+  muse-app update [--check]  Update the global npm install (and restart serve if running)
   muse-app mcp            MCP stdio server (ask_muse, muse_quota) for MCP hosts
   muse-app install <pi|opencode|antigravity|mcp> [--local] [--dry-run]
   muse-app keys list
@@ -72,6 +74,7 @@ Environment:
   MUSE_APP_HOST/PORT      Gateway bind address (default 127.0.0.1:18765)
   MUSE_APP_DATA_DIR       State directory (default ~/.config/muse-app)
   MUSE_APP_NO_BROWSER_COOKIE=1 Disable local browser cookie auto-import
+  MUSE_APP_NO_UPDATE_CHECK=1 Disable passive npm update checks
   Behavior settings (cache, TTLs, timeouts, reasoning) live in the
   admin dashboard / SQLite, not env.
 `;
@@ -108,7 +111,7 @@ function parseArgs(argv) {
         key = aliases[arg] ? `--${aliases[arg]}` : arg;
       }
       const name = key.replace(/^--?/, "");
-      if (["json", "no-stream", "help", "version", "stream", "verbose", "local", "dry-run", "background", "daemon"].includes(name)) {
+      if (["json", "no-stream", "help", "version", "stream", "verbose", "local", "dry-run", "background", "daemon", "check"].includes(name)) {
         flags[name] = true;
         continue;
       }
@@ -551,6 +554,42 @@ function cmdKeys(flags, positional) {
   throw new Error(`Unknown keys action ${JSON.stringify(action)}. Use list, create or revoke.`);
 }
 
+function serveArgsFromFlags(flags) {
+  const args = ["serve"];
+  for (const name of ["host", "port", "api-key", "admin-key"]) {
+    if (flags[name] !== undefined) args.push(`--${name}`, String(flags[name]));
+  }
+  return args;
+}
+
+async function cmdUpdate(flags) {
+  const current = VERSION;
+  let check;
+  try { check = await checkForUpdate({ current }); }
+  catch (error) { throw new Error(error?.message ?? "Could not check for updates."); }
+  if (flags.check) {
+    if (flags.json) process.stdout.write(JSON.stringify(check, null, 2) + "\n");
+    else if (check.updateAvailable) process.stdout.write(`Update available: v${current} → v${check.latest}\n`);
+    else process.stdout.write(`muse-app v${current} is up to date (latest v${check.latest}).\n`);
+    return;
+  }
+  if (!check.updateAvailable) {
+    if (flags.json) process.stdout.write(JSON.stringify({ ...check, updated: false, upToDate: true }, null, 2) + "\n");
+    else process.stdout.write(`muse-app v${current} is up to date (latest v${check.latest}).\n`);
+    return;
+  }
+  const wasRunning = pidAlive(readPid());
+  if (!flags.json) process.stdout.write(`Updating muse-app v${current} → v${check.latest}…\n`);
+  const result = await step(`Installing muse-app@latest`, () => updatePackage({ current, latest: check.latest }), { quiet: Boolean(flags.json) });
+  if (!flags.json) done(`Updated muse-app to v${result.latest ?? check.latest}`);
+  if (wasRunning) {
+    await daemonRestart({}, { quiet: Boolean(flags.json), args: serveArgsFromFlags(flags) });
+  } else if (!flags.json) {
+    process.stdout.write("Start or restart the gateway to use the new version: muse-app serve --background\n");
+  }
+  if (flags.json) process.stdout.write(JSON.stringify({ ...result, updated: true, restartScheduled: wasRunning }, null, 2) + "\n");
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   if (!argv.length) return await serveBackground({ openDashboard: true });
@@ -570,10 +609,13 @@ async function main() {
       case "models": return cmdModels(flags);
       case "ask": return await cmdAsk(flags, positional);
       case "serve": return await cmdServe(flags);
-      case "status": return daemonStatus();
+      case "status": return await daemonStatus();
       case "stop": return await daemonStop();
-      case "restart": return await daemonRestart(flags);
+      case "restart":
+        if (flags.delay !== undefined) await sleep(Math.max(0, Math.min(10000, Number(flags.delay) || 0)));
+        return await daemonRestart(flags);
       case "logs": return daemonLogs(flags);
+      case "update": return await cmdUpdate(flags);
       case "mcp": return await serveMcp();
       case "install": return await runInstall(positional[0], { local: !!flags.local, dryRun: !!flags["dry-run"] });
       case "keys": return cmdKeys(flags, positional);

@@ -21,6 +21,7 @@ import {
 } from "./admin-auth.mjs";
 import { RequestLog } from "./request-log.mjs";
 import { inspectIntegrations, installIntegration } from "./integrations.mjs";
+import { detectInstallMethod, getUpdateStatus, isDaemonProcess, scheduleDaemonRestart, updatePackage } from "./update.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
 import {
@@ -214,6 +215,10 @@ export function startGateway(options = {}) {
   let db = options.db ?? null;
   const adminDb = () => { db ??= openDb(); ensureDefaultAdmin(db); return db; };
   const adminKey = options.adminKey !== undefined ? options.adminKey : process.env.MUSE_APP_ADMIN_KEY ?? "";
+  const updateStatusFor = options.getUpdateStatus ?? ((opts) => getUpdateStatus({ db: adminDb(), ...opts }));
+  const detectUpdateInstall = options.detectInstallMethod ?? (() => detectInstallMethod());
+  const applyUpdate = options.updatePackage ?? ((opts) => updatePackage(opts));
+  const restartAfterUpdate = options.scheduleDaemonRestart ?? (() => isDaemonProcess() && scheduleDaemonRestart({ host, port }));
   const accounts = options.accounts ?? null;
   const getGateway = accounts ? () => accounts.getGateway() : options.getGateway;
   if (typeof getGateway !== "function") throw new Error("startGateway requires getGateway() or accounts");
@@ -369,6 +374,58 @@ export function startGateway(options = {}) {
         }
         if (req.method === "GET" && adminPath === "/admin/integrations") {
           return sendJson(200, { data: inspectIntegrations() });
+        }
+        if (req.method === "GET" && adminPath === "/admin/update") {
+          const local = !requestIsRemote(req, host);
+          let status;
+          try { status = await updateStatusFor({ force: url.searchParams.get("refresh") === "1" }); }
+          catch (error) { return sendError(502, error?.message ?? "Could not check for updates.", { code: "update_check_failed" }); }
+          let install = null;
+          if (status.updateAvailable && local) {
+            try {
+              const detected = await detectUpdateInstall();
+              install = {
+                method: detected?.method ?? "unknown",
+                canSelfUpdate: Boolean(detected?.canSelfUpdate),
+                command: detected?.command ?? "npm install -g muse-app@latest",
+                reason: detected?.reason ?? null,
+              };
+            } catch {
+              install = { method: "unknown", canSelfUpdate: false, command: "npm install -g muse-app@latest", reason: "Could not determine how muse-app was installed." };
+            }
+          }
+          return sendJson(200, { ok: true, ...status, local, install });
+        }
+        if (req.method === "POST" && adminPath === "/admin/update") {
+          if (requestIsRemote(req, host)) {
+            return sendError(403, "Updates are available only from the local machine.", { code: "local_update_required" });
+          }
+          let status;
+          try { status = await updateStatusFor({ force: true }); }
+          catch (error) { return sendError(502, error?.message ?? "Could not check for updates.", { code: "update_check_failed" }); }
+          if (status.disabled) return sendError(400, "Update checks are disabled on this server.", { code: "update_check_disabled" });
+          if (!status.latest) return sendError(502, status.error ?? "Could not determine the latest version.", { code: "update_check_failed" });
+          if (!status.updateAvailable) {
+            return sendJson(200, { ok: true, updated: false, upToDate: true, current: status.current, latest: status.latest });
+          }
+          let result;
+          try { result = await applyUpdate({ current: status.current, latest: status.latest }); }
+          catch (error) {
+            const code = error?.code ?? "update_failed";
+            return sendError(code === "update_unavailable" ? 409 : 500, error?.message ?? "Update failed.", { code });
+          }
+          if (!result?.updated) {
+            return sendJson(200, { ok: true, updated: false, upToDate: true, current: status.current, latest: status.latest });
+          }
+          let restartScheduled = false;
+          try { restartScheduled = Boolean(await restartAfterUpdate()); } catch { restartScheduled = false; }
+          return sendJson(200, {
+            ok: true, updated: true,
+            current: result.current ?? status.current,
+            latest: result.latest ?? status.latest,
+            restartScheduled,
+            restartRequired: !restartScheduled,
+          });
         }
         const installMatch = /^\/admin\/integrations\/([a-z]+)\/install$/.exec(adminPath);
         if (req.method === "POST" && installMatch) {

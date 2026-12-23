@@ -80,6 +80,8 @@ aside .foot button{display:flex;align-items:center;gap:8px;width:100%;text-align
 aside .foot button svg{width:16px;height:16px;color:var(--faint)}
 @media(hover:hover) and (pointer:fine){aside .foot button:hover{background:var(--inset);color:var(--text)}}
 aside .foot{margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--muted)}
+.update-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;margin:0 0 6px;border:1px solid rgba(232,179,75,.35);background:rgba(232,179,75,.08);border-radius:8px;color:var(--warn);font-size:12px;line-height:1.35}
+.update-notice strong{font-weight:600}aside .foot .update-notice button{width:auto;margin:0;padding:4px 7px;font-size:11px;flex:none}
 .status-line{display:flex;align-items:center;gap:7px}
 .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
@@ -427,6 +429,7 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
       </div>
     </nav>
     <div class="foot">
+      <div id="update-notice" class="update-notice hidden" role="status"><span>Update <strong id="update-notice-version"></strong> available</span><button type="button" class="ghost small" id="update-notice-open">Review</button></div>
       <button id="logout-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>Sign out</span></button>
     </div>
   </aside>
@@ -593,6 +596,10 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
           <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/></svg></span>
           <div><h2>Backup &amp; diagnostics</h2><p>Export or restore behavior settings, download runtime details, or copy the database file for a full backup after stopping the gateway.</p></div>
         </div>
+        <div id="update-card" class="notice warn hidden" style="margin:0 0 16px" role="status">
+          <strong id="update-card-title"></strong><br><span id="update-card-detail"></span>
+          <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="primary small hidden" id="update-install">Update now</button><span class="small-text" id="update-install-hint"></span></div>
+        </div>
         <div id="diagnostics" class="diag-grid">Loading diagnostics…</div>
         <div class="backup-actions">
           <button class="ghost small" id="settings-export">Export settings</button>
@@ -643,6 +650,7 @@ async function api(path, opts={}){
 }
 function showAuth(){ $("app").classList.add("hidden"); $("setup-wizard").classList.add("hidden"); $("auth").classList.remove("hidden"); $("password").focus(); }
 let passwordChangeRequired=false;
+let updateInfo=null;
 let setupAccountConnected=false;
 let setupStep="welcome";
 function showSetupStep(name){
@@ -680,6 +688,7 @@ async function enterApp(){
   if(location.pathname==="/admin/setup"){sessionStorage.removeItem("muse-app-setup-step");history.replaceState(null,"","/admin");}
   $("setup-wizard").classList.add("hidden"); $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
   switchView(passwordChangeRequired ? "settings" : routeView(), {push:false});
+  void refreshUpdateStatus();
 }
 for(const button of document.querySelectorAll("[data-setup-next]")) button.onclick=()=>showSetupStep(button.dataset.setupNext);
 $("setup-account-next").onclick=()=>{if(setupAccountConnected)showSetupStep("connect");};
@@ -897,8 +906,33 @@ function statCards(cards){
   return cards.map(([k,v,d])=>
     `<div class="card stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join("");
 }
+function renderUpdateUi(){
+  const info=updateInfo, notice=$("update-notice"), card=$("update-card");
+  if(info?.current)$("sidebar-version").textContent="v"+info.current;
+  const available=Boolean(info?.updateAvailable);
+  if(notice){notice.classList.toggle("hidden",!available);if(available)$("update-notice-version").textContent="v"+info.latest;}
+  if(card){
+    card.classList.toggle("hidden",!available);
+    if(available){
+      $("update-card-title").textContent="Update available: v"+info.latest;
+      $("update-card-detail").textContent="You are running v"+info.current+". The gateway restarts after updating.";
+      const button=$("update-install"), hint=$("update-install-hint");
+      const can=Boolean(info.local&&info.install?.canSelfUpdate);
+      button.classList.toggle("hidden",!can); button.disabled=!can;
+      if(!info.local) hint.textContent="Run muse-app update on the machine running the gateway.";
+      else if(!can) hint.textContent=info.install?.reason||"Update from the source checkout manually.";
+      else hint.textContent="Installs v"+info.latest+" and restarts the gateway.";
+    }
+  }
+  if(diagnosticsData) renderDiagnostics(diagnosticsData,settingsOriginal);
+}
+async function refreshUpdateStatus(force=false){
+  try{const info=await api("/admin/api/update"+(force?"?refresh=1":""));updateInfo=info;renderUpdateUi();return info;}
+  catch{return null;}
+}
 async function loadOverview(){
-  const [s,u] = await Promise.all([api("/admin/api/status"), api("/admin/api/usage").catch(()=>null)]);
+  const [s,u,upd] = await Promise.all([api("/admin/api/status"), api("/admin/api/usage").catch(()=>null), api("/admin/api/update").catch(()=>null)]);
+  if(upd){updateInfo=upd;renderUpdateUi();}
   $("sidebar-version").textContent="v"+s.version;
   const accounts=s.accounts||[];
   const quotas=accounts.map(a=>a.quota).filter(Boolean);
@@ -1268,6 +1302,7 @@ function renderDiagnostics(diagnostics,settings){
   const item=(label,value,{wide=false,mono=false}={})=>`<div class="diag-item${wide?" wide":""}"><span class="diag-label">${esc(label)}</span><span class="diag-value${mono?" mono":""}">${esc(value)}</span></div>`;
   el.innerHTML=[
     item("Version",diagnostics.version||"Unknown",{mono:true}),
+    item("Updates",updateInfo?.disabled?"Disabled":updateInfo?.updateAvailable?`v${updateInfo.latest} available`:updateInfo?.latest?"Up to date":updateInfo?.error?"Check failed":"Not checked"),
     item("Bound to",`${diagnostics.bind?.host||"?"}:${diagnostics.bind?.port||"?"}`,{mono:true}),
     item("Uptime",formatUptime(diagnostics.uptimeMs)),
     item("Authentication",diagnostics.authRequired?"Required":"Off"),
@@ -1282,9 +1317,10 @@ function renderDiagnostics(diagnostics,settings){
 }
 async function loadSettings(){
   loadSessions().catch(()=>{});
-  const [{settings,schema={}},diagnostics]=await Promise.all([api("/admin/api/settings"),api("/admin/api/diagnostics").catch(()=>null)]);
+  const [{settings,schema={}},diagnostics,upd]=await Promise.all([api("/admin/api/settings"),api("/admin/api/diagnostics").catch(()=>null),api("/admin/api/update").catch(()=>null)]);
   settingsOriginal={...settings}; settingsSchema=schema; diagnosticsData=diagnostics;
-  renderDiagnostics(diagnostics,settings);
+  if(upd) updateInfo=upd;
+  renderDiagnostics(diagnostics,settings); renderUpdateUi();
   let html="";
   for(const group of ["Sessions","Streaming","Limits"]){
     const [groupTitle,groupDesc]=SETTING_GROUPS[group]||[group,""];
@@ -1347,6 +1383,24 @@ $("settings-reset").onclick=async(e)=>{
   const patch=Object.fromEntries(SETTING_FIELDS.map(([key])=>[key,null]));
   try{await busy(e.currentTarget,"Resetting…",()=>api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:patch})}));toast("Settings reset");loadSettings();}
   catch(err){toast(err.message,"err");}
+};
+$("update-notice-open").onclick=()=>{switchView("settings");switchSettingsSection("backup",{focus:true});};
+$("update-install").onclick=async(e)=>{
+  const info=updateInfo; if(!info?.updateAvailable)return;
+  if(!await confirmAction("Update muse-app?","Install v"+info.latest+" and restart the gateway? In-flight requests may be interrupted.","Update now"))return;
+  try{
+    const result=await busy(e.currentTarget,"Updating…",()=>api("/admin/api/update",{method:"POST",body:"{}"}));
+    if(!result.updated){toast("muse-app is already up to date.");refreshUpdateStatus(true);return;}
+    if(result.restartScheduled){
+      toast("Updated to v"+result.latest+". Restarting gateway…");
+      const deadline=Date.now()+15000;
+      const wait=async()=>{
+        try{const r=await fetch("/healthz",{cache:"no-store"});if(r.ok){const h=await r.json();if(h.version===result.latest){location.reload();return;}}}catch{}
+        if(Date.now()<deadline)setTimeout(wait,700);else location.reload();
+      };
+      setTimeout(wait,1200);
+    }else{toast("Updated to v"+result.latest+". Restart the gateway to use it.");refreshUpdateStatus(true);}
+  }catch(err){toast(err.message,"err");}
 };
 $("set-password-btn").onclick = async () => {
   try{

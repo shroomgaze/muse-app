@@ -75,6 +75,10 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /data-settings-panel="backup"/);
       assert.match(body, /id="settings-revert"/);
       assert.match(body, /id="settings-toggle"/);
+      assert.match(body, /id="update-notice"/);
+      assert.match(body, /id="update-card"/);
+      assert.match(body, /id="update-install"/);
+      assert.match(body, /\/admin\/api\/update/);
       assert.match(body, /id="view-connect"/);
       assert.match(body, /data-view="connect"/);
       assert.match(body, /id="connect-agents"/);

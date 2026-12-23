@@ -86,7 +86,10 @@ muse-app stop
 ```
 
 `muse-app restart` restarts it. To run the gateway in the foreground instead,
-use `muse-app serve`.
+use `muse-app serve`. Check for or install updates with `muse-app update
+--check` and `muse-app update`; the dashboard also shows an update notice
+when a newer npm release is available. Updates run only on the local machine
+and restart a background gateway after installing.
 
 ## Choose an integration
 
@@ -307,8 +310,11 @@ it back, but every request runs on the same upstream agent.
 ### CLI
 
 - Commands: `login`, `logout`, `whoami`, `quota`, `models`, `ask`,
-  `serve`, `status`, `logs`, `stop`, `restart`, `mcp`, `install`, `keys`,
-  `reset-admin-password`
+  `serve`, `status`, `logs`, `stop`, `restart`, `update`, `mcp`, `install`,
+  `keys`, `reset-admin-password`
+- `update` installs `muse-app@latest` from the global npm install and
+  restarts a running background gateway; `update --check` only reports
+  whether a newer version exists
 - `ask` streams plain text by default
 - `ask` options: `-m/--model`, `-s/--system`, `--system-file`,
   `--schema`, `--json`, `-o/--output`, `--stream` / `--no-stream`,
@@ -471,6 +477,7 @@ settings live in SQLite and are edited in the dashboard.
 | `MUSE_APP_ADMIN_KEY` | empty | Legacy Bearer alternative for `/admin/api/*` |
 | `MUSE_APP_NO_ENV_FILE` | `0` | Set `1` to skip loading variables from `.env` |
 | `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable browser cookie import |
+| `MUSE_APP_NO_UPDATE_CHECK` | `0` | Set `1` to disable passive npm update checks |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
 
 Dashboard settings (SQLite `settings` table):
