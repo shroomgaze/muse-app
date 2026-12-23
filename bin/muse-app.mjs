@@ -25,7 +25,7 @@ import { resetPassword } from "../src/admin-auth.mjs";
 import { randomBytes } from "node:crypto";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
 import { daemonLogs, daemonRestart, daemonStatus, daemonStop, pidAlive, readPid, serveBackground } from "../src/daemon.mjs";
-import { checkForUpdate, updatePackage } from "../src/update.mjs";
+import { checkForUpdate, resolveUpdateChannel, updatePackage } from "../src/update.mjs";
 import { done, green, step } from "../src/progress.mjs";
 
 const HELP = `muse-app ${VERSION} — OpenAI-compatible Muse Web gateway & CLI
@@ -41,7 +41,7 @@ Usage:
   muse-app                       Start the background server and open dashboard
   muse-app serve --background   Run detached; logs to DATA_DIR/serve.log
   muse-app status | logs [--lines N] | stop | restart   Manage the server
-  muse-app update [--check]  Update the global npm install (and restart serve if running)
+  muse-app update [--check] [--channel latest|dev]  Update the global npm install
   muse-app mcp            MCP stdio server (ask_muse, muse_quota) for MCP hosts
   muse-app install <pi|opencode|antigravity|mcp> [--local] [--dry-run]
   muse-app keys list
@@ -75,6 +75,7 @@ Environment:
   MUSE_APP_DATA_DIR       State directory (default ~/.config/muse-app)
   MUSE_APP_NO_BROWSER_COOKIE=1 Disable local browser cookie auto-import
   MUSE_APP_NO_UPDATE_CHECK=1 Disable passive npm update checks
+  MUSE_APP_UPDATE_CHANNEL  Update channel: latest (default) or dev (default on dev prereleases)
   Behavior settings (cache, TTLs, timeouts, reasoning) live in the
   admin dashboard / SQLite, not env.
 `;
@@ -565,22 +566,25 @@ function serveArgsFromFlags(flags) {
 async function cmdUpdate(flags) {
   const current = VERSION;
   let check;
-  try { check = await checkForUpdate({ current }); }
-  catch (error) { throw new Error(error?.message ?? "Could not check for updates."); }
+  try {
+    const channel = resolveUpdateChannel({ current, channel: flags.channel });
+    check = await checkForUpdate({ current, channel });
+  } catch (error) { throw new Error(error?.message ?? "Could not check for updates."); }
+  const channelLabel = check.channel === "dev" ? "dev" : "latest";
   if (flags.check) {
     if (flags.json) process.stdout.write(JSON.stringify(check, null, 2) + "\n");
-    else if (check.updateAvailable) process.stdout.write(`Update available: v${current} → v${check.latest}\n`);
-    else process.stdout.write(`muse-app v${current} is up to date (latest v${check.latest}).\n`);
+    else if (check.updateAvailable) process.stdout.write(`Update available (${channelLabel}): v${current} → v${check.latest}\n`);
+    else process.stdout.write(`muse-app v${current} is up to date (${channelLabel} v${check.latest}).\n`);
     return;
   }
   if (!check.updateAvailable) {
     if (flags.json) process.stdout.write(JSON.stringify({ ...check, updated: false, upToDate: true }, null, 2) + "\n");
-    else process.stdout.write(`muse-app v${current} is up to date (latest v${check.latest}).\n`);
+    else process.stdout.write(`muse-app v${current} is up to date (${channelLabel} v${check.latest}).\n`);
     return;
   }
   const wasRunning = pidAlive(readPid());
-  if (!flags.json) process.stdout.write(`Updating muse-app v${current} → v${check.latest}…\n`);
-  const result = await step(`Installing muse-app@latest`, () => updatePackage({ current, latest: check.latest }), { quiet: Boolean(flags.json) });
+  if (!flags.json) process.stdout.write(`Updating muse-app v${current} → v${check.latest} (${channelLabel})…\n`);
+  const result = await step(`Installing muse-app@${channelLabel}`, () => updatePackage({ current, latest: check.latest, channel: channelLabel }), { quiet: Boolean(flags.json) });
   if (!flags.json) done(`Updated muse-app to v${result.latest ?? check.latest}`);
   if (wasRunning) {
     await daemonRestart({}, { quiet: Boolean(flags.json), args: serveArgsFromFlags(flags) });

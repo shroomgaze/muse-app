@@ -9,7 +9,7 @@ import { startGateway } from "../src/gateway.mjs";
 import { closeDb, openDb } from "../src/db.mjs";
 import {
   checkForUpdate, compareVersions, detectInstallMethod, getUpdateStatus,
-  scheduleDaemonRestart, UPDATE_RETRY_MS, UPDATE_TTL_MS, updatePackage,
+  resolveUpdateChannel, scheduleDaemonRestart, UPDATE_RETRY_MS, UPDATE_TTL_MS, updatePackage,
 } from "../src/update.mjs";
 
 const fakeGateway = () => ({
@@ -51,12 +51,41 @@ test("checkForUpdate fetches and validates the latest npm version", async () => 
   let seen;
   const check = await checkForUpdate({
     current: "0.15.14",
+    env: {},
     fetchImpl: async (url, init) => { seen = { url, init }; return response({ version: "0.15.15" }); },
   });
   assert.equal(seen.url, "https://registry.npmjs.org/muse-app/latest");
-  assert.deepEqual(check, { current: "0.15.14", latest: "0.15.15", updateAvailable: true });
+  assert.equal(seen.init.credentials, "omit");
+  assert.equal(seen.init.redirect, "error");
+  assert.deepEqual(check, { current: "0.15.14", latest: "0.15.15", channel: "latest", updateAvailable: true });
   await assert.rejects(() => checkForUpdate({ current: "1.0.0", fetchImpl: async () => response({ version: "bad" }) }), /valid version/);
   await assert.rejects(() => checkForUpdate({ current: "1.0.0", fetchImpl: async () => response({}, false, 503) }), /HTTP 503/);
+});
+
+test("update channel follows prerelease versions and MUSE_APP_UPDATE_CHANNEL", async () => {
+  assert.equal(resolveUpdateChannel({ current: "0.15.16-dev.1", env: {} }), "dev");
+  assert.equal(resolveUpdateChannel({ current: "0.15.16", env: {} }), "latest");
+  assert.equal(resolveUpdateChannel({ current: "0.15.16", env: { MUSE_APP_UPDATE_CHANNEL: "dev" } }), "dev");
+  assert.equal(resolveUpdateChannel({ current: "0.15.16-dev.1", env: { MUSE_APP_UPDATE_CHANNEL: "latest" } }), "latest");
+  assert.throws(() => resolveUpdateChannel({ current: "0.15.16", env: { MUSE_APP_UPDATE_CHANNEL: "nightly" } }), (error) => error.code === "update_invalid_channel");
+
+  let seenUrl;
+  const devCheck = await checkForUpdate({
+    current: "0.15.16",
+    env: { MUSE_APP_UPDATE_CHANNEL: "dev" },
+    fetchImpl: async (url) => { seenUrl = url; return response({ version: "0.15.17-dev.1" }); },
+  });
+  assert.equal(seenUrl, "https://registry.npmjs.org/muse-app/dev");
+  assert.equal(devCheck.channel, "dev");
+  assert.equal(devCheck.updateAvailable, true);
+
+  const prerelease = await checkForUpdate({
+    current: "0.15.16-dev.1",
+    env: {},
+    fetchImpl: async (url) => { seenUrl = url; return response({ version: "0.15.16-dev.2" }); },
+  });
+  assert.equal(seenUrl, "https://registry.npmjs.org/muse-app/dev");
+  assert.equal(prerelease.updateAvailable, true);
 });
 
 test("getUpdateStatus caches success and failure per database and honors the opt-out", async () => {
@@ -91,6 +120,16 @@ test("getUpdateStatus caches success and failure per database and honors the opt
     assert.equal(disabled.disabled, true);
     assert.equal(disabled.latest, null);
     assert.equal(calls, 1, "disabled checks do not call the registry");
+
+    const dev = await getUpdateStatus({
+      current: "1.0.0", db, now, env: { MUSE_APP_UPDATE_CHANNEL: "dev" },
+      fetchImpl: async (url) => { assert.match(url, /\/muse-app\/dev$/); return response({ version: "2.0.0-dev.1" }); },
+    });
+    assert.equal(dev.channel, "dev");
+    assert.equal(dev.latest, "2.0.0-dev.1");
+    const stableAgain = await getUpdateStatus({ current: "1.0.0", db, now, env: {}, fetchImpl: fetchOffline });
+    assert.equal(stableAgain.channel, "latest");
+    assert.equal(stableAgain.latest, "9.9.9", "channel caches are separate");
   } finally {
     closeDb(dir);
   }
@@ -112,6 +151,9 @@ test("detectInstallMethod distinguishes global npm from a source checkout", asyn
   assert.equal(local.method, "local");
   assert.equal(local.canSelfUpdate, false);
   assert.match(local.reason, /local checkout/);
+
+  const dev = await detectInstallMethod({ packageRoot: globalPackage, spawnFn: npmRoot.spawnFn, env: {}, channel: "dev" });
+  assert.equal(dev.command, "npm install -g muse-app@dev");
 });
 
 test("updatePackage installs, verifies, and refuses source checkouts", async () => {
@@ -131,6 +173,20 @@ test("updatePackage installs, verifies, and refuses source checkouts", async () 
   assert.equal(result.updated, true);
   assert.deepEqual(runner.calls[0].args, ["install", "-g", "muse-app@latest"]);
   assert.equal(runner.calls[1].args.at(-1), "--version");
+
+  const devRunner = fakeSpawn(({ args, child }) => {
+    if (args[0] === "install") { child.emit("close", 0); return; }
+    child.stdout.end("9.9.9-dev.1\n"); child.emit("close", 0);
+  });
+  const devResult = await updatePackage({
+    current: "1.0.0", latest: "9.9.9-dev.1", channel: "dev",
+    spawnFn: devRunner.spawnFn, env: {},
+    installMethod: { method: "npm-global", canSelfUpdate: true, command: "npm install -g muse-app@dev" },
+    packageRoot: pkg,
+  });
+  assert.equal(devResult.updated, true);
+  assert.equal(devResult.channel, "dev");
+  assert.deepEqual(devRunner.calls[0].args, ["install", "-g", "muse-app@dev"]);
 
   const upToDate = await updatePackage({ current: "9.9.9", latest: "9.9.9", spawnFn: runner.spawnFn, env: {} });
   assert.equal(upToDate.upToDate, true);

@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { DATA_DIR, VERSION } from "./config.mjs";
 import { openDb } from "./db.mjs";
 
-export const REGISTRY_LATEST_URL = "https://registry.npmjs.org/muse-app/latest";
+export const UPDATE_CHANNELS = Object.freeze(["latest", "dev"]);
+export const REGISTRY_PACKAGE_URL = "https://registry.npmjs.org/muse-app";
+export const REGISTRY_LATEST_URL = `${REGISTRY_PACKAGE_URL}/latest`;
 export const UPDATE_CACHE_KEY = "update_check_v1";
 export const UPDATE_TTL_MS = 24 * 60 * 60 * 1000;
 export const UPDATE_RETRY_MS = 6 * 60 * 60 * 1000;
@@ -60,12 +62,38 @@ export function compareVersions(left, right) {
   return 0;
 }
 
-export async function fetchLatestVersion({ fetchImpl = globalThis.fetch, timeoutMs = 2000 } = {}) {
+export function normalizeUpdateChannel(value, fallback = "latest") {
+  if (value === undefined || value === null || String(value).trim() === "") return fallback;
+  const raw = String(value).trim().toLowerCase();
+  if (raw === "latest" || raw === "stable") return "latest";
+  if (raw === "dev" || raw === "next") return "dev";
+  throw new UpdateError(`Unknown update channel ${JSON.stringify(value)}. Use latest or dev.`, "update_invalid_channel");
+}
+
+export function resolveUpdateChannel({ current = VERSION, env = process.env, channel = null } = {}) {
+  const explicit = channel ?? env?.MUSE_APP_UPDATE_CHANNEL;
+  if (explicit !== undefined && explicit !== null && String(explicit).trim() !== "") {
+    return normalizeUpdateChannel(explicit);
+  }
+  const parsed = parseVersion(current);
+  if (parsed?.prerelease?.some((part) => part.toLowerCase().startsWith("dev"))) return "dev";
+  return "latest";
+}
+
+export function registryUrlForChannel(channel = "latest") {
+  return `${REGISTRY_PACKAGE_URL}/${normalizeUpdateChannel(channel)}`;
+}
+
+export async function fetchLatestVersion({ fetchImpl = globalThis.fetch, timeoutMs = 2000, channel = "latest" } = {}) {
   if (typeof fetchImpl !== "function") throw new UpdateError("Update checks require fetch().", "update_check_failed");
+  const resolvedChannel = normalizeUpdateChannel(channel);
+  const url = registryUrlForChannel(resolvedChannel);
   let res;
   try {
-    res = await fetchImpl(REGISTRY_LATEST_URL, {
+    res = await fetchImpl(url, {
       headers: { Accept: "application/json" },
+      credentials: "omit",
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
@@ -79,14 +107,19 @@ export async function fetchLatestVersion({ fetchImpl = globalThis.fetch, timeout
   return latest;
 }
 
-export async function checkForUpdate({ current = VERSION, fetchImpl, timeoutMs } = {}) {
-  const latest = await fetchLatestVersion({ fetchImpl, timeoutMs });
-  return { current, latest, updateAvailable: compareVersions(latest, current) > 0 };
+export async function checkForUpdate({ current = VERSION, fetchImpl, timeoutMs, channel, env = process.env } = {}) {
+  const resolvedChannel = resolveUpdateChannel({ current, channel, env });
+  const latest = await fetchLatestVersion({ fetchImpl, timeoutMs, channel: resolvedChannel });
+  return { current, latest, channel: resolvedChannel, updateAvailable: compareVersions(latest, current) > 0 };
 }
 
-function readUpdateCache(db) {
+function cacheKeyForChannel(channel) {
+  return channel === "latest" ? UPDATE_CACHE_KEY : `${UPDATE_CACHE_KEY}:${channel}`;
+}
+
+function readUpdateCache(db, channel = "latest") {
   try {
-    const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(UPDATE_CACHE_KEY);
+    const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(cacheKeyForChannel(channel));
     if (!row?.value) return null;
     const value = JSON.parse(row.value);
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -100,18 +133,19 @@ function readUpdateCache(db) {
   }
 }
 
-function writeUpdateCache(db, state) {
+function writeUpdateCache(db, state, channel = "latest") {
   try {
     db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-      .run(UPDATE_CACHE_KEY, JSON.stringify(state));
+      .run(cacheKeyForChannel(channel), JSON.stringify(state));
   } catch { /* cache is best effort */ }
 }
 
-function updateStatus(current, cache, { disabled = false, error = null } = {}) {
+function updateStatus(current, cache, { disabled = false, error = null, channel = "latest" } = {}) {
   const latest = cache?.latest ?? null;
   return {
     current,
     latest,
+    channel,
     updateAvailable: Boolean(latest && parseVersion(current) && compareVersions(latest, current) > 0),
     checkedAt: cache?.checkedAt ? new Date(cache.checkedAt).toISOString() : null,
     disabled,
@@ -129,24 +163,26 @@ export async function getUpdateStatus({
   env = process.env,
   fetchImpl,
   timeoutMs,
+  channel,
 } = {}) {
+  const resolvedChannel = resolveUpdateChannel({ current, channel, env });
   const disabled = !ignoreDisabled && ["1", "true", "yes", "on"].includes(String(env.MUSE_APP_NO_UPDATE_CHECK ?? "").trim().toLowerCase());
-  if (disabled) return updateStatus(current, null, { disabled: true });
+  if (disabled) return updateStatus(current, null, { disabled: true, channel: resolvedChannel });
   const database = db ?? openDb();
-  const cached = readUpdateCache(database);
+  const cached = readUpdateCache(database, resolvedChannel);
   if (!force && cached) {
-    if (cached.latest && cached.checkedAt && now - cached.checkedAt < UPDATE_TTL_MS) return updateStatus(current, cached);
-    if (cached.failedAt && now - cached.failedAt < UPDATE_RETRY_MS) return updateStatus(current, cached, { error: "npm registry check failed recently." });
+    if (cached.latest && cached.checkedAt && now - cached.checkedAt < UPDATE_TTL_MS) return updateStatus(current, cached, { channel: resolvedChannel });
+    if (cached.failedAt && now - cached.failedAt < UPDATE_RETRY_MS) return updateStatus(current, cached, { error: "npm registry check failed recently.", channel: resolvedChannel });
   }
   try {
-    const latest = await fetchLatestVersion({ fetchImpl, timeoutMs });
+    const latest = await fetchLatestVersion({ fetchImpl, timeoutMs, channel: resolvedChannel });
     const fresh = { latest, checkedAt: now, failedAt: null };
-    writeUpdateCache(database, fresh);
-    return updateStatus(current, fresh);
+    writeUpdateCache(database, fresh, resolvedChannel);
+    return updateStatus(current, fresh, { channel: resolvedChannel });
   } catch (error) {
     const failed = { latest: cached?.latest ?? null, checkedAt: cached?.checkedAt ?? null, failedAt: now };
-    writeUpdateCache(database, failed);
-    return updateStatus(current, failed, { error: error?.message ?? "Could not check for updates." });
+    writeUpdateCache(database, failed, resolvedChannel);
+    return updateStatus(current, failed, { error: error?.message ?? "Could not check for updates.", channel: resolvedChannel });
   }
 }
 
@@ -191,12 +227,14 @@ function outputDetail(result) {
 }
 
 /** npm root -g tells us whether this package is the installed global copy. */
-export async function detectInstallMethod({ packageRoot = PACKAGE_ROOT, spawnFn = spawn, env = process.env, npmCmd = npmCommand() } = {}) {
+export async function detectInstallMethod({ packageRoot = PACKAGE_ROOT, spawnFn = spawn, env = process.env, npmCmd = npmCommand(), channel = "latest" } = {}) {
+  const resolvedChannel = normalizeUpdateChannel(channel);
+  const command = `npm install -g muse-app@${resolvedChannel}`;
   const result = await spawnCollect(npmCmd, ["root", "-g"], { spawnFn, env, shell: process.platform === "win32" });
   const globalRoot = result.code === 0 ? String(result.stdout ?? "").trim() : "";
-  const fallback = { method: "unknown", canSelfUpdate: false, command: "npm install -g muse-app@latest", reason: "Could not determine the global npm directory." };
+  const fallback = { method: "unknown", canSelfUpdate: false, command, reason: "Could not determine the global npm directory." };
   if (!globalRoot) return result.error?.code === "ENOENT"
-    ? { ...fallback, reason: "npm was not found on PATH. Install the update manually: npm install -g muse-app@latest" }
+    ? { ...fallback, reason: `npm was not found on PATH. Install the update manually: ${command}` }
     : fallback;
   const expected = resolve(globalRoot, "muse-app");
   let ownResolved = resolve(packageRoot);
@@ -204,12 +242,12 @@ export async function detectInstallMethod({ packageRoot = PACKAGE_ROOT, spawnFn 
   try { ownResolved = realpathSync(packageRoot); } catch { /* keep resolved path */ }
   try { expectedResolved = realpathSync(expected); } catch { /* keep resolved path */ }
   if (ownResolved === expectedResolved) {
-    return { method: "npm-global", canSelfUpdate: true, command: "npm install -g muse-app@latest" };
+    return { method: "npm-global", canSelfUpdate: true, command };
   }
   return {
     method: "local",
     canSelfUpdate: false,
-    command: "npm install -g muse-app@latest",
+    command,
     reason: "muse-app is running from a local checkout or linked install. Update the checkout or reinstall from npm.",
   };
 }
@@ -224,12 +262,14 @@ export async function updatePackage({
   installMethod,
   verify = true,
   packageRoot = PACKAGE_ROOT,
+  channel = "latest",
 } = {}) {
   if (!parseVersion(latest)) throw new UpdateError("The update target is not a valid version.", "update_invalid_version");
-  if (compareVersions(latest, current) <= 0) return { updated: false, upToDate: true, current, latest };
-  const method = installMethod ?? await detectInstallMethod({ spawnFn, env, npmCmd });
+  const resolvedChannel = normalizeUpdateChannel(channel);
+  if (compareVersions(latest, current) <= 0) return { updated: false, upToDate: true, current, latest, channel: resolvedChannel };
+  const method = installMethod ?? await detectInstallMethod({ spawnFn, env, npmCmd, channel: resolvedChannel });
   if (!method?.canSelfUpdate) throw new UpdateError(method?.reason ?? "Self-update is not available for this install.", "update_unavailable");
-  const result = await spawnCollect(npmCmd, ["install", "-g", "muse-app@latest"], {
+  const result = await spawnCollect(npmCmd, ["install", "-g", `muse-app@${resolvedChannel}`], {
     spawnFn, env, shell: process.platform === "win32",
   });
   if (result.error || result.code !== 0) {
@@ -245,7 +285,7 @@ export async function updatePackage({
       throw new UpdateError(`npm finished, but the installed version is ${installed || "unknown"}; expected at least ${latest}.`, "update_verify_failed");
     }
   }
-  return { updated: true, current, latest, method: method.method, command: method.command };
+  return { updated: true, current, latest, channel: resolvedChannel, method: method.method, command: method.command };
 }
 
 export function isDaemonProcess(pidFile = PID_FILE) {

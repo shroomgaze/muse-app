@@ -99,16 +99,18 @@ Pick one path to start; you can add the others later.
 |---|---|---|
 | Ask Muse from a terminal or script | **CLI** | `muse-app ask "Your question"` |
 | Use Muse as a model in Pi | **Pi** | Run `muse-app install pi`, sign in once with `muse-app login` (or import the browser session in the dashboard), then select `muse-app/muse-spark-1.3` |
-| Use Muse in OpenCode | **Gateway provider** | Run `muse-app` (or `muse-app serve`), then follow the [OpenCode gateway setup](extensions/opencode/README.md#gateway-endpoint-openai-compatible) |
+| Use Muse in OpenCode | **Native provider** | Run `muse-app install opencode`, sign in once with `muse-app login` (or import the browser session), then select `muse-app/muse-spark-1.3` |
 | Delegate a task to Muse from Antigravity | **Antigravity** | Run `muse-app install antigravity`, then ask for `muse-worker` or call `ask_muse` |
 | Connect another OpenAI-compatible app | **Gateway** | Point it at `http://127.0.0.1:18765/v1` with model `muse-spark-1.3` |
 
-The CLI and OpenAI-compatible gateway use the shared muse-app core. The gateway
-must be running for OpenCode and other endpoint clients. Pi can use its native
-extension without a gateway; it reads the Muse account from the shared SQLite
-database and does not need a separate Pi `/login`. Use the same
-`MUSE_APP_DATA_DIR` for Pi and the gateway when overriding the default path.
-Antigravity connects through MCP.
+The CLI, gateway, Pi, and OpenCode extensions share the muse-app core and
+account database. Pi and OpenCode run natively without a gateway; the gateway
+is only needed for other OpenAI-compatible endpoint clients. Pi and OpenCode
+read the Muse account from the shared SQLite database and do not need a
+separate login. Use the same `MUSE_APP_DATA_DIR` for native extensions and the
+gateway when overriding the default path. Antigravity connects through MCP. See
+the [OpenCode guide](extensions/opencode/README.md) for either the native
+provider or an optional gateway provider setup.
 
 ## Add another integration
 
@@ -116,13 +118,14 @@ After installing muse-app, install integrations as needed:
 
 ```sh
 muse-app install pi
+muse-app install opencode
 muse-app install antigravity
 muse-app install mcp
 ```
 
-`muse-app install opencode` writes the in-process provider config, but its
-package integration is not currently a reliable default. For OpenCode, use the
-recommended gateway setup in the [OpenCode guide](extensions/opencode/README.md#gateway-endpoint-openai-compatible).
+`muse-app install opencode` registers the native in-process provider with
+OpenCode V2 (and V1 through its compatibility entrypoint). OpenCode can also
+use the optional gateway provider described in the [OpenCode guide](extensions/opencode/README.md).
 
 Installer options:
 
@@ -312,9 +315,10 @@ it back, but every request runs on the same upstream agent.
 - Commands: `login`, `logout`, `whoami`, `quota`, `models`, `ask`,
   `serve`, `status`, `logs`, `stop`, `restart`, `update`, `mcp`, `install`,
   `keys`, `reset-admin-password`
-- `update` installs `muse-app@latest` from the global npm install and
-  restarts a running background gateway; `update --check` only reports
-  whether a newer version exists
+- `update` installs from the global npm install and restarts a running
+  background gateway; `update --check` only reports whether a newer
+  version exists. Use `--channel dev` or `MUSE_APP_UPDATE_CHANNEL=dev`
+  for dev prereleases; prerelease versions follow `dev` automatically
 - `ask` streams plain text by default
 - `ask` options: `-m/--model`, `-s/--system`, `--system-file`,
   `--schema`, `--json`, `-o/--output`, `--stream` / `--no-stream`,
@@ -478,6 +482,7 @@ settings live in SQLite and are edited in the dashboard.
 | `MUSE_APP_NO_ENV_FILE` | `0` | Set `1` to skip loading variables from `.env` |
 | `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable browser cookie import |
 | `MUSE_APP_NO_UPDATE_CHECK` | `0` | Set `1` to disable passive npm update checks |
+| `MUSE_APP_UPDATE_CHANNEL` | auto | Update channel: `latest` or `dev` (defaults to `dev` on dev prereleases) |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
 
 Dashboard settings (SQLite `settings` table):
@@ -562,7 +567,7 @@ Removing `~/.config/muse-app` also deletes the saved login and database.
 npm test
 ```
 
-Offline tests use Node's test runner (114 tests) and cover:
+Offline tests use Node's test runner and cover:
 
 - Contract fixtures and the core import boundary
 - Cookie parsing and browser import
@@ -584,6 +589,19 @@ Architecture and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). One shared
 core (`src/core/`) with thin frontends: gateway and CLI, Pi and OpenCode
 in-process providers (or the gateway endpoint when configured manually),
 and an Antigravity MCP plugin.
+
+### Dev channel
+
+Prereleases are published to npm under the `dev` dist-tag:
+
+```sh
+npm install -g muse-app@dev
+```
+
+Prerelease versions automatically check the `dev` tag; a stable install can
+opt in with `muse-app update --channel dev` or
+`MUSE_APP_UPDATE_CHANNEL=dev muse-app update`. The dashboard shows the update
+notice for the active channel. Dev packages never move the `latest` tag.
 
 ## License
 
