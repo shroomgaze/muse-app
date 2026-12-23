@@ -1,6 +1,6 @@
 {
   "name": "muse-app",
-  "version": "0.15.18",
+  "version": "0.15.19",
   "description": "Your Muse web agent everywhere: OpenAI-compatible gateway, CLI, Pi/OpenCode providers, Antigravity MCP plugin. Zero dependencies.",
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "bin": {
-    "muse-app": "./bin/muse-app.mjs"
+    "muse-app": "bin/muse-app.mjs"
   },
   "scripts": {
     "start": "node bin/muse-app.mjs serve",
