@@ -7,34 +7,29 @@
 <p align="center">
   <strong>Use your personal <a href="https://muse.ai">Muse</a> web agent in any harness, with real tool calling.</strong>
   <br><br>
-  Coding agents can read, edit, and run, not just chat.<br>
-  Parallel <code>tool_calls</code>, <code>tool_choice</code>, and local validation with repair are included.
+  Coding agents can read, edit, and run, not just chat.
 </p>
 
 - **[Pi](https://pi.dev) and [OpenCode](https://opencode.ai)**: native providers, no gateway to keep running
-- **[Antigravity](https://antigravity.google) and any [MCP](https://modelcontextprotocol.io) client**: delegate tasks to Muse over MCP
-- **[OpenBot](https://openbot.run/), [Hermes](https://hermesagent.com/), and anything OpenAI-compatible**: point it at the local gateway
-- **CLI and dashboard**: ask from the terminal, manage accounts and integrations in the browser
+- **[Antigravity](https://antigravity.google) and any [MCP](https://modelcontextprotocol.io) client**: delegate tasks over MCP
+- **[OpenBot](https://openbot.run/), [Hermes](https://hermesagent.com/), and anything OpenAI-compatible**: local gateway
+- **CLI and dashboard**: terminal asks, browser management
 
 <p align="center">
   <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
   <a href="https://github.com/shroomgaze/muse-app/releases/latest"><img src="https://img.shields.io/github/v/release/shroomgaze/muse-app" alt="GitHub release"></a>
   <a href="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml"><img src="https://github.com/shroomgaze/muse-app/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen" alt="Node >= 22">
-  <img src="https://img.shields.io/badge/dependencies-0-blue" alt="Zero dependencies">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
 > [!IMPORTANT]
-> **Unofficial project, not affiliated with Muse.** It talks to Muse's
-> internal web protocol with your own signed-in cookie, so it can break
-> when that protocol changes. A dedicated Muse account for API use is
-> recommended. See [DISCLAIMER.md](DISCLAIMER.md) and
+> **Unofficial project, not affiliated with Muse.** It uses your signed-in
+> cookie against Muse's internal web protocol, which can change and break
+> it. Use a dedicated account. See [DISCLAIMER.md](DISCLAIMER.md) and
 > [Important limits](#important-limits).
 
 ## Getting started
 
-You need **Node.js 22 or newer** on macOS, Linux, or Windows. Install muse-app globally, then start it:
+You need **Node.js 22 or newer** on macOS, Linux, or Windows. Install muse-app globally (zero dependencies), then start it:
 
 ```sh
 npm install -g muse-app
