@@ -73,6 +73,19 @@ test("serializeMessages produces image and file attachments for multimodal parts
   assert.equal(attachments[1].data_base64, "JVBERi0=");
 });
 
+test("serializeMessages keeps only the most recent attachments instead of failing", () => {
+  const messages = Array.from({ length: 20 }, (_, i) => ({
+    role: "tool",
+    name: "read",
+    content: [{ type: "image_url", image_url: { url: DATA.png }, filename: `shot-${i + 1}.png` }],
+  }));
+  const { transcript, attachments } = serializeMessages(messages);
+  assert.equal(attachments.length, 16);
+  assert.equal(attachments[0].filename, "shot-5.png");
+  assert.equal(attachments.at(-1).filename, "shot-20.png");
+  assert.match(transcript, /4 older attachment\(s\) omitted/);
+});
+
 test("serializeMessages rejects malformed attachment base64 with a 400 error", () => {
   assert.throws(
     () => serializeMessages([{ role: "user", content: [{ type: "file", file: { filename: "bad.pdf", file_data: "!!!not base64" } }] }]),

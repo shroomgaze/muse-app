@@ -183,7 +183,7 @@ back, but every request runs on the same upstream agent.
   with a filename and MIME type
 - Attachments up to `inlineFileMaxBytes` (default 9 MiB) ride inline; larger
   files (up to 100 MB) upload in chunks to the Muse VM workspace
-- Each attachment is capped at 100 MB; 16 attachments per request
+- Each attachment is capped at 100 MB; only the most recent 16 attachments in a conversation are sent, older ones are omitted
 - Remote HTTP(S) attachment URLs are not fetched; inline data is required
 
 ```json

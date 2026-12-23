@@ -22,9 +22,6 @@ function addAttachment(attachments, { mime, data, filename, fallbackPrefix = "fi
   if (requireImage && !normalized.startsWith("image/")) {
     throw attachmentError(`image parts must use an image MIME type (got ${normalized}).`);
   }
-  if (attachments.length >= MAX_ATTACHMENTS) {
-    throw attachmentError(`Too many attachments (max ${MAX_ATTACHMENTS}).`);
-  }
   const name = sanitizeFilename(filename, normalized, { prefix: fallbackPrefix, index: attachments.length + 1 });
   const { base64 } = canonicalBase64(data, { what: `attachment ${name}` });
   const attachment = {
@@ -210,7 +207,15 @@ export function serializeMessages(messages, { toolResultCap = DEFAULT_TOOL_RESUL
     }
   }
   if (!blocks.length) throw new Error("messages contained no supported content");
-  return { transcript: blocks.join("\n\n"), attachments };
+  // History replays every attachment ever sent (e.g. each screenshot a tool
+  // returned), so a long session would eventually exceed the per-request cap
+  // and fail forever. Keep only the most recent attachments instead.
+  let kept = attachments;
+  if (attachments.length > MAX_ATTACHMENTS) {
+    kept = attachments.slice(-MAX_ATTACHMENTS);
+    blocks.unshift(`[muse-app: ${attachments.length - MAX_ATTACHMENTS} older attachment(s) omitted; only the most recent ${MAX_ATTACHMENTS} are attached]`);
+  }
+  return { transcript: blocks.join("\n\n"), attachments: kept };
 }
 
 export function fitPrompt(transcript, cap) {
