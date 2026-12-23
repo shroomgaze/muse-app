@@ -80,11 +80,14 @@ aside .foot button{display:flex;align-items:center;gap:8px;width:100%;text-align
 aside .foot button svg{width:16px;height:16px;color:var(--faint)}
 @media(hover:hover) and (pointer:fine){aside .foot button:hover{background:var(--inset);color:var(--text)}}
 aside .foot{margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--muted)}
-.support-links{display:grid}
+.support-links{display:grid;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:8px}
+#logout-btn{margin-top:0}
 .support-links a{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:14px;font-weight:500;white-space:nowrap}
-.support-links a span{width:16px;flex:none;text-align:center;color:var(--faint)}
+.support-links a span{width:16px;flex:none;text-align:center}
+.support-links a:first-child span{color:#e8b34b}
+.support-links a:last-child span{color:#db61a2}
 .support-links a:hover{background:var(--inset);color:var(--text)}
-@media(max-width:780px){.support-links{display:flex;gap:14px}.support-links a{padding:7px 0}}
+@media(max-width:780px){.support-links{display:flex;gap:14px;border:0;padding:0;margin:0}.support-links a{padding:7px 0}}
 .update-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;margin:0 0 6px;border:1px solid rgba(232,179,75,.35);background:rgba(232,179,75,.08);border-radius:8px;color:var(--warn);font-size:12px;line-height:1.35}
 .update-notice strong{font-weight:600}aside .foot .update-notice button{width:auto;margin:0;padding:4px 7px;font-size:11px;flex:none}
 .status-line{display:flex;align-items:center;gap:7px}
