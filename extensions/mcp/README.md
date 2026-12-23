@@ -26,9 +26,7 @@ Tools:
 - `ask_muse` — ask Muse a question; pass `session` to continue one conversation.
 - `muse_quota` — show weekly Muse quota usage.
 
-To test the dev channel, use `"mcp-muse-app@dev"` in `args` instead.
-
-This package has no runtime dependencies and needs Node.js 22 or newer.
+Needs Node.js 22 or newer.
 
 ## Uninstall
 
