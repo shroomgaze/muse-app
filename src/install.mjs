@@ -11,11 +11,12 @@ const REPO = "github.com/shroomgaze/muse-app";
 export const INSTALL_TARGETS = ["pi", "opencode", "antigravity", "mcp"];
 
 /** What `muse-app install <target>` will do, without doing it. */
-export function planInstall(target, { root = ROOT, local = false, home = homedir() } = {}) {
+export function planInstall(target, { root = ROOT, local = false, home = homedir(), channel = process.env.MUSE_APP_UPDATE_CHANNEL ?? "latest" } = {}) {
+  if (!['latest', 'dev'].includes(channel)) throw new Error(`Unknown install channel ${JSON.stringify(channel)}. Use latest or dev.`);
   switch (target) {
     case "pi":
       return {
-        steps: [{ cmd: "pi", args: ["install", local ? join(root, "extensions/pi") : `git:${REPO}`] }],
+        steps: [{ cmd: "pi", args: ["install", local ? join(root, "extensions/pi") : `npm:pi-muse-app@${channel}`] }],
         notes: ["Pi reads the account saved in muse-app's shared SQLite database; sign in once with `muse-app login` or import a browser session in the dashboard, then pick `muse-app/muse-spark-1.3` in Pi."],
       };
     case "antigravity":
@@ -26,14 +27,10 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
       };
     case "opencode":
       return {
-        steps: [],
-        configPath: join(home, ".config/opencode/opencode.json"),
-        config: {
-          plugins: [join(root, "extensions/opencode")],
-        },
+        steps: [{ cmd: "opencode", args: ["plugin", "add", local ? join(root, "extensions/opencode") : `opencode-muse-app@${channel}`] }],
         notes: [
-          "Restart OpenCode if it is already running; the plugin runs the shared muse-app core in-process.",
-          "Sign in with `muse-app login` or import a browser session in the dashboard, then pick muse-app/muse-spark-1.3 in OpenCode.",
+          "Restart OpenCode to load the plugin.",
+          "Select `muse-app/muse-spark-1.3` in OpenCode. If you are not signed in yet, run `muse-app login` or import a browser session in the dashboard.",
         ],
       };
     case "mcp":
@@ -90,7 +87,7 @@ export async function runInstall(target, { dryRun = false, log = console.log, sp
     if (dryRun) log(`Would merge provider into ${plan.configPath}:\n${JSON.stringify(plan.config, null, 2)}`);
     else {
       const result = writeOpenCodeConfig(plan);
-      if (result.action === "written") { if (log === console.log) done(`Wrote muse-app provider to ${result.path}`); else log(`Wrote muse-app provider to ${result.path}`); }
+      if (result.action === "written") { if (log === console.log) done(`Added Muse App plugin to ${result.path}`); else log(`Added Muse App plugin to ${result.path}`); }
       else log(`Existing config at ${result.path} is not plain JSON; merge this manually:\n${JSON.stringify(plan.config, null, 2)}`);
     }
   }

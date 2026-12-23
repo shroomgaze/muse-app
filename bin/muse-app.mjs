@@ -43,7 +43,7 @@ Usage:
   muse-app status | logs [--lines N] | stop | restart   Manage the server
   muse-app update [--check] [--channel latest|dev]  Update the global npm install
   muse-app mcp            MCP stdio server (ask_muse, muse_quota) for MCP hosts
-  muse-app install <pi|opencode|antigravity|mcp> [--local] [--dry-run]
+  muse-app install <pi|opencode|antigravity|mcp> [--local] [--channel latest|dev] [--dry-run]
   muse-app keys list
   muse-app keys create [name]
   muse-app keys revoke <id>
@@ -621,7 +621,7 @@ async function main() {
       case "logs": return daemonLogs(flags);
       case "update": return await cmdUpdate(flags);
       case "mcp": return await serveMcp();
-      case "install": return await runInstall(positional[0], { local: !!flags.local, dryRun: !!flags["dry-run"] });
+      case "install": return await runInstall(positional[0], { local: !!flags.local, channel: flags.channel, dryRun: !!flags["dry-run"] });
       case "keys": return cmdKeys(flags, positional);
       case "reset-admin-password": {
         const generated = !positional[0];

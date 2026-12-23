@@ -109,8 +109,8 @@ is only needed for other OpenAI-compatible endpoint clients. Pi and OpenCode
 read the Muse account from the shared SQLite database and do not need a
 separate login. Use the same `MUSE_APP_DATA_DIR` for native extensions and the
 gateway when overriding the default path. Antigravity connects through MCP. See
-the [OpenCode guide](extensions/opencode/README.md) for either the native
-provider or an optional gateway provider setup.
+the [OpenCode guide](extensions/opencode/README.md) for package installation
+and optional gateway setup.
 
 ## Add another integration
 
@@ -123,14 +123,16 @@ muse-app install antigravity
 muse-app install mcp
 ```
 
-`muse-app install opencode` registers the native in-process provider with
-OpenCode V2 (and V1 through its compatibility entrypoint). OpenCode can also
-use the optional gateway provider described in the [OpenCode guide](extensions/opencode/README.md).
+`muse-app install opencode` invokes OpenCode's native plugin installer for
+`opencode-muse-app`; `muse-app install pi` installs `pi-muse-app`. Select
+`--channel dev` to install from npm's `dev` dist-tag, or use the optional
+gateway provider described in the [OpenCode guide](extensions/opencode/README.md).
 
 Installer options:
 
 - `--dry-run` prints the plan without changing files.
 - `--local` uses the current repository checkout instead of the published package.
+- `--channel dev` installs the harness extension from npm's `dev` tag.
 
 To run from a source checkout:
 

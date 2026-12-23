@@ -13,8 +13,10 @@ one-shot calls are ephemeral.
 ## Install
 
 ```sh
-pi install git:github.com/shroomgaze/muse-app
-# or from a checkout:
+pi install npm:pi-muse-app
+# test the dev channel:
+pi install npm:pi-muse-app@dev
+# from a checkout:
 pi install /path/to/muse-app/extensions/pi
 ```
 

@@ -17,17 +17,17 @@ Auxiliary one-shot calls are ephemeral.
 
 ## Native provider (in-process)
 
-Configure the plugin with the installer:
+Install the standalone native plugin with OpenCode's package manager:
 
 ```sh
-muse-app install opencode
+opencode plugin add opencode-muse-app@dev
 ```
 
-This adds the installed `extensions/opencode` directory to the `plugins` array
-in `~/.config/opencode/opencode.json` (or `$XDG_CONFIG_HOME/opencode`). Restart
-OpenCode if it is already running. The standalone package is also published as
-`opencode-muse-app`; add it to the `plugins` array instead of a local path if
-you prefer a package install.
+For stable releases, omit `@dev`. The equivalent convenience command is
+`muse-app install opencode`, which delegates to `opencode plugin add` and uses
+the channel selected by `MUSE_APP_UPDATE_CHANNEL` (default `latest`). From a
+checkout, add `--local` to install the local `extensions/opencode` directory.
+Restart OpenCode if it is already running.
 
 The native provider uses the shared core directly. Sign in at muse.ai in your
 browser (the cookie is detected), or run `muse-app login` once. State and
