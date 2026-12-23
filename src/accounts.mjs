@@ -260,6 +260,7 @@ export class AccountPool {
           isPaid: s.quota.isPaid ?? null,
           additionalTokens: typeof s.quota.topupTokensLeft === "number" ? s.quota.topupTokensLeft : typeof s.quota.topupBalance === "number" ? s.quota.topupBalance : null,
           additionalTokensTotal: typeof s.quota.topupTotal === "number" ? s.quota.topupTotal : null,
+          additionalTokensUsedPercent: typeof s.quota.topupPercentUsed === "number" ? s.quota.topupPercentUsed : null,
           additionalTokensLabel: s.quota.topupValueLabel || null,
           checkedAt: s.quotaAt ? new Date(s.quotaAt).toISOString() : null,
         } : null,

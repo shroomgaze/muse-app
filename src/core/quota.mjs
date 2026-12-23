@@ -33,6 +33,13 @@ function numberOrNull(v) {
  * in Indonesian, where M = miliar = 1e9; "0% used (3B tokens left)" in
  * English). Parse it so displays match the official usage card.
  */
+export function parseTopupPercentUsed(label) {
+  if (typeof label !== "string") return null;
+  const match = /(?:^|\()\s*(\d+(?:[.,]\d+)?)\s*%\s*(?:used|digunakan)/i.exec(label);
+  if (!match) return null;
+  return Math.max(0, Math.min(100, Number(match[1].replace(",", "."))));
+}
+
 export function parseTopupTokensLeft(label) {
   if (typeof label !== "string") return null;
   const m = /(\d+(?:[.,]\d+)?)\s*(rb|jt|[KMBT])\b/i.exec(label);
@@ -77,6 +84,7 @@ export function decodeQuota(data) {
     topupTotal: numberOrNull(pick("topup_total", "topupTotal")),
     topupValueLabel: typeof pick("topup_row_value_label", "topupRowValueLabel") === "string" ? pick("topup_row_value_label", "topupRowValueLabel").trim() : "",
     topupTokensLeft: parseTopupTokensLeft(pick("topup_row_value_label", "topupRowValueLabel")),
+    topupPercentUsed: parseTopupPercentUsed(pick("topup_row_value_label", "topupRowValueLabel")),
   };
 }
 
@@ -90,7 +98,7 @@ export function formatQuota(q) {
     q.quotaStatus || q.state ? `Status: ${[q.quotaStatus, q.state].filter(Boolean).join(" / ")}` : "",
     q.resetsAt ? `Weekly limit resets: ${q.resetsAt.slice(0, 10)}` : "",
     q.topupBalance !== null
-      ? `Additional tokens: ${q.topupTotal ? Math.round((1 - q.topupBalance / q.topupTotal) * 100) : 0}% used${q.topupTokensLeft !== null && q.topupTokensLeft !== undefined ? ` (${q.topupTokensLeft.toLocaleString("en-US")} tokens left)` : ""}, never expires`
+      ? `Additional tokens: ${q.topupPercentUsed ?? (q.topupTotal ? Math.round((1 - q.topupBalance / q.topupTotal) * 100) : 0)}% used${q.topupTokensLeft !== null && q.topupTokensLeft !== undefined ? ` (${q.topupTokensLeft.toLocaleString("en-US")} tokens left)` : ""}, never expires`
       : "",
   ].filter(Boolean);
   return ["Muse Quota", "", ...lines].join("\n");

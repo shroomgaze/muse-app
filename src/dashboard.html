@@ -943,7 +943,7 @@ function quotaCell(a){
     `<div class="bar${used>95 && !q.additionalTokens ? " low":""}" style="margin-top:6px;min-width:0"><i style="width:${used}%"></i></div>`;
   if(q.additionalTokens != null){
     const total = q.additionalTokensTotal || q.additionalTokens;
-    const extraUsed = total > 0 ? Math.max(0, Math.min(100, (1 - q.additionalTokens/total) * 100)) : 0;
+    const extraUsed = q.additionalTokensUsedPercent ?? (total > 0 ? Math.max(0, Math.min(100, (1 - q.additionalTokens/total) * 100)) : 0);
     html += `<div class="row spread" style="margin-top:14px"><span>Additional tokens <span class="quota-meta">(Never expires)</span></span>` +
       `<span style="color:var(--muted)">${extraUsed.toFixed(0)}% used (${compact(q.additionalTokens)} tokens left)</span></div>` +
       `<div class="bar" style="margin-top:6px;min-width:0"><i style="width:${extraUsed}%"></i></div>`;
