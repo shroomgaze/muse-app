@@ -8,10 +8,10 @@
   <strong>Use your personal <a href="https://muse.ai">Muse</a> web agent in any harness.</strong>
 </p>
 
-- Native providers for [Pi](https://pi.dev) and [OpenCode](https://opencode.ai)
-- [Antigravity](https://antigravity.google) plugin over [MCP](https://modelcontextprotocol.io)
-- Standalone CLI
-- [OpenAI-compatible](https://platform.openai.com/docs/api-reference) gateway for everything else
+- **[Pi](https://pi.dev) and [OpenCode](https://opencode.ai)**: native providers, no gateway to keep running
+- **[Antigravity](https://antigravity.google) and any [MCP](https://modelcontextprotocol.io) client**: delegate tasks to Muse over MCP
+- **[OpenBot](https://openbot.run/), [Hermes](https://hermesagent.com/), and anything OpenAI-compatible**: point it at the local gateway
+- **CLI and dashboard**: ask from the terminal, manage accounts and integrations in the browser
 
 <p align="center">
   <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
@@ -22,6 +22,13 @@
   <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen" alt="Node >= 22">
   <img src="https://img.shields.io/badge/dependencies-0-blue" alt="Zero dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/pi-muse-app"><img src="https://img.shields.io/npm/v/pi-muse-app?label=pi-muse-app" alt="pi-muse-app on npm"></a>
+  <a href="https://www.npmjs.com/package/opencode-muse-app"><img src="https://img.shields.io/npm/v/opencode-muse-app?label=opencode-muse-app" alt="opencode-muse-app on npm"></a>
+  <a href="https://www.npmjs.com/package/mcp-muse-app"><img src="https://img.shields.io/npm/v/mcp-muse-app?label=mcp-muse-app" alt="mcp-muse-app on npm"></a>
+  <a href="extensions/antigravity/README.md"><img src="https://img.shields.io/badge/agy--muse--app-Antigravity%20plugin-blueviolet" alt="agy-muse-app Antigravity plugin"></a>
 </p>
 
 > [!IMPORTANT]
@@ -35,7 +42,6 @@
 
 - [Getting started](#getting-started)
 - [Choose an integration](#choose-an-integration)
-- [Add another integration](#add-another-integration)
 - [Admin dashboard](#admin-dashboard)
 - [How sessions work](#how-sessions-work)
 - [Features](#features)
@@ -95,30 +101,26 @@ Pick one path to start; you can add the others later.
 | If you want to… | Choose | First step |
 |---|---|---|
 | Ask Muse from a terminal or script | **CLI** | `muse-app ask "Your question"` |
-| Use Muse as a model in Pi | **Pi provider** | Run `muse-app install pi`, sign in once with `muse-app login` (or import the browser session in the dashboard), then select `muse-app/muse-spark-1.3` |
-| Use Muse in OpenCode | **OpenCode provider** | Run `muse-app install opencode`, sign in once with `muse-app login` (or import the browser session), then select `muse-app/muse-spark-1.3` |
-| Delegate a task to Muse from Antigravity | **Antigravity** | Run `muse-app install antigravity`, then ask for `muse-worker` or call `ask_muse` |
-| Connect another OpenAI-compatible app | **Gateway** | Point it at `http://127.0.0.1:18765/v1` with model `muse-spark-1.3` |
+| Use Muse as a model in Pi | **Pi provider** | Install it in the setup wizard or on the dashboard Connect page, then select `muse-app/muse-spark-1.3` |
+| Use Muse in OpenCode | **OpenCode provider** | Install it in the setup wizard or on the dashboard Connect page, then select `muse-app/muse-spark-1.3` |
+| Delegate a task to Muse from Antigravity | **Antigravity** | Install it in the setup wizard or on the dashboard Connect page, then ask for `muse-worker` or call `ask_muse` |
+| Ask Muse from another MCP client | **MCP** | Copy the MCP snippet from the dashboard Connect page, then call `ask_muse` |
+| Use Muse in OpenBot, Hermes, or another OpenAI-compatible app | **Gateway** | Keep the gateway running with `muse-app`, point the app at `http://127.0.0.1:18765/v1`, and select model `muse-spark-1.3` |
 
-The CLI, gateway, Pi, and OpenCode extensions share the muse-app core and
-account database. Pi and OpenCode run natively without a gateway; the gateway
-is only needed for other OpenAI-compatible endpoint clients. Pi and OpenCode
-read the Muse account from the shared SQLite database and do not need a
-separate login. Use the same `MUSE_APP_DATA_DIR` for native extensions and the
-gateway when overriding the default path. Antigravity connects through MCP. See
-the [OpenCode guide](extensions/opencode/README.md) for package installation
-and optional gateway setup.
+The CLI, gateway, Pi, OpenCode, Antigravity, and MCP integrations share the
+muse-app core and account database, so connecting an account once in the setup
+wizard is enough; no integration needs a separate login. Pi and OpenCode run
+natively without a gateway, and Antigravity and other MCP clients spawn the MCP
+server on demand. The gateway only needs to stay running for OpenAI-compatible
+clients such as OpenBot and Hermes. Use the same `MUSE_APP_DATA_DIR` for native
+extensions and the gateway when overriding the default path. See the
+[OpenCode guide](extensions/opencode/README.md) for package installation and
+optional gateway setup.
 
-## Add another integration
-
-After installing muse-app, install integrations as needed:
-
-```sh
-muse-app install pi
-muse-app install opencode
-muse-app install antigravity
-muse-app install mcp
-```
+Add more integrations later from the dashboard Connect page, or from the
+terminal: `muse-app install pi`, `muse-app install opencode`,
+`muse-app install antigravity`, or `muse-app install mcp` for any other MCP
+client.
 
 `muse-app install opencode` invokes OpenCode's native plugin installer for
 `opencode-muse-app`; `muse-app install pi` installs `pi-muse-app`. Select
@@ -143,15 +145,6 @@ Standalone packages, if you prefer installing an integration directly:
 | `opencode-muse-app` | `opencode plugin add opencode-muse-app` | [OpenCode guide](extensions/opencode/README.md) |
 | `agy-muse-app` | `agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity` | [Antigravity guide](extensions/antigravity/README.md) |
 | `mcp-muse-app` | `npx -y mcp-muse-app` | [MCP guide](extensions/mcp/README.md) |
-
-To run from a source checkout:
-
-```sh
-git clone https://github.com/shroomgaze/muse-app.git
-cd muse-app
-npm link
-npm test
-```
 
 ## Admin dashboard
 
@@ -600,7 +593,12 @@ Removing `~/.config/muse-app` also deletes the saved login and database.
 
 ## Development
 
-```bash
+To run from a source checkout:
+
+```sh
+git clone https://github.com/shroomgaze/muse-app.git
+cd muse-app
+npm link
 npm test
 ```
 
