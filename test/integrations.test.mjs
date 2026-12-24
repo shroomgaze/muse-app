@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, utimesSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, chmodSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectIntegration, inspectIntegrations, uninstallIntegration, updateIntegration, withIntegrationUpdates } from "../src/integrations.mjs";
@@ -178,6 +178,9 @@ test("integration checks report installed versions and update availability", asy
   ]);
   assert.equal(ocResult.fromVersion, "0.16.4");
   assert.equal(ocResult.channel, "dev");
+  // The cached generations are cleared too, or the re-add reuses them
+  // while OpenCode's background service is running.
+  assert.equal(existsSync(join(dir, ".cache/opencode/npm/opencode-muse-app@dev")), false);
 });
 
 test("integration API lists local agents and blocks remote install attempts", async () => {

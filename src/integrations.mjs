@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { homedir, platform } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -331,11 +331,18 @@ export async function updateIntegration(name, opts = {}) {
     // ("already configured", exit 0, cached build untouched), and
     // `opencode plugin update` currently fails its own inspect step, so
     // an update has to remove the configured entry first, then re-add it
-    // to fetch the channel build fresh.
+    // to fetch the channel build fresh. Remove+add alone still reuses the
+    // cached generation while the background service runs, so the plugin's
+    // npm cache entries go too; the re-add then fetches the channel build.
     const env = opts.env ?? process.env;
-    const sources = opencodeSources(opts.home ?? homeOf(env), env).filter((source) => source !== "legacy-provider-config");
+    const home = opts.home ?? homeOf(env);
+    const sources = opencodeSources(home, env).filter((source) => source !== "legacy-provider-config");
     for (const source of sources) {
       await runPackageCommand("opencode", ["plugin", "remove", source], { spawnFn: opts.spawnFn, cwd: opts.cwd });
+    }
+    const npmCache = join(env.XDG_CACHE_HOME || join(home, ".cache"), "opencode/npm");
+    for (const spec of new Set([...sources, `opencode-muse-app@${channel}`])) {
+      if (/^opencode-muse-app(@[\w.-]+)?$/.test(spec)) rmSync(join(npmCache, spec), { recursive: true, force: true });
     }
   }
   await installIntegration(name, { ...opts, channel });

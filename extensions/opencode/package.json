@@ -1,6 +1,6 @@
 {
   "name": "opencode-muse-app",
-  "version": "0.17.11",
+  "version": "0.17.12",
   "funding": "https://github.com/sponsors/shroomgaze",
   "description": "Native OpenCode V2/V1 provider plugin for Muse, in-process over the shared muse-app core.",
   "license": "MIT",

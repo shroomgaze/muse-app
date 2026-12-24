@@ -4,6 +4,11 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
+## 0.17.12 — 2026-12-24
+
+- Connect agent cards always show a "Check for updates" button when the integration can update in place; it flips to the black "Update to v…" button when an update exists, and "Refresh status" is now a visible bordered button instead of faint text.
+- OpenCode updates also clear the plugin's npm cache before re-adding, because remove+add alone reused the cached build while OpenCode's background service was running.
+
 ## 0.17.11 — 2026-12-24
 
 - Updating the OpenCode integration from Connect actually updates now: the plugin entry is removed and re-added, because `opencode plugin add` alone no-ops on an already-configured plugin and the cached build never refreshed (the card kept offering the same update after a "successful" click).
