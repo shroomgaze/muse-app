@@ -2,6 +2,13 @@ name: Feature request
 description: Suggest an improvement or new frontend
 labels: [enhancement]
 body:
+  - type: dropdown
+    id: frontend
+    attributes:
+      label: Frontend
+      options: [Gateway (HTTP), Dashboard, CLI, Pi, OpenCode, Antigravity / MCP, New frontend, Other]
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
@@ -19,3 +26,11 @@ body:
     id: alternatives
     attributes:
       label: Alternatives considered
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not a duplicate
+          required: true
+        - label: I am willing to open a pull request for this

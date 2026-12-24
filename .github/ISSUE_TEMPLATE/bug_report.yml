@@ -4,12 +4,20 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "Redact cookies and tokens from any logs before posting."
+      value: "Redact cookies and tokens from any logs before posting. Never paste a cookie, API key, or session token."
   - type: dropdown
     id: frontend
     attributes:
       label: Frontend
-      options: [Gateway (HTTP), CLI, Pi, OpenCode, Antigravity / MCP, Other]
+      options: [Gateway (HTTP), Dashboard, CLI, Pi, OpenCode, Antigravity / MCP, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Install channel
+      description: How muse-app (or the extension) was installed
+      options: [npm latest, npm dev, Local checkout / git, Not sure]
     validations:
       required: true
   - type: input
@@ -17,7 +25,7 @@ body:
     attributes:
       label: Versions
       description: muse-app version, Node version, OS
-      placeholder: "muse-app 0.9.4, node 22.x, macOS 15"
+      placeholder: "muse-app 0.17.14, node 22.x, macOS 15"
     validations:
       required: true
   - type: textarea
@@ -30,9 +38,21 @@ body:
     id: expected
     attributes:
       label: Expected behaviour
+    validations:
+      required: true
   - type: textarea
     id: actual
     attributes:
       label: Actual behaviour (redacted logs welcome)
     validations:
       required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this is not a duplicate
+          required: true
+        - label: I removed cookies, tokens, and API keys from everything above
+          required: true
+        - label: I checked whether the latest version already fixes this

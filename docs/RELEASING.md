@@ -63,8 +63,20 @@ public npm publish below.
    batch (bullet list, user-facing). A test enforces the entry
    exists; the dashboard shows entries between the old and new
    version after an update.
-4. Commit the bump + changelog, push, and create the GitHub release
-   with tag `v<version>` and notes from the changelog entry.
+4. Commit the bump + changelog, push, and create the GitHub release.
+
+## Release notes format
+
+`CHANGELOG.md` is the single source; do not write separate notes.
+
+- Tag and release title: `v<version>` (for example `v0.17.14`).
+- Release body: the changelog bullets for that version, copied as a
+  bullet list, then one update line:
+
+  > Update from the dashboard, or run `muse-app update`.
+
+- No auto-generated notes: releases are cut from direct commits, so
+  GitHub's generated list adds noise the changelog already covers.
 
 ## Publishing to npm
 
