@@ -219,8 +219,8 @@ export async function getUpdateStatus({
   if (disabled) return updateStatus(current, null, { disabled: true, channel: resolvedChannel });
   const database = db ?? openDb();
   const cached = readUpdateCache(database, resolvedChannel);
-  // Cache-only callers (Connect cards) never trigger a registry round trip;
-  // they reuse the last known channel version, however old, or report unknown.
+  // Cache-only callers never trigger a registry round trip; they reuse the
+  // last known channel version, however old, or report unknown.
   if (cacheOnly && !force) return updateStatus(current, cached, { channel: resolvedChannel, error: cached?.error ?? null });
   if (!force && cached) {
     if (cached.latest && cached.checkedAt && now - cached.checkedAt < UPDATE_TTL_MS) return updateStatus(current, cached, { channel: resolvedChannel });

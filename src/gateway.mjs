@@ -376,22 +376,25 @@ export function startGateway(options = {}) {
         if (req.method === "GET" && adminPath === "/admin/integrations") {
           const integrations = inspectIntegrations();
           const refresh = url.searchParams.get("refresh") === "1";
-          let status = null;
-          try {
-            status = await updateStatusFor(refresh ? { force: true } : { cacheOnly: true });
-          } catch { status = null; }
           // A copy installed as @dev tracks dev even when the gateway is on
           // latest (and vice versa), so fetch that channel's version too.
-          // Normal loads stay cache-only; only Refresh hits the registry.
+          // Normal loads reuse the cache only while it is fresh (the update
+          // check TTL): a cache-only load presented a 17-hour-old dev
+          // version as current, hiding real extension updates until the
+          // user happened to click Refresh status. Refresh forces a check.
+          const needed = new Set(integrations.map((item) => item.installChannel).filter(Boolean));
+          const [status, ...others] = await Promise.all([
+            updateStatusFor(refresh ? { force: true } : {}).catch(() => null),
+            ...[...needed].map((neededChannel) => updateStatusFor(
+              refresh ? { force: true, channel: neededChannel } : { channel: neededChannel },
+            ).catch(() => null)),
+          ]);
           const versions = {};
           if (status && !status.disabled && status.channel) versions[status.channel] = status.latest ?? null;
-          const needed = new Set(integrations.map((item) => item.installChannel).filter(Boolean));
-          for (const neededChannel of needed) {
-            if (neededChannel in versions || status?.disabled) continue;
-            try {
-              const other = await updateStatusFor(refresh ? { force: true, channel: neededChannel } : { cacheOnly: true, channel: neededChannel });
-              if (other && !other.disabled) versions[neededChannel] = other.latest ?? null;
-            } catch { /* unknown version: no update offer for that channel */ }
+          for (const other of others) {
+            if (other && !other.disabled && other.channel && !(other.channel in versions)) {
+              versions[other.channel] = other.latest ?? null;
+            }
           }
           const data = withIntegrationUpdates(integrations, {
             versions,

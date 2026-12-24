@@ -734,8 +734,8 @@ async function refreshIntegrationChecks(force=false){
   for(const button of updateButtons){button.disabled=true;button.classList.add("hidden");}
   try{
     const result=await Promise.race([
-      api("/admin/api/integrations"+(force?"?refresh=1":""),{signal:AbortSignal.timeout(force?30000:10000)}),
-      new Promise((_,reject)=>setTimeout(()=>reject(new Error("Agent check timed out. Try again.")),force?30000:10000)),
+      api("/admin/api/integrations"+(force?"?refresh=1":""),{signal:AbortSignal.timeout(30000)}),
+      new Promise((_,reject)=>setTimeout(()=>reject(new Error("Agent check timed out. Try again.")),30000)),
     ]);
     const agents=new Map((result.data||[]).map(agent=>[agent.id,agent]));
     for(const status of statuses){

@@ -171,7 +171,8 @@ test("integration checks report installed versions and update availability", asy
 
 test("integration API lists local agents and blocks remote install attempts", async () => {
   const db = openDb(mkdtempSync(join(tmpdir(), "muse-agent-api-")));
-  const server = await startGateway({ host: "0.0.0.0", port: 0, adminKey: "test-admin", db, threadCache: null, getGateway: async () => ({ close() {} }), getUpdateStatus: async () => ({ latest: "9.9.9", channel: "latest" }) });
+  const statusCalls = [];
+  const server = await startGateway({ host: "0.0.0.0", port: 0, adminKey: "test-admin", db, threadCache: null, getGateway: async () => ({ close() {} }), getUpdateStatus: async (opts = {}) => { statusCalls.push(opts); return { latest: "9.9.9", channel: opts.channel ?? "latest" }; } });
   try {
     const headers = { Authorization: "Bearer test-admin" };
     const checked = await fetch(`${server.url}/admin/api/integrations`, { headers });
@@ -181,6 +182,11 @@ test("integration API lists local agents and blocks remote install attempts", as
     assert.equal(data[0].packageName, "pi-muse-app");
     assert.equal("installedVersion" in data[0], true);
     assert.equal("updateAvailable" in data[0], true);
+    // A normal Connect load must not pin itself to an arbitrarily old
+    // cached channel version: it goes through the TTL check (no cacheOnly),
+    // which is what hid a real @dev extension update behind a stale cache.
+    assert.equal(statusCalls.length > 0, true);
+    assert.equal(statusCalls.every((opts) => !opts.cacheOnly && !opts.force), true);
     const installed = await fetch(`${server.url}/admin/api/integrations/opencode/install`, { method: "POST", headers });
     assert.equal(installed.status, 403);
     assert.equal((await installed.json()).error.code, "local_install_required");
