@@ -1415,7 +1415,7 @@ $("settings-reset").onclick=async(e)=>{
   try{await busy(e.currentTarget,"Resetting…",()=>api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:patch})}));toast("Settings reset");loadSettings();}
   catch(err){toast(err.message,"err");}
 };
-$("update-check").onclick=async(e)=>{const b=e.currentTarget;b.disabled=true;const info=await refreshUpdateStatus(true);b.disabled=false;if(!info)toast("Could not check for updates.","err");else if(info.disabled)toast("Update checks are disabled.");else if(info.updateAvailable)toast("Update v"+info.latest+" available.");else if(info.error)toast("Update check failed.","err");else toast("muse-app is up to date (v"+info.current+").");};
+$("update-check").onclick=async(e)=>{const b=e.currentTarget;b.disabled=true;const info=await refreshUpdateStatus(true);b.disabled=false;if(!info)toast("Could not check for updates.","err");else if(info.disabled)toast("Update checks are disabled.");else if(info.updateAvailable)toast("Update v"+info.latest+" available.");else if(info.error)toast("Update check failed: "+info.error,"err");else toast("muse-app is up to date (v"+info.current+").");};
 $("update-notice-open").onclick=()=>{switchView("settings");switchSettingsSection("backup",{focus:true});};
 $("update-install").onclick=async(e)=>{
   const info=updateInfo; if(!info?.updateAvailable)return;

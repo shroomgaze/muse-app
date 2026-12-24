@@ -8,8 +8,8 @@ import { PassThrough } from "node:stream";
 import { startGateway } from "../src/gateway.mjs";
 import { closeDb, openDb } from "../src/db.mjs";
 import {
-  checkForUpdate, compareVersions, detectInstallMethod, getUpdateStatus,
-  resolveUpdateChannel, scheduleDaemonRestart, UPDATE_RETRY_MS, UPDATE_TTL_MS, updatePackage,
+  checkForUpdate, compareVersions, detectInstallMethod, fetchLatestVersion, getUpdateStatus,
+  resolveUpdateChannel, scheduleDaemonRestart, UPDATE_RETRY_MS, UPDATE_TIMEOUT_MS, UPDATE_TTL_MS, updatePackage,
 } from "../src/update.mjs";
 
 const fakeGateway = () => ({
@@ -141,10 +141,11 @@ test("getUpdateStatus caches success and failure per database and honors the opt
     const failed = await getUpdateStatus({ current: "1.0.0", db, now, fetchImpl: fetchOffline, env: {} });
     assert.equal(failed.latest, "9.9.9", "old latest survives a transient failure");
     assert.match(failed.error, /npm registry/);
-    assert.equal(failures, 1);
+    assert.equal(failures, 2, "one cold retry before giving up");
     const retryCached = await getUpdateStatus({ current: "1.0.0", db, now: now + UPDATE_RETRY_MS - 1, fetchImpl: fetchOk, env: {} });
     assert.equal(calls, 1, "failed refresh is backed off");
-    assert.equal(failures, 1);
+    assert.equal(failures, 2);
+    assert.match(retryCached.error, /npm registry/, "cached failure keeps its reason");
     assert.equal(retryCached.latest, "9.9.9");
 
     const disabled = await getUpdateStatus({ current: "1.0.0", db, fetchImpl: fetchOk, env: { MUSE_APP_NO_UPDATE_CHECK: "1" } });
@@ -164,6 +165,18 @@ test("getUpdateStatus caches success and failure per database and honors the opt
   } finally {
     closeDb(dir);
   }
+});
+
+test("fetchLatestVersion retries once and allows slow registries", async () => {
+  assert.ok(UPDATE_TIMEOUT_MS >= 10_000, "cold registry round trips exceed 2s from far regions");
+  let attempts = 0;
+  const flaky = async () => {
+    attempts++;
+    if (attempts === 1) throw new Error("timeout");
+    return packageResponse({ version: "3.2.1" });
+  };
+  assert.equal(await fetchLatestVersion({ fetchImpl: flaky }), "3.2.1");
+  assert.equal(attempts, 2);
 });
 
 test("detectInstallMethod distinguishes global npm from a source checkout", async () => {

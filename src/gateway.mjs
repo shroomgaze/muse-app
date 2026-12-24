@@ -418,6 +418,7 @@ export function startGateway(options = {}) {
           }
           catch (error) {
             const code = error?.code ?? "update_failed";
+            console.error(`[muse-app] update install failed: ${error?.message ?? error}`);
             return sendError(code === "update_unavailable" ? 409 : 500, error?.message ?? "Update failed.", { code });
           }
           if (!result?.updated) {

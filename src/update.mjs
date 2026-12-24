@@ -11,6 +11,9 @@ export const REGISTRY_PACKAGE_URL = "https://registry.npmjs.org/muse-app";
 export const REGISTRY_LATEST_URL = `${REGISTRY_PACKAGE_URL}/latest`;
 export const UPDATE_CACHE_KEY = "update_check_v1";
 export const UPDATE_TTL_MS = 60 * 60 * 1000;
+// Registry round trips from far regions regularly exceed 2s cold (DNS + TLS);
+// a short timeout made the dashboard check fail on healthy networks.
+export const UPDATE_TIMEOUT_MS = 10_000;
 export const UPDATE_RETRY_MS = 60 * 60 * 1000;
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PID_FILE = join(DATA_DIR, "serve.pid");
@@ -121,20 +124,25 @@ async function readLimitedJsonResponse(response, maxBytes = UPDATE_RESPONSE_LIMI
   return data;
 }
 
-export async function fetchLatestVersion({ fetchImpl = globalThis.fetch, timeoutMs = 2000, channel = "latest" } = {}) {
+export async function fetchLatestVersion({ fetchImpl = globalThis.fetch, timeoutMs = UPDATE_TIMEOUT_MS, channel = "latest" } = {}) {
   if (typeof fetchImpl !== "function") throw new UpdateError("Update checks require fetch().", "update_check_failed");
   const resolvedChannel = normalizeUpdateChannel(channel);
   const url = registryUrlForChannel(resolvedChannel);
   let res;
-  try {
-    res = await fetchImpl(url, {
-      headers: { Accept: "application/json" },
-      credentials: "omit",
-      redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch {
-    throw new UpdateError("Could not reach the npm registry to check for updates.", "update_check_failed");
+  // One retry: the first attempt pays DNS/TLS setup and can time out cold,
+  // the second reuses the warm connection.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetchImpl(url, {
+        headers: { Accept: "application/json" },
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      break;
+    } catch {
+      if (attempt >= 1) throw new UpdateError("Could not reach the npm registry to check for updates.", "update_check_failed");
+    }
   }
   if (!res.ok) throw new UpdateError(`npm registry returned HTTP ${res.status}.`, "update_check_failed");
   const data = await readLimitedJsonResponse(res);
@@ -164,6 +172,7 @@ function readUpdateCache(db, channel = "latest") {
       latest: typeof value.latest === "string" && parseVersion(value.latest) ? value.latest : null,
       checkedAt: Number.isFinite(value.checkedAt) ? value.checkedAt : null,
       failedAt: Number.isFinite(value.failedAt) ? value.failedAt : null,
+      error: typeof value.error === "string" && value.error ? value.error : null,
     };
   } catch {
     return null;
@@ -211,7 +220,7 @@ export async function getUpdateStatus({
   const cached = readUpdateCache(database, resolvedChannel);
   if (!force && cached) {
     if (cached.latest && cached.checkedAt && now - cached.checkedAt < UPDATE_TTL_MS) return updateStatus(current, cached, { channel: resolvedChannel });
-    if (cached.failedAt && now - cached.failedAt < UPDATE_RETRY_MS) return updateStatus(current, cached, { error: "npm registry check failed recently.", channel: resolvedChannel });
+    if (cached.failedAt && now - cached.failedAt < UPDATE_RETRY_MS) return updateStatus(current, cached, { error: cached.error ?? "npm registry check failed recently.", channel: resolvedChannel });
   }
   let byChannel = updateChecksInFlight.get(database);
   if (!byChannel) {
@@ -222,11 +231,13 @@ export async function getUpdateStatus({
   const check = (async () => {
     try {
       const latest = await fetchLatestVersion({ fetchImpl, timeoutMs, channel: resolvedChannel });
-      const fresh = { latest, checkedAt: now, failedAt: null };
+      const fresh = { latest, checkedAt: now, failedAt: null, error: null };
       writeUpdateCache(database, fresh, resolvedChannel);
       return updateStatus(current, fresh, { channel: resolvedChannel });
     } catch (error) {
-      const failed = { latest: cached?.latest ?? null, checkedAt: cached?.checkedAt ?? null, failedAt: now };
+      const message = error?.message ?? "Could not check for updates.";
+      console.error(`[muse-app] update check failed (${resolvedChannel}): ${message}`);
+      const failed = { latest: cached?.latest ?? null, checkedAt: cached?.checkedAt ?? null, failedAt: now, error: message };
       writeUpdateCache(database, failed, resolvedChannel);
       return updateStatus(current, failed, { error: error?.message ?? "Could not check for updates.", channel: resolvedChannel });
     }

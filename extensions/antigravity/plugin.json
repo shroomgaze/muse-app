@@ -1,7 +1,7 @@
 {
   "name": "agy-muse-app",
   "displayName": "Muse App Bridge",
-  "version": "0.17.2",
+  "version": "0.17.3",
   "description": "Use your Muse personal agent inside Antigravity via the muse-app MCP server: ask_muse for heavy reasoning and second opinions, muse_quota for usage, plus a bundled worker subagent. Side chats are ledgered and cleaned up, so they do not pile up.",
   "author": {
     "name": "shroomgaze",
