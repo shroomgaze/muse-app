@@ -30,3 +30,18 @@ test("fitPrompt truncates with an explicit marker and parseJsonOutput strips fen
   assert.deepEqual(parseJsonOutput('Here: {"a":2} done'), { a: 2 });
   assert.equal(parseJsonOutput("not json"), undefined);
 });
+
+test("hatch widget tokens are stripped and never streamed", async () => {
+  const { protocolHeader, streamableText, stripHatchWidgets } = await import("../src/core/protocol.mjs");
+  const token = "[[hatch_widget:widget-616c87b0-6f9a-424f-a9a9-3d714dd04811]]";
+  assert.equal(stripHatchWidgets(`Pick one:\n${token}\nDone`), "Pick one:\nDone");
+  assert.equal(stripHatchWidgets(`a ${token} b`), "a  b");
+  assert.equal(stripHatchWidgets("plain [[link]] text"), "plain [[link]] text");
+  assert.equal(streamableText("Pick [[hatch_wid"), "Pick ");
+  assert.equal(streamableText(`Pick ${token}`), "Pick ");
+  assert.equal(streamableText(`Pick ${token} now`), "Pick  now");
+  assert.equal(streamableText("array["), "array");
+  const header = protocolHeader({ tools: [], toolChoice: "auto" });
+  assert.ok(header.includes("never emit hatch_widget tokens"));
+  assert.ok(header.includes("plain text list"));
+});

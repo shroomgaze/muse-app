@@ -1,6 +1,6 @@
 {
   "name": "pi-muse-app",
-  "version": "0.16.4",
+  "version": "0.17.1",
   "funding": "https://github.com/sponsors/shroomgaze",
   "description": "Talk to your Muse personal agent from Pi, in-process over the shared muse-app core.",
   "license": "MIT",

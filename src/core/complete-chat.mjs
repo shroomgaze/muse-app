@@ -6,7 +6,7 @@ import { newId } from "./prompt.mjs";
 import { parseReply, protocolSignal } from "./reply.mjs";
 import { startReplyWait } from "./link.mjs";
 import { MuseReplyError } from "./errors.mjs";
-import { buildPrompt, MAX_BATCH, MAX_REPAIRS, normalizeToolChoice, normalizeTools, protocolHeader, repairInstruction, validateStructured } from "./protocol.mjs";
+import { buildPrompt, MAX_BATCH, MAX_REPAIRS, normalizeToolChoice, normalizeTools, protocolHeader, repairInstruction, streamableText, stripHatchWidgets, validateStructured } from "./protocol.mjs";
 
 const estimateTokens = (text) => Math.ceil(String(text ?? "").length / 4);
 
@@ -229,7 +229,7 @@ export async function completeChat(options) {
     const flush = () => { flushed = true; for (const t of queue.splice(0)) options.onStatus?.(t); };
     return {
       emit(line) {
-        const text = typeof line === "string" ? line.trim() : "";
+        const text = typeof line === "string" ? stripHatchWidgets(line).trim() : "";
         if (!text || seen.has(text) || !options.onStatus || generic.test(text)) return;
         seen.add(text);
         if (flushed) { options.onStatus(text); return; }
@@ -267,10 +267,15 @@ export async function completeChat(options) {
   }
 
   const sendTurn = async (text, { stream = false } = {}) => {
+    let streamed = "";
     const onUpdate = stream
       ? (delta, full) => {
           if (/^\s*\{\s*"type"\s*:/.test(full)) return; // never stream a possible tool envelope
-          options.onTextDelta(delta, full);
+          const clean = streamableText(full);
+          if (!clean.startsWith(streamed)) return;
+          const cleanDelta = clean.slice(streamed.length);
+          streamed = clean;
+          if (cleanDelta) options.onTextDelta(cleanDelta, clean);
         }
       : undefined;
     // Subscribe before sending so no delta/completion can slip between
@@ -364,7 +369,7 @@ export async function completeChat(options) {
     }));
     finishReason = "tool_calls";
   } else {
-    text = finalParsed.text;
+    text = effectiveFormat ? finalParsed.text : stripHatchWidgets(finalParsed.text);
   }
 
   // Structured-output no-tool calls are one-shot auxiliaries (title, memory
