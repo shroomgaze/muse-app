@@ -3,12 +3,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import { attachmentError, DEFAULT_INLINE_ATTACHMENT_BYTES } from "./attachments.mjs";
 import { newId } from "./prompt.mjs";
-import { parseReply, protocolSignal } from "./reply.mjs";
-import { startReplyWait } from "./link.mjs";
+import { isMuseSoftRefusalPrefix, museSoftRefusalText, parseReply, protocolSignal } from "./reply.mjs";
+import { sleep, startReplyWait } from "./link.mjs";
 import { MuseReplyError } from "./errors.mjs";
 import { buildPrompt, MAX_BATCH, MAX_REPAIRS, normalizeToolChoice, normalizeTools, protocolHeader, repairInstruction, streamableText, stripHatchWidgets, validateStructured } from "./protocol.mjs";
 
 const estimateTokens = (text) => Math.ceil(String(text ?? "").length / 4);
+// Bounded automatic retry when Muse returns its canned failure sentence.
+// Two attempts cover transient backend errors without turning a genuine
+// refusal into an endless loop or extra side-chat churn (same chat is reused).
+const MAX_SOFT_RETRIES = 2;
+const SOFT_RETRY_DELAY_MS = 1_200;
 
 // Muse does not report token counts, so usage is estimated. Counting base64
 // bytes as text wildly overstates media: one screenshot would read as tens of
@@ -76,7 +81,8 @@ export function toolStatusLine(name) {
  * Execute one chat completion against Muse.
  * options: gateway? | resolveGateway(cacheHit), signal, timeoutMs,
  * sessionId?, threadCache?, sessionKey?,
- * maxPromptChars?, inlineFileMaxBytes?, statusDelayMs?, oneshotTtlMs?
+ * maxPromptChars?, inlineFileMaxBytes?, statusDelayMs?, oneshotTtlMs?,
+ * softRetryDelayMs?
  * Returns { text, toolCalls?, finishReason, usage, sessionId, rawReply, structured? }
  */
 const sessionGone = (e) => e?.status === 404 || /not found|deleted|unknown session|no such (chat|session)/i.test(String(e?.message ?? e));
@@ -274,6 +280,11 @@ export async function completeChat(options) {
       ? (delta, full) => {
           if (/^\s*\{\s*"type"\s*:/.test(full)) return; // never stream a possible tool envelope
           const clean = streamableText(full);
+          // Hold back text that might still be Muse's canned failure sentence,
+          // so an auto-retried turn never flashes the apology before recovery.
+          // If the text diverges, streamed is still "" and the normal path
+          // flushes the whole clean prefix on the next update.
+          if (isMuseSoftRefusalPrefix(clean)) return;
           if (!clean.startsWith(streamed)) return;
           const cleanDelta = clean.slice(streamed.length);
           streamed = clean;
@@ -320,8 +331,28 @@ export async function completeChat(options) {
 
   let turn = await sendFirstTurn();
   rawReply = turn.text;
+  let softRetries = 0;
+  let lastTurnText = prompt;
+  let lastTurnStream = streamPlain;
 
   for (;;) {
+    const refusalText = museSoftRefusalText(rawReply);
+    if (refusalText) {
+      if (softRetries < MAX_SOFT_RETRIES) {
+        softRetries++;
+        // Emit only when a retry actually runs; the status gate still drops it
+        // for a fast recovery and dedups repeated attempts across the turn.
+        emitStatus("Muse returned an error message, retrying");
+        await sleep(options.softRetryDelayMs ?? SOFT_RETRY_DELAY_MS, signal);
+        turn = await sendTurn(lastTurnText, { stream: lastTurnStream });
+        rawReply = turn.text;
+        continue;
+      }
+      // Retries exhausted: return the sentence as final text, as before, so a
+      // genuine refusal is still visible; never route it through repair.
+      finalParsed = { kind: "final", text: refusalText };
+      break;
+    }
     const parsed = parseReply(rawReply, {
       tools,
       parallel,
@@ -355,7 +386,9 @@ export async function completeChat(options) {
     repairs++;
     emitStatus("Previous reply was invalid, retrying");
     const fixInstruction = repairInstruction(errorList, effectiveFormat);
-    turn = await sendTurn(`[REPAIR ${repairs}/${MAX_REPAIRS}]\n${fixInstruction}`, { stream: false });
+    lastTurnText = `[REPAIR ${repairs}/${MAX_REPAIRS}]\n${fixInstruction}`;
+    lastTurnStream = false;
+    turn = await sendTurn(lastTurnText, { stream: false });
     rawReply = turn.text;
   }
 

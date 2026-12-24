@@ -99,6 +99,37 @@ export function protocolSignal(text) {
   return m ? m[1] : undefined;
 }
 
+// Muse's canned message when its web agent backend fails or declines a turn.
+// It arrives as ordinary text, so without classification it ends an agent
+// turn with a polite apology and finish_reason "stop". Match only this exact
+// sentence (apostrophe/whitespace/case tolerant) so genuine apologies pass.
+const SOFT_REFUSAL_TEXT = "sorry, i can't help you with this request right now. is there anything else i can help you with?";
+function normalizeSoftRefusal(text) {
+  return String(text ?? "")
+    .replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'")
+    .replace(/\u00a0/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+export function isMuseSoftRefusal(text) {
+  return normalizeSoftRefusal(text) === SOFT_REFUSAL_TEXT;
+}
+/** True while partial streamed text could still become the canned message. */
+export function isMuseSoftRefusalPrefix(text) {
+  const norm = normalizeSoftRefusal(text);
+  return norm.length > 0 && SOFT_REFUSAL_TEXT.startsWith(norm);
+}
+/** The canned message from plain text or a valid ``final`` envelope, else null. */
+export function museSoftRefusalText(text) {
+  const raw = String(text ?? "");
+  if (isMuseSoftRefusal(raw)) return raw.trim();
+  const shape = protocolShape(raw);
+  if (shape.kind !== "shape" || shape.type !== "final") return null;
+  const value = shape.finalText !== undefined ? shape.finalText : shape.obj?.text;
+  return typeof value === "string" && isMuseSoftRefusal(value) ? value : null;
+}
+
 /**
  * Parse a Muse reply.
  * options: tools (OpenAI tool defs), parallel, toolChoice, allowPlainText.

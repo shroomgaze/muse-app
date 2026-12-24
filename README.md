@@ -176,6 +176,10 @@ back, but every request runs on the same upstream agent.
 - Tool calls and structured output are validated locally; invalid replies
   trigger up to 2 repair prompts before an error is returned
 - Malformed tool envelopes never leak to the user as raw text
+- If Muse answers with its canned "can't help you with this request right
+  now" sentence, the turn is retried up to 2 times in the same side chat
+  (streaming holds the sentence back until the retry settles); if it
+  persists, the sentence is returned as final text
 
 ### Multimodal inputs
 
