@@ -122,6 +122,11 @@ export function buildPrompt({ messages, tools, toolChoice, responseFormat, paral
   return {
     prompt: `${header}\n${body}`,
     attachments,
+    // Uncapped header + transcript size. Usage reporting needs the real
+    // client context size, not the truncated prompt actually sent:
+    // deriving it from the capped prompt froze client context meters
+    // (and compaction triggers) once history passed maxChars.
+    contextChars: header.length + 1 + transcript.length,
   };
 }
 

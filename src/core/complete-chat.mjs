@@ -399,9 +399,17 @@ export async function completeChat(options) {
   // ~100% after a handful of turns. Native adapters add cached_tokens
   // back when they need the full context size.
   const sentTokens = estimateTokens(prompt) + attachments.reduce((n, a) => n + estimateAttachmentTokens(a), 0);
-  const fullTokens = estimateTokens(fullPrompt.prompt)
+  // Full context size comes from the uncapped transcript, not the prompt
+  // actually sent: the sent prompt is truncated to maxPromptChars, so
+  // deriving context size from it pinned the reported size at the cap
+  // (~70K with attachments) no matter how long the conversation grew,
+  // freezing client context meters and compaction triggers. On the
+  // delta path the side chat really does hold the whole history, and on
+  // a full replay the client context is still that large, so report the
+  // remainder as cached_tokens either way; native adapters add it back.
+  const fullTokens = Math.ceil((fullPrompt.contextChars ?? fullPrompt.prompt.length) / 4)
     + (fullPrompt.attachments ?? []).reduce((n, a) => n + estimateAttachmentTokens(a), 0);
-  const cachedTokens = deltaMessages && cacheHit ? Math.max(0, fullTokens - sentTokens) : 0;
+  const cachedTokens = Math.max(0, fullTokens - sentTokens);
   const usage = {
     prompt_tokens: sentTokens,
     prompt_tokens_details: { cached_tokens: cachedTokens },

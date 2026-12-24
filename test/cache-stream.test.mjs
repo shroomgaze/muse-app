@@ -112,6 +112,29 @@ test("completeChat reuses a cached Muse session with a delta prompt", async () =
   assert.notEqual(third.sessionId, sid);
 });
 
+test("usage context size is uncapped, so meters keep moving past maxPromptChars", async () => {
+  const cache = new ThreadCache();
+  const gw = new FakeGateway(['{"type":"final","text":"one"}', '{"type":"final","text":"two"}']);
+  const cap = 8_000;
+  const contextOf = (u) => u.prompt_tokens + u.prompt_tokens_details.cached_tokens;
+  const first = await completeChat({
+    gateway: gw, threadCache: cache, maxPromptChars: cap,
+    request: { messages: [{ role: "user", content: "x".repeat(80_000) }] },
+  });
+  assert.ok(gw.sent[0].text.length <= cap + 200, "sent prompt stays capped");
+  assert.ok(contextOf(first.usage) > 19_000, `context size reflects the full history, got ${contextOf(first.usage)}`);
+  const second = await completeChat({
+    gateway: gw, threadCache: cache, maxPromptChars: cap,
+    request: { messages: [
+      { role: "user", content: "x".repeat(80_000) },
+      { role: "assistant", content: "one" },
+      { role: "user", content: "y".repeat(40_000) },
+    ] },
+  });
+  assert.ok(contextOf(second.usage) > contextOf(first.usage) + 9_000,
+    `context size grows with history instead of pinning at the cap: ${contextOf(first.usage)} -> ${contextOf(second.usage)}`);
+});
+
 test("explicit session id pins the tool conversation to one side chat", async () => {
   const cache = new ThreadCache();
   const tools = [{ type: "function", function: { name: "list_agents", parameters: { type: "object", properties: {} } } }];
