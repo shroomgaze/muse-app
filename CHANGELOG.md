@@ -4,6 +4,10 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
+## 0.17.9 — 2026-12-24
+
+- Tool progress thinking lines no longer carry a step counter: "Checking the command output · 605" is now just "Checking the command output". Agent clients already show each tool call running, so the count was noise.
+
 ## 0.17.8 — 2026-12-24
 
 - Agent cards on Connect (and in setup) now show the installed extension version. When the Pi, OpenCode, or Antigravity integration is behind its own channel (a copy installed as `@dev` tracks dev, even when the gateway is on latest), the card shows an amber ↑ badge and an "Update to v…" button that reinstalls that channel's build through the agent's own command. Local-path, git, and legacy installs are shown but never offered an in-place update, since they refresh with muse-app itself.

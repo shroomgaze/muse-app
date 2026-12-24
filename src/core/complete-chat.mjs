@@ -23,9 +23,9 @@ export function estimateAttachmentTokens(attachment) {
 }
 
 // Natural progress line for a tool-result turn, e.g. "Checking the command
-// output · 375" or "Inspecting the document (Figcraft MCP) · 388". The
-// trailing counter keeps repeated same-tool lines unique so clients that
-// dedupe identical thinking blocks still show progress on long runs.
+// output" or "Inspecting the document (Figcraft MCP)". No step counter:
+// agent clients already show each tool call, so the line just names what
+// is being reviewed.
 const CORE_TOOL_STATUS = {
   bash: "Checking the command output",
   read: "Reading the file",
@@ -51,7 +51,7 @@ function gerund(verb) {
   return `${stem.charAt(0).toUpperCase()}${stem.slice(1)}ing`;
 }
 const statusWords = (name) => String(name).replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[_-]+/).filter(Boolean).map((w) => w.toLowerCase());
-export function toolStatusLine(name, step) {
+export function toolStatusLine(name) {
   const raw = String(name ?? "tool");
   const mcp = raw.match(/^mcp__(.+?)__(.+)$/);
   const tool = mcp ? mcp[2] : raw;
@@ -69,7 +69,7 @@ export function toolStatusLine(name, step) {
       phrase = `Reviewing the ${words.join(" ") || "result"}`;
     }
   }
-  return `${phrase}${suffix} · ${step}`;
+  return `${phrase}${suffix}`;
 }
 
 /**
@@ -255,13 +255,8 @@ export async function completeChat(options) {
       if (m?.role !== "tool" && m?.role !== "function") break;
       trailing.unshift(m.name || callNames.get(m.tool_call_id) || "tool");
     }
-    // Include the step ordinal: repeated calls to the same tool otherwise
-    // produce byte-identical thinking blocks every step, and clients that
-    // dedupe/group identical thinking stop showing the
-    // multistep collapsible for them.
-    const step = (rawMessages ?? []).filter((m) => m?.role === "tool" || m?.role === "function").length;
-    if (trailing.length === 1) emitStatus(toolStatusLine(trailing[0], step));
-    else if (trailing.length > 1) emitStatus(`Checking those results · ${step}`);
+    if (trailing.length === 1) emitStatus(toolStatusLine(trailing[0]));
+    else if (trailing.length > 1) emitStatus("Checking those results");
     // First step: no synthesized line. A plain answer should not grow a
     // thinking block just because tools were available.
   }

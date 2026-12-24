@@ -95,15 +95,15 @@ test("Chat Completions streams every parallel tool call with stable indices", as
   });
 });
 
-test("tool status lines read naturally with a unique counter", () => {
-  assert.equal(toolStatusLine("bash", 375), "Checking the command output · 375");
-  assert.equal(toolStatusLine("read", 376), "Reading the file · 376");
-  assert.equal(toolStatusLine("list_agents", 1), "Listing the agents · 1");
-  assert.equal(toolStatusLine("mcp__figcraft__inspect_document", 388), "Inspecting the document (Figcraft MCP) · 388");
-  assert.equal(toolStatusLine("mcp__figcraft__wait_for_changes", 401), "Waiting for changes (Figcraft MCP) · 401");
-  assert.equal(toolStatusLine("mcp__figcraft__screenshot", 392), "Reviewing the screenshot (Figcraft MCP) · 392");
-  assert.equal(toolStatusLine("mcp__my_server__get_node", 7), "Checking the node (My Server MCP) · 7");
-  assert.equal(toolStatusLine("frobnicate_widget", 9), "Reviewing the frobnicate widget · 9");
+test("tool status lines read naturally without a step counter", () => {
+  assert.equal(toolStatusLine("bash"), "Checking the command output");
+  assert.equal(toolStatusLine("read"), "Reading the file");
+  assert.equal(toolStatusLine("list_agents"), "Listing the agents");
+  assert.equal(toolStatusLine("mcp__figcraft__inspect_document"), "Inspecting the document (Figcraft MCP)");
+  assert.equal(toolStatusLine("mcp__figcraft__wait_for_changes"), "Waiting for changes (Figcraft MCP)");
+  assert.equal(toolStatusLine("mcp__figcraft__screenshot"), "Reviewing the screenshot (Figcraft MCP)");
+  assert.equal(toolStatusLine("mcp__my_server__get_node"), "Checking the node (My Server MCP)");
+  assert.equal(toolStatusLine("frobnicate_widget"), "Reviewing the frobnicate widget");
 });
 
 test("Chat Completions tool-result turn streams a reviewing reasoning line", async () => {
@@ -124,7 +124,7 @@ test("Chat Completions tool-result turn streams a reviewing reasoning line", asy
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("connection"), "close");
     const sse = await res.text();
-    assert.match(sse, /"reasoning_content":"Listing the agents · 1\\n"/);
+    assert.match(sse, /"reasoning_content":"Listing the agents\\n"/);
     // Reasoning first, then content, finish, [DONE]; nothing after [DONE]
     // and no reasoning once content starts (thinking header must stop).
     const at = (needle) => sse.indexOf(needle);
