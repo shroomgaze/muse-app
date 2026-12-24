@@ -82,10 +82,14 @@ and Packages artifact for it.
 ## Release notes format
 
 `CHANGELOG.md` is the single source; do not write separate notes.
+Each version entry groups its bullets under `### Features`,
+`### Improvements`, `### Fixes`, and `### Docs` headings, in that
+order, skipping groups with nothing in them. The dashboard "What's
+new" dialog renders the same groups.
 
 - Tag and release title: `v<version>` (for example `v0.17.14`).
-- Release body: the changelog bullets for that version, copied as a
-  bullet list, then one update line:
+- Release body: that version's grouped changelog sections, copied
+  as-is, then one update line:
 
   > Update from the dashboard, or run `muse-app update`.
 

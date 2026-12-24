@@ -23,8 +23,38 @@ test("parseChangelog reads version sections, dates, bullets, and wrapped lines",
     "- Ignored",
   ].join("\n"));
   assert.deepEqual(entries, [
-    { version: "1.2.0", date: "2026-01-02", notes: ["New thing that wraps.", "Another thing"] },
-    { version: "1.1.0", date: null, notes: ["Old thing"] },
+    {
+      version: "1.2.0",
+      date: "2026-01-02",
+      notes: ["New thing that wraps.", "Another thing"],
+      groups: [{ title: null, notes: ["New thing that wraps.", "Another thing"] }],
+    },
+    {
+      version: "1.1.0",
+      date: null,
+      notes: ["Old thing"],
+      groups: [{ title: null, notes: ["Old thing"] }],
+    },
+  ]);
+});
+
+test("parseChangelog keeps ### group headings", () => {
+  const entries = parseChangelog([
+    "## 1.2.0 — 2026-01-02",
+    "",
+    "### Features",
+    "",
+    "- New thing",
+    "",
+    "### Fixes",
+    "",
+    "- Fixed thing",
+    "  that wraps.",
+  ].join("\n"));
+  assert.deepEqual(entries[0].notes, ["New thing", "Fixed thing that wraps."]);
+  assert.deepEqual(entries[0].groups, [
+    { title: "Features", notes: ["New thing"] },
+    { title: "Fixes", notes: ["Fixed thing that wraps."] },
   ]);
 });
 

@@ -4,27 +4,23 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
-## 0.17.14 — 2026-12-24
+## 0.17.14 — 2026-12-25
 
-- Agent cards now show one main button (Install, Check for updates, or Update) so cards stay aligned whether one, two, or all three integrations are installed; Uninstall is now a trash icon at the top-right of each installed card.
-- The GitHub link under each agent card now reads "Manual install guide" instead of naming the extension folder.
+### Improvements
 
-## 0.17.13 — 2026-12-24
+- Agent cards now show one main button (Install, Check for updates, or Update) so cards stay aligned whether one, two, or all three integrations are installed; Uninstall is now a trash icon at the top-right of each installed card, "Refresh status" is a visible bordered button, and the link under each card reads "Manual install guide" and opens the extension folder on GitHub.
+- After client compaction, edits, or a restart, a pinned session rotates to a fresh Muse side chat with the current context and the old chat is deleted once the turn succeeds, so pre-compaction turns cannot leak back in. Prompts also state that only the client-supplied conversation counts as context.
+- Release notes are grouped under Features, Fixes, and Improvements headings, in the changelog, the GitHub release, and the dashboard "What's new" dialog.
 
-- Agent cards on Connect and in setup now link to the extension's folder on GitHub instead of showing the manual `muse-app install …` terminal command.
+### Fixes
 
-## 0.17.12 — 2026-12-24
-
-- Connect agent cards always show a "Check for updates" button when the integration can update in place; it flips to the black "Update to v…" button when an update exists, and "Refresh status" is now a visible bordered button instead of faint text.
-- OpenCode updates also clear the plugin's npm cache before re-adding, because remove+add alone reused the cached build while OpenCode's background service was running.
-
-## 0.17.11 — 2026-12-24
-
-- Updating the OpenCode integration from Connect actually updates now: the plugin entry is removed and re-added, because `opencode plugin add` alone no-ops on an already-configured plugin and the cached build never refreshed (the card kept offering the same update after a "successful" click).
-
-## 0.17.10 — 2026-12-24
-
+- Usage now reports the full uncapped context size, so client token meters keep moving in long sessions instead of freezing once the history passes the prompt cap.
+- Updating the OpenCode integration from Connect actually updates now: the plugin entry is removed, its npm cache cleared, and it is re-added, because `opencode plugin add` alone no-ops on an already-configured plugin and remove+add reused the cached build while OpenCode's background service was running.
 - Connect agent cards no longer trust an arbitrarily old cached channel version: a normal Connect load rechecks once the cache passes its TTL, so an extension installed as `@dev` stops hiding its update behind a stale `dev` version while the gateway sits on `latest`.
+
+### Docs
+
+- Added contributor, architecture, and releasing guides, tightened the issue and pull request templates, and corrected the docs on login detection, passive update checks, dev channel behaviour, loopback authentication, and where secrets are stored.
 
 ## 0.17.9 — 2026-12-24
 

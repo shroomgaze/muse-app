@@ -7,25 +7,44 @@ import { compareVersions, parseVersion } from "./update.mjs";
 
 const CHANGELOG_URL = new URL("../CHANGELOG.md", import.meta.url);
 
-/** Parse `## x.y.z — date` sections with `- bullet` lines into entries. */
+/**
+ * Parse `## x.y.z — date` sections into entries. Bullets may sit under
+ * `### Group` headings (Features, Fixes, …); `notes` stays the flat list
+ * and `groups` preserves the grouping for display.
+ */
 export function parseChangelog(text) {
   const entries = [];
   let current = null;
+  let group = null;
   for (const line of String(text ?? "").split(/\r?\n/)) {
     const heading = /^##\s+v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s*(?:[—–-]\s*(.+))?$/.exec(line.trim());
     if (heading) {
-      current = { version: heading[1], date: heading[2]?.trim() || null, notes: [] };
+      current = { version: heading[1], date: heading[2]?.trim() || null, notes: [], groups: [] };
+      group = null;
       entries.push(current);
       continue;
     }
-    if (/^#{1,6}\s/.test(line.trim())) { current = null; continue; }
+    const groupHeading = /^###\s+(.+)$/.exec(line.trim());
+    if (current && groupHeading) {
+      group = { title: groupHeading[1].trim(), notes: [] };
+      current.groups.push(group);
+      continue;
+    }
+    if (/^#{1,6}\s/.test(line.trim())) { current = null; group = null; continue; }
     const bullet = /^[-*]\s+(.+)$/.exec(line.trim());
-    if (current && bullet) current.notes.push(bullet[1].trim());
-    else if (current && current.notes.length && /^\s{2,}\S/.test(line)) {
+    if (current && bullet) {
+      const note = bullet[1].trim();
+      current.notes.push(note);
+      if (!group) { group = { title: null, notes: [] }; current.groups.push(group); }
+      group.notes.push(note);
+    } else if (current && current.notes.length && /^\s{2,}\S/.test(line)) {
       // Wrapped bullet continuation line.
       current.notes[current.notes.length - 1] += ` ${line.trim()}`;
+      const lastGroup = current.groups[current.groups.length - 1];
+      if (lastGroup?.notes.length) lastGroup.notes[lastGroup.notes.length - 1] += ` ${line.trim()}`;
     }
   }
+  for (const entry of entries) entry.groups = entry.groups.filter((g) => g.notes.length);
   return entries
     .filter((entry) => parseVersion(entry.version) && entry.notes.length)
     .sort((a, b) => compareVersions(b.version, a.version));
