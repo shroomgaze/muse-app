@@ -140,15 +140,17 @@ test("explicit session id pins the tool conversation to one side chat", async ()
   const tools = [{ type: "function", function: { name: "list_agents", parameters: { type: "object", properties: {} } } }];
   const gw = new FakeGateway(['{"type":"final","text":"one"}', '{"type":"final","text":"two"}', '{"type":"final","text":"aux"}']);
   const first = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-1", request: { tools, messages: [{ role: "system", content: "v1" }, { role: "user", content: "hi" }] } });
-  // System prompt mutated and history compacted: prefix cache misses, pin resyncs same chat.
+  // System prompt mutated and history compacted: prefix cache misses, pin
+  // rotates to a fresh side chat and evicts the old one after success.
   const second = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-1", request: { tools, messages: [{ role: "system", content: "v2" }, { role: "user", content: "compacted summary" }, { role: "user", content: "continue" }] } });
-  assert.equal(second.sessionId, first.sessionId);
-  assert.equal(second.cached, true);
-  assert.match(gw.sent[1].text, /\[CONVERSATION RESYNC\]/);
+  assert.notEqual(second.sessionId, first.sessionId);
+  assert.equal(second.cached, false);
+  assert.ok(second.evictedSessions.includes(first.sessionId));
+  assert.doesNotMatch(gw.sent[1].text, /\[CONVERSATION RESYNC\]/);
   // No-tool auxiliary with the same id never pins or reuses the main chat.
   const aux = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-1", request: { messages: [{ role: "user", content: "title this" }] } });
-  assert.notEqual(aux.sessionId, first.sessionId);
-  assert.equal(cache.findBySessionKey("sess-1").sessionId, first.sessionId);
+  assert.notEqual(aux.sessionId, second.sessionId);
+  assert.equal(cache.findBySessionKey("sess-1").sessionId, second.sessionId);
 });
 
 test("structured no-tool auxiliaries are ephemeral and never cached", async () => {

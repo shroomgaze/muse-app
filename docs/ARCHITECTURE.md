@@ -40,7 +40,10 @@ The defining constraint: chats must not accumulate on Muse web.
 
 - A stable harness session ID is pinned to one Muse side chat; only
   deltas are sent. Prefix matching is the fallback for stateless HTTP
-  clients.
+  clients. When the client context changes under a pin (compaction,
+  edits, restart), the pin rotates to a fresh side chat carrying the
+  full current context, and the old chat is deleted after the turn
+  succeeds, so stale pre-compaction turns cannot leak back in.
 - Every created side chat is recorded in the persistent session
   ledger (`DbSessionLedger`, `src/db-ledger.mjs`, in SQLite) before
   first use and deleted
@@ -49,7 +52,7 @@ The defining constraint: chats must not accumulate on Muse web.
   and deleted immediately after replying.
 - The session manager (`src/core/session-manager.mjs`) owns
   open/pin/reattach, TTL sweep, exact-turn restore, and compaction
-  resync.
+  rotation.
 
 ## Protocol
 

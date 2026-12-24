@@ -125,7 +125,7 @@ test("acceptance: parallel sessions stay separate, same session serializes", asy
   } finally { await cleanup(); }
 });
 
-test("acceptance: compaction resyncs into the pinned chat", async () => {
+test("acceptance: compaction rotates to a fresh side chat", async () => {
   const { gw, complete, cleanup } = harness([final("one"), final("two")]);
   try {
     const first = await complete({ messages: [{ role: "user", content: "long history" }], tools: [tool] }, "s1");
@@ -136,8 +136,10 @@ test("acceptance: compaction resyncs into the pinned chat", async () => {
       ],
       tools: [tool],
     }, "s1");
-    assert.equal(second.sessionId, first.sessionId, "same side chat after compaction");
-    assert.match(gw.sent[1].text, /earlier work on the parser/, "resync carries the compacted context");
+    assert.notEqual(second.sessionId, first.sessionId, "fresh side chat after compaction");
+    assert.ok(second.evictedSessions.includes(first.sessionId), "old chat evicted for deletion after success");
+    assert.match(gw.sent[1].text, /earlier work on the parser/, "rotation carries the compacted context");
+    assert.match(gw.sent[1].text, /Context boundary/, "header carries the context boundary");
   } finally { await cleanup(); }
 });
 

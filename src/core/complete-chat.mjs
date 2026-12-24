@@ -166,7 +166,14 @@ export async function completeChat(options) {
       if (sessionGone(e)) { options.threadCache?.remove?.(cacheHit.sessionId); cacheHit = null; }
     }
   }
-  const fullPrompt = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, resync: Boolean(cacheHit?.resync), maxChars: options.maxPromptChars ?? 180_000 });
+  // Resync (compaction/edit/restart) rotates to a fresh side chat instead
+  // of replaying into the pinned one: the full context is resent either
+  // way, and a fresh chat cannot leak pre-compaction turns back in. The
+  // old entry stays cached until remember() below evicts it after a
+  // successful turn, so a failed rotation loses nothing.
+  const rotating = Boolean(cacheHit?.resync);
+  if (rotating) cacheHit = null;
+  const fullPrompt = buildPrompt({ messages: rawMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, maxChars: options.maxPromptChars ?? 180_000 });
   const deltaMessages = cacheHit && !cacheHit.resync && rawMessages.length > cacheHit.messagesCount ? rawMessages.slice(cacheHit.messagesCount) : null;
   const promptData = deltaMessages
     ? buildPrompt({ messages: deltaMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, update: true, maxChars: options.maxPromptChars ?? 180_000 })
@@ -203,7 +210,7 @@ export async function completeChat(options) {
   let sessionId = options.sessionId ?? cacheHit?.sessionId ?? randomUUID();
   // Record before sending so a crash mid-turn still leaves a cleanup trail.
   try { options.onSession?.(sessionId, { accountId: gateway.accountId ?? null }); } catch { /* ignore */ }
-  let baseline = options.baseline ?? cacheHit?.baselineSeq ?? 0;
+  let baseline = rotating ? 0 : options.baseline ?? cacheHit?.baselineSeq ?? 0;
   let rawReply = "";
   let finalParsed;
   let repairs = 0;

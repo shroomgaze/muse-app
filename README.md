@@ -141,7 +141,10 @@ context:
 - **Session pinning.** Clients that send an explicit session id
   (`x-session-id` or `x-conversation-id` header, or `metadata.session_id` /
   `session_id` in the body) pin their tool conversation to one side chat,
-  even after history compaction.
+  After history compaction, edits, or a restart, the pin rotates to a
+  fresh side chat with the full current context, and the old chat is
+  deleted once the turn succeeds, so pre-compaction turns cannot leak
+  back in.
 
 Enable `keepThreads` in Settings only for debugging; it opts out of deletion.
 
