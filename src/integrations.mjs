@@ -1,12 +1,13 @@
-import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { homedir, platform } from "node:os";
 import { execFileSync } from "node:child_process";
+import { compareVersions, parseVersion, resolveUpdateChannel } from "./update.mjs";
 
 const TARGETS = {
-  pi: { command: "pi", installTarget: "pi" },
-  opencode: { command: "opencode", installTarget: "opencode" },
-  antigravity: { command: "agy", installTarget: "antigravity" },
+  pi: { command: "pi", installTarget: "pi", packageName: "pi-muse-app" },
+  opencode: { command: "opencode", installTarget: "opencode", packageName: "opencode-muse-app" },
+  antigravity: { command: "agy", installTarget: "antigravity", packageName: "agy-muse-app" },
 };
 
 function candidatePaths(command, env) {
@@ -26,6 +27,105 @@ function homeOf(env) { return env.HOME || env.USERPROFILE || homedir(); }
 
 function jsonFile(path) {
   try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; }
+}
+
+
+function validVersion(value) {
+  if (typeof value !== "string") return null;
+  const version = value.trim().replace(/^v/, "");
+  return parseVersion(version) ? version : null;
+}
+
+function manifestVersion(dir, packageName) {
+  for (const file of ["package.json", "plugin.json"]) {
+    const manifest = jsonFile(join(dir, file));
+    if (manifest && (!manifest.name || manifest.name === packageName)) {
+      const version = validVersion(manifest.version);
+      if (version) return version;
+    }
+  }
+  return null;
+}
+
+// Classify how an integration was installed. Only npm (Pi/OpenCode) and the
+// Antigravity bundle can be updated in place; local paths, git sources and
+// the legacy OpenCode provider config update with muse-app / by hand, so
+// offering an Update button for them would silently change the source.
+function specInfo(source, packageName) {
+  if (!source) return { kind: null, pinnedVersion: null, localPath: null, channel: null };
+  if (source === "legacy-provider-config") return { kind: "legacy", pinnedVersion: null, localPath: null, channel: null };
+  if (/^git:/i.test(source)) return { kind: "git", pinnedVersion: null, localPath: null, channel: null };
+  const localPath = source.replace(/^file:\/\//, "");
+  if (/muse-app[\/]extensions[\/](pi|opencode)/.test(source) && (/^[\/.~]/.test(localPath) || /^[a-zA-Z]:/.test(localPath))) {
+    return { kind: "local", pinnedVersion: null, localPath, channel: null };
+  }
+  const match = new RegExp(`^(?:npm:)?${packageName}(?:@(.+))?$`).exec(source);
+  if (match) {
+    // The install spec's own dist-tag is the channel this copy tracks
+    // (npm:pi-muse-app@dev stays on dev even when the gateway is latest).
+    // A pinned version or unknown tag has no channel; callers fall back.
+    const tag = String(match[1] ?? "").trim().toLowerCase();
+    const channel = tag === "dev" || tag === "next" ? "dev" : tag === "latest" || tag === "stable" ? "latest" : null;
+    return { kind: "npm", pinnedVersion: validVersion(match[1]), localPath: null, channel };
+  }
+  if (source.includes(packageName)) return { kind: "npm", pinnedVersion: null, localPath: null, channel: null };
+  return { kind: null, pinnedVersion: null, localPath: null, channel: null };
+}
+
+function firstVersion(dirs, packageName) {
+  for (const dir of dirs) {
+    const version = manifestVersion(dir, packageName);
+    if (version) return version;
+  }
+  return null;
+}
+
+function piInstalledVersion(home, cwd, source) {
+  const info = specInfo(source, "pi-muse-app");
+  if (info.localPath) return manifestVersion(info.localPath, "pi-muse-app");
+  return firstVersion([
+    join(home, ".pi/agent/npm/node_modules/pi-muse-app"),
+    join(cwd, ".pi/npm/node_modules/pi-muse-app"),
+    join(home, ".pi/npm/node_modules/pi-muse-app"),
+  ], "pi-muse-app") ?? info.pinnedVersion;
+}
+
+function opencodeCacheVersion(home, env, source) {
+  const cacheHome = env.XDG_CACHE_HOME || join(home, ".cache");
+  const npmCache = join(cacheHome, "opencode/npm");
+  let specDirs = [];
+  try {
+    specDirs = readdirSync(npmCache)
+      .filter((name) => name === "opencode-muse-app" || name.startsWith("opencode-muse-app@"))
+      // Prefer the cache for the configured spec (e.g. @dev), then the rest.
+      .sort((a, b) => (b === source) - (a === source));
+  } catch { return null; }
+  const candidates = [];
+  for (const specDir of specDirs) {
+    let entries = [];
+    try { entries = readdirSync(join(npmCache, specDir)); } catch { continue; }
+    for (const entry of entries) {
+      const dir = join(npmCache, specDir, entry, "node_modules/opencode-muse-app");
+      const version = manifestVersion(dir, "opencode-muse-app");
+      if (!version) continue;
+      let mtime = 0;
+      try { mtime = statSync(dir).mtimeMs; } catch {}
+      candidates.push({ version, mtime, exact: specDir === source });
+    }
+  }
+  // OpenCode keeps older cache generations around; the newest is the one it loads.
+  candidates.sort((a, b) => (b.exact - a.exact) || (b.mtime - a.mtime));
+  return candidates[0]?.version ?? null;
+}
+
+function opencodeInstalledVersion(home, env, source) {
+  const info = specInfo(source, "opencode-muse-app");
+  if (info.localPath) return manifestVersion(info.localPath, "opencode-muse-app");
+  const configHome = env.XDG_CONFIG_HOME || join(home, ".config");
+  return firstVersion([
+    join(configHome, "opencode/node_modules/opencode-muse-app"),
+    join(home, ".config/opencode/node_modules/opencode-muse-app"),
+  ], "opencode-muse-app") ?? opencodeCacheVersion(home, env, source) ?? info.pinnedVersion;
 }
 
 const PI_PACKAGE_RE = /^(?:npm:pi-muse-app(?:@\S+)?|git:github\.com\/shroomgaze\/muse-app(?:#\S+)?|.*muse-app[\\/]extensions[\\/]pi)$/i;
@@ -80,16 +180,21 @@ function opencodeInstalled(home, env) {
   return opencodeSources(home, env).length > 0;
 }
 
-function antigravityInstalled(env) {
+function antigravityPlugin(env) {
   const command = candidatePaths("agy", env).find((candidate) => {
     try { accessSync(realpathSync(candidate), constants.X_OK); return true; } catch { return false; }
   });
-  if (!command) return false;
+  if (!command) return null;
   try {
     const output = execFileSync(command, ["plugin", "list", "--json"], { encoding: "utf8", timeout: 2500, stdio: ["ignore", "pipe", "ignore"] });
     const plugins = JSON.parse(output);
-    return Array.isArray(plugins) && plugins.some((plugin) => /agy-muse-app|shroomgaze\/muse-app/i.test(JSON.stringify(plugin)));
-  } catch { return false; }
+    if (!Array.isArray(plugins)) return null;
+    return plugins.find((plugin) => /agy-muse-app|shroomgaze\/muse-app/i.test(JSON.stringify(plugin))) ?? null;
+  } catch { return null; }
+}
+
+function antigravityInstalled(env) {
+  return Boolean(antigravityPlugin(env));
 }
 
 function integrationInstalled(name, home, env, cwd) {
@@ -103,19 +208,85 @@ export function inspectIntegration(name, { env = process.env, cwd = process.cwd(
   const target = TARGETS[name];
   if (!target) throw new Error(`Unknown integration ${JSON.stringify(name)}.`);
   const home = homeOf(env);
+  const base = {
+    id: name, command: target.command, packageName: target.packageName,
+    installedVersion: null, installKind: null, installChannel: null, canUpdate: false,
+    latestVersion: null, channel: null, updateAvailable: false,
+  };
   for (const candidate of candidatePaths(target.command, env)) {
     try {
       const path = realpathSync(candidate);
       const stat = statSync(path);
       if (!stat.isFile()) continue;
       accessSync(path, constants.X_OK);
-      const installed = integrationInstalled(name, home, env, cwd);
-      const rawSource = name === "pi" ? piSources(home, cwd)[0] : name === "opencode" ? opencodeSources(home, env)[0] : installed ? "agy-muse-app" : null;
-      const installSource = rawSource === "legacy-provider-config" ? "legacy provider config" : (rawSource ?? null);
-      return { id: name, command: target.command, found: true, safe: isAbsolute(path), path, installed, installSource };
+      let installed = false, rawSource = null, installedVersion = null, installKind = null, installChannel = null;
+      if (name === "pi") {
+        rawSource = piSources(home, cwd)[0] ?? null;
+        installed = Boolean(rawSource);
+        if (installed) {
+          const info = specInfo(rawSource, target.packageName);
+          installKind = info.kind;
+          installChannel = info.channel;
+          installedVersion = piInstalledVersion(home, cwd, rawSource);
+        }
+      } else if (name === "opencode") {
+        rawSource = opencodeSources(home, env)[0] ?? null;
+        installed = Boolean(rawSource);
+        if (installed) {
+          const info = specInfo(rawSource, target.packageName);
+          installKind = info.kind;
+          installChannel = info.channel;
+          installedVersion = opencodeInstalledVersion(home, env, rawSource);
+        }
+      } else {
+        const plugin = antigravityPlugin(env);
+        installed = Boolean(plugin);
+        if (installed) {
+          rawSource = "agy-muse-app";
+          installKind = "bundle";
+          installedVersion = validVersion(plugin.version)
+            ?? (typeof plugin.path === "string" ? manifestVersion(plugin.path, target.packageName) : null);
+        }
+      }
+      const installSource = rawSource === "legacy-provider-config" ? "legacy provider config" : rawSource;
+      return {
+        ...base, found: true, safe: isAbsolute(path), path, installed, installSource,
+        installedVersion, installKind, installChannel,
+        canUpdate: installed && (installKind === "npm" || installKind === "bundle"),
+      };
     } catch {}
   }
-  return { id: name, command: target.command, found: false, safe: false, path: null, installed: false, installSource: null };
+  return { ...base, found: false, safe: false, path: null, installed: false, installSource: null };
+}
+
+/**
+ * Annotate integrations with the channel version. All packages are
+ * version-synced and published together, so the main muse-app channel
+ * version is the extension channel version too (same proxy the OpenCode
+ * update notice already uses). Local/git/legacy installs never get an
+ * update offer: they refresh with muse-app itself or by hand.
+ */
+export function withIntegrationUpdates(integrations, { latestVersion = null, channel = null, versions = null } = {}) {
+  // Each copy is compared against its own channel: the dist-tag in its
+  // install spec when it has one (@dev stays on dev), else the gateway
+  // channel. `versions` maps channel -> version; latestVersion/channel
+  // remain as the single-channel shorthand.
+  const byChannel = { ...(versions ?? {}) };
+  if (channel && latestVersion && !(channel in byChannel)) byChannel[channel] = latestVersion;
+  return integrations.map((integration) => {
+    const ownChannel = integration.installChannel ?? channel;
+    const latest = validVersion(ownChannel ? byChannel[ownChannel] : latestVersion);
+    const updateAvailable = Boolean(
+      integration.canUpdate && integration.installedVersion && latest
+      && compareVersions(latest, integration.installedVersion) > 0,
+    );
+    return {
+      ...integration,
+      latestVersion: integration.installed ? latest : null,
+      channel: integration.installed ? ownChannel : null,
+      updateAvailable,
+    };
+  });
 }
 
 export function inspectIntegrations(opts) {
@@ -136,10 +307,27 @@ function runPackageCommand(command, args, { spawnFn = execFileSync, cwd } = {}) 
 export async function installIntegration(name, opts = {}) {
   if (!TARGETS[name]) throw new Error(`Unknown integration ${JSON.stringify(name)}.`);
   const { runInstall } = await import("./install.mjs");
+  const { env, cwd, ...installOpts } = opts;
   return runInstall(TARGETS[name].installTarget, {
-    ...opts,
-    home: opts.home ?? homedir(),
+    ...installOpts,
+    channel: installOpts.channel ?? resolveUpdateChannel({ env: env ?? process.env }),
+    home: installOpts.home ?? homedir(),
   });
+}
+
+/** Update an installed integration in place by reinstalling the channel build. */
+export async function updateIntegration(name, opts = {}) {
+  if (!TARGETS[name]) throw new Error(`Unknown integration ${JSON.stringify(name)}.`);
+  const integration = inspectIntegration(name, opts);
+  if (!integration.installed) throw new Error(`${name} integration is not installed.`);
+  if (!integration.canUpdate) {
+    throw new Error(`${name} integration was installed from ${integration.installKind ?? "an unknown source"} and cannot be updated here. It refreshes with muse-app, or reinstall it from npm.`);
+  }
+  // Update on the channel the copy already tracks; only a copy with no
+  // dist-tag of its own follows the gateway channel.
+  const channel = opts.channel ?? integration.installChannel ?? resolveUpdateChannel({ env: opts.env ?? process.env });
+  await installIntegration(name, { ...opts, channel });
+  return { updated: true, id: name, channel, fromVersion: integration.installedVersion };
 }
 
 export async function uninstallIntegration(name, { env = process.env, cwd = process.cwd(), spawnFn = execFileSync } = {}) {

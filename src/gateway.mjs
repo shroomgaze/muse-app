@@ -20,7 +20,7 @@ import {
   login as adminLogin, logout as adminLogout, sessionCookie, sessionUser,
 } from "./admin-auth.mjs";
 import { RequestLog } from "./request-log.mjs";
-import { inspectIntegrations, installIntegration, uninstallIntegration } from "./integrations.mjs";
+import { inspectIntegrations, installIntegration, uninstallIntegration, updateIntegration, withIntegrationUpdates } from "./integrations.mjs";
 import { detectInstallMethod, getUpdateStatus, isDaemonProcess, scheduleDaemonRestart, updatePackage } from "./update.mjs";
 import { changelogEntries } from "./changelog.mjs";
 import { ThreadCache } from "./core/threads.mjs";
@@ -374,7 +374,30 @@ export function startGateway(options = {}) {
           return sendJson(200, { ok: true, mustChangePassword: false, passwordChangeRequired: false }, { "Set-Cookie": sessionCookie(relogin.token, { secure: requestIsHttps(req) }) });
         }
         if (req.method === "GET" && adminPath === "/admin/integrations") {
-          return sendJson(200, { data: inspectIntegrations() });
+          const integrations = inspectIntegrations();
+          const refresh = url.searchParams.get("refresh") === "1";
+          let status = null;
+          try {
+            status = await updateStatusFor(refresh ? { force: true } : { cacheOnly: true });
+          } catch { status = null; }
+          // A copy installed as @dev tracks dev even when the gateway is on
+          // latest (and vice versa), so fetch that channel's version too.
+          // Normal loads stay cache-only; only Refresh hits the registry.
+          const versions = {};
+          if (status && !status.disabled && status.channel) versions[status.channel] = status.latest ?? null;
+          const needed = new Set(integrations.map((item) => item.installChannel).filter(Boolean));
+          for (const neededChannel of needed) {
+            if (neededChannel in versions || status?.disabled) continue;
+            try {
+              const other = await updateStatusFor(refresh ? { force: true, channel: neededChannel } : { cacheOnly: true, channel: neededChannel });
+              if (other && !other.disabled) versions[neededChannel] = other.latest ?? null;
+            } catch { /* unknown version: no update offer for that channel */ }
+          }
+          const data = withIntegrationUpdates(integrations, {
+            versions,
+            channel: status?.channel ?? null,
+          });
+          return sendJson(200, { data });
         }
         if (req.method === "GET" && adminPath === "/admin/changelog") {
           const since = url.searchParams.get("since");
@@ -443,7 +466,7 @@ export function startGateway(options = {}) {
             restartRequired: !restartScheduled,
           });
         }
-        const installMatch = /^\/admin\/integrations\/([a-z]+)\/(install|uninstall)$/.exec(adminPath);
+        const installMatch = /^\/admin\/integrations\/([a-z]+)\/(install|uninstall|update)$/.exec(adminPath);
         if (req.method === "POST" && installMatch) {
           if (requestIsRemote(req, host)) return sendError(403, "Integration changes are available only from the local machine.", { code: "local_install_required" });
           const id = installMatch[1];
@@ -454,6 +477,10 @@ export function startGateway(options = {}) {
             if (action === "install") {
               await installIntegration(id);
               return sendJson(200, { ok: true, id, message: `${id} integration installed.` });
+            }
+            if (action === "update") {
+              const result = await updateIntegration(id);
+              return sendJson(200, { ok: true, id, ...result, message: `${id} integration updated. Restart the agent to load it.` });
             }
             const result = await uninstallIntegration(id);
             return sendJson(200, { ok: true, id, message: result.removed ? `${id} integration uninstalled.` : `${id} integration was not installed.` });

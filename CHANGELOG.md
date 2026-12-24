@@ -4,6 +4,10 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
+## 0.17.8 — 2026-12-24
+
+- Agent cards on Connect (and in setup) now show the installed extension version. When the Pi, OpenCode, or Antigravity integration is behind its own channel (a copy installed as `@dev` tracks dev, even when the gateway is on latest), the card shows an amber ↑ badge and an "Update to v…" button that reinstalls that channel's build through the agent's own command. Local-path, git, and legacy installs are shown but never offered an in-place update, since they refresh with muse-app itself.
+
 ## 0.17.7 — 2026-12-24
 
 - Agent cards on Connect (and in setup) now use one button: it reads "Install to …" when the integration is missing and flips to a red-outlined "Uninstall from …" once installed, instead of a greyed-out "Installed" button plus a separate Uninstall button. A green ✓ badge in the card header shows the integration is installed.
