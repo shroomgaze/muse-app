@@ -396,8 +396,20 @@ export async function completeChat(options) {
     pendingEvictedEntries = [...pendingEvictedEntries, ...(remembered.evictedEntries ?? [])];
   }
 
+  // Usage counts what this turn actually sent. On a thread-cache hit only
+  // the delta goes to Muse; the rest of the context already lives in the
+  // side chat, so it is reported as cached_tokens instead of being
+  // re-counted in prompt_tokens every turn. Re-counting the full history
+  // each turn made clients that sum usage pin their context meter at
+  // ~100% after a handful of turns. Native adapters add cached_tokens
+  // back when they need the full context size.
+  const sentTokens = estimateTokens(prompt) + attachments.reduce((n, a) => n + estimateAttachmentTokens(a), 0);
+  const fullTokens = estimateTokens(fullPrompt.prompt)
+    + (fullPrompt.attachments ?? []).reduce((n, a) => n + estimateAttachmentTokens(a), 0);
+  const cachedTokens = deltaMessages && cacheHit ? Math.max(0, fullTokens - sentTokens) : 0;
   const usage = {
-    prompt_tokens: estimateTokens(fullPrompt.prompt) + attachments.reduce((n, a) => n + estimateAttachmentTokens(a), 0),
+    prompt_tokens: sentTokens,
+    prompt_tokens_details: { cached_tokens: cachedTokens },
     completion_tokens: estimateTokens(rawReply),
     total_tokens: 0,
   };

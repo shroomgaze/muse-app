@@ -362,7 +362,9 @@ Connect page, or see the Uninstall section in its guide above. Removing
   and structured output are **prompt-emulated**, validated locally, with at
   most 2 repair nudges.
 - Sampling parameters (`temperature`, `top_p`, `max_tokens`) are ignored.
-- Token usage is estimated from character counts, not reported by Muse.
+- Token usage is estimated from character counts, not reported by Muse. On a
+  cached turn `prompt_tokens` counts only the new delta sent to Muse; the
+  history already in the side chat is reported as `cached_tokens`.
 - Responses `previous_response_id` state is in-memory only and resets when
   the server restarts. Thread-cache state persists in SQLite.
 - This uses an unofficial internal protocol and may break if Muse changes

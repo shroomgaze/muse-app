@@ -88,13 +88,14 @@ test("ThreadCache matches exact prefixes, requires an appended message, and evic
 test("completeChat reuses a cached Muse session with a delta prompt", async () => {
   const cache = new ThreadCache();
   const gw = new FakeGateway(['{"type":"final","text":"hello"}', '{"type":"final","text":"again"}', '{"type":"final","text":"fresh"}']);
-  const first = await completeChat({ gateway: gw, threadCache: cache, request: { messages: [{ role: "user", content: "hi" }] } });
+  const longHi = `hi ${"x".repeat(40_000)}`;
+  const first = await completeChat({ gateway: gw, threadCache: cache, request: { messages: [{ role: "user", content: longHi }] } });
   assert.equal(first.cached, false);
   const sid = first.sessionId;
   assert.match(gw.sent[0].text, /\[USER\]\nhi/);
   const second = await completeChat({
     gateway: gw, threadCache: cache,
-    request: { messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }, { role: "user", content: "again" }] },
+    request: { messages: [{ role: "user", content: longHi }, { role: "assistant", content: "hello" }, { role: "user", content: "again" }] },
   });
   assert.equal(second.cached, true);
   assert.equal(second.sessionId, sid);
@@ -102,6 +103,10 @@ test("completeChat reuses a cached Muse session with a delta prompt", async () =
   assert.match(gw.sent[1].text, /\[CONVERSATION UPDATE\]/);
   assert.match(gw.sent[1].text, /\[USER\]\nagain/);
   assert.ok(!gw.sent[1].text.includes("[USER]\nhi"), "old prefix is not resent");
+  assert.equal(first.usage.prompt_tokens_details.cached_tokens, 0);
+  assert.ok(second.usage.prompt_tokens_details.cached_tokens > 0, "cached prefix is reported as cached_tokens");
+  assert.equal(second.usage.total_tokens, second.usage.prompt_tokens + second.usage.completion_tokens,
+    "total_tokens excludes the cached prefix so summing clients do not double-count history");
   const third = await completeChat({ gateway: gw, threadCache: cache, request: { messages: [{ role: "user", content: "unrelated" }] } });
   assert.equal(third.cached, false);
   assert.notEqual(third.sessionId, sid);

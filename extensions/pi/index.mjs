@@ -121,7 +121,10 @@ function streamMuse(model, context, options = {}) {
       endThinking();
       output.usage.input = result.usage?.prompt_tokens ?? 0;
       output.usage.output = result.usage?.completion_tokens ?? 0;
-      output.usage.totalTokens = result.usage?.total_tokens ?? 0;
+      // prompt_tokens counts only the delta sent this turn; the cached
+      // remainder is still part of the context Pi meters against.
+      output.usage.cacheRead = result.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+      output.usage.totalTokens = (result.usage?.total_tokens ?? 0) + output.usage.cacheRead;
       if (result.toolCalls?.length) {
         for (const call of result.toolCalls) {
           const args = JSON.parse(call.function.arguments || "{}");
