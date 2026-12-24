@@ -1,5 +1,7 @@
 node_modules/
 .env
+.env.*
+!.env.example
 data/
 *.log
 
@@ -7,3 +9,17 @@ data/
 coverage/
 .packages/
 .tools/
+
+# Local state and backups can contain Muse cookies or API keys.
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.bak
+*.backup
+*cookie*.txt
+
+.DS_Store

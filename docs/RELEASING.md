@@ -22,8 +22,9 @@ release, or publish without the owner's explicit go for that action.
   The version in the repo simply stays at the next release's number
   until that release is prepared.
 - When preparing a release: one bump, one `CHANGELOG.md` entry
-  summarizing the whole batch since the last release, then tag,
-  GitHub release, and publish that version.
+  summarizing the whole batch since the last release, publish and
+  verify that version on npm, then create the tag and GitHub release.
+  Do not announce on GitHub before npm users can install it.
 
 ## Packages and channels
 
@@ -45,12 +46,16 @@ Channels are npm dist-tags:
 Publishing a GitHub release also triggers
 `.github/workflows/publish-packages.yml`, which publishes
 `@shroomgaze/muse-app` to GitHub Packages. That is separate from the
-public npm publish below.
+public npm publish below, and is another reason to create the GitHub
+release only after npm publishing succeeds: a staged/E409 npm failure
+can burn the version, and GitHub should not already have a tag, release,
+and Packages artifact for it.
 
 ## Preparing a release
 
-1. Make sure `main` contains everything meant for the release and
-   `npm test` passes fully offline.
+1. Make sure `main` contains everything meant for the release, the
+   working tree is clean, local `main` is not behind or diverged from
+   `origin/main`, and `npm test` passes fully offline.
 2. Bump the version in all five places:
 
    - `package.json`
@@ -63,7 +68,16 @@ public npm publish below.
    batch (bullet list, user-facing). A test enforces the entry
    exists; the dashboard shows entries between the old and new
    version after an update.
-4. Commit the bump + changelog, push, and create the GitHub release.
+4. Commit the bump + changelog and push. Wait for CI to pass on the
+   release commit before publishing anything.
+5. Inspect the package contents before publishing (`npm pack --dry-run`
+   for the root package and the built extension packages). The root
+   package includes `docs/` wholesale, so check for local/private files
+   that are gitignored but present on disk.
+6. Publish to npm `dev`, verify, and promote to `latest` (below).
+7. Only after npm `latest` is verified, create the tag and GitHub
+   release. Publishing that release triggers the GitHub Packages
+   workflow; verify it afterwards.
 
 ## Release notes format
 
@@ -82,8 +96,10 @@ public npm publish below.
 
 Publishing is done by the maintainer only, with the local
 `.tools/publish-npm.sh` helper (gitignored, not part of the public
-repo; it needs an interactive npm login / 2FA). Contributors never
-publish: changes land through pull requests, and the maintainer
+repo; it needs an interactive npm login / 2FA). Keep a private backup
+of that helper outside the repo; a fresh clone cannot recover it.
+Confirm npm account and 2FA readiness before starting. Contributors
+never publish: changes land through pull requests, and the maintainer
 cuts releases.
 
 ```sh
@@ -111,12 +127,19 @@ publish (publish fails with E409 "previously staged version" while
 five files, commit, push, and rerun. The script stops before
 publishing the remaining packages so versions never skew.
 
+If publishing stops partway or dist-tags skew, do not promote anything
+to `latest` and do not create the GitHub release. Record which packages
+and tags actually moved, fix the cause, and either finish the same
+version on `dev` for all four packages or burn it and start the next
+version. Never claim the release is live from a partial publish.
+
 ## After publishing
 
 - Verify all four packages on npm: `latest` and `dev` both show the
   released version (`npm view <pkg> dist-tags`).
 - Verify the GitHub release and tag exist and point at the release
-  commit.
+  commit, and that the GitHub Packages workflow published the same
+  version.
 - Smoke-check one install path end to end (for example the Pi or
   OpenCode update flow from the dashboard Connect page).
 - Report exactly what was published where; never claim a version is

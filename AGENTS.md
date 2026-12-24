@@ -29,6 +29,8 @@ notice intact wherever it appears.
 - **Secrets stay local.** Muse cookies/credentials never get printed,
   logged, committed, or sent anywhere. Never commit `.env`, tokens, or
   anything from the app data directory. Test fixtures use fake values.
+  Do not read or print `.env`, the app database, browser cookie stores, or
+  saved credentials merely to inspect the repo.
 - **No chat pile-up.** Chats must not accumulate on Muse web. Every
   created side chat is recorded in the session ledger before first use
   and deleted when it ends, expires, or is evicted. Auxiliary one-shot
@@ -56,7 +58,7 @@ node bin/muse-app.mjs --help          # CLI surface
 node bin/muse-app.mjs serve           # gateway + dashboard (default 127.0.0.1:18765)
 npm run build:extensions -- --clean   # standalone packages in .packages/
 npm run pack:extensions               # build + npm pack tarballs
-MUSE_APP_LIVE=1 node scripts/live-check.mjs   # opt-in live check, real account
+MUSE_APP_LIVE=1 node scripts/live-check.mjs   # real account; explicit owner go only
 ```
 
 CI (`.github/workflows/ci.yml`) runs on Linux, Node 22 and 24: syntax
@@ -68,8 +70,14 @@ test-only host dependency, not a runtime dependency.
 ## Working conventions
 
 - **Commit every completed change** as a logical, split commit (one
-  concern per commit). Treat commit messages and READMEs as
-  publish-public-ready.
+  concern per commit). Contributors commit on their fork/branch for a PR;
+  only the maintainer works directly on `main`. Treat commit messages and
+  READMEs as publish-public-ready.
+- **Do not touch real user configuration in tests.** Do not run the live
+  check or use a real Muse account, and do not install/update/uninstall
+  against real Pi/OpenCode/Antigravity configuration, without explicit go.
+  Use a temporary `HOME`, `MUSE_APP_DATA_DIR`, and ports where possible, and
+  delete test artifacts afterwards.
 - **Bump the version once per release, not per commit.** A version
   identifies a published artifact. See docs/RELEASING.md.
 - **Review pass after the work.** Re-read your own diff, check for
@@ -112,7 +120,7 @@ src/config.mjs          bootstrap/deployment config (env); behaviour
 src/dashboard.html      admin dashboard (single file, inline CSS/JS)
 src/integrations.mjs    local agent detect/install/update/uninstall
 src/install.mjs         install helpers shared by CLI and dashboard
-src/update.mjs          user-triggered update checks (local only)
+src/update.mjs          passive version checks, user-triggered updates
 extensions/pi/          native Pi provider
 extensions/opencode/    native OpenCode provider (V1 + V2 bridge)
 extensions/mcp/         MCP package entry
@@ -140,9 +148,11 @@ docs/ROADMAP.md         design rules and phase history
   only the selected child is highlighted. `/admin/keys` aliases to
   Connect.
 - **Install/update/uninstall actions are local-machine only** and
-  blocked for remote requests. Update checks are user-triggered;
-  there is no silent auto-update and no account/machine/usage data is
-  sent. Connect must not trust an arbitrarily old cached channel
+  blocked for remote requests. Passive npm version checks may run through
+  dashboard/status after the cache TTL, but installing is user-triggered;
+  there is no silent auto-update and the check sends no
+  account/machine/usage payload. `MUSE_APP_NO_UPDATE_CHECK=1` disables
+  passive checks. Connect must not trust an arbitrarily old cached channel
   version; it rechecks after the cache TTL.
 - **OpenCode plugin updates:** `opencode plugin add` no-ops when the
   plugin is already configured, and remove + re-add alone reuses the

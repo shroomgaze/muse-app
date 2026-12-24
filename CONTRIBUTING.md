@@ -27,13 +27,18 @@ node bin/muse-app.mjs --help
 To try it against a real Muse account:
 
 ```sh
-node bin/muse-app.mjs login   # or be signed in at muse.ai in your browser
+node bin/muse-app.mjs login   # saves the login; browser sign-in alone is not read
 node bin/muse-app.mjs ask "hello"
-MUSE_APP_LIVE=1 node scripts/live-check.mjs   # opt-in live acceptance check
+MUSE_APP_LIVE=1 node scripts/live-check.mjs   # real account; explicit go only
 ```
 
 Never commit cookies, tokens, `.env`, or anything from
-`~/.config/muse-app`. Test fixtures must use fake values only.
+`~/.config/muse-app`. Test fixtures must use fake values only. Do not read or
+print `.env`, the app database, browser cookie stores, or saved credentials
+merely to inspect the repo. Do not run the live check, use a real account, or
+install/update/uninstall against real Pi/OpenCode/Antigravity configuration
+in tests without explicit go; use a temporary `HOME`, `MUSE_APP_DATA_DIR`,
+and ports where possible, and delete test artifacts afterwards.
 
 ## Architecture map
 
@@ -93,9 +98,8 @@ docs/ROADMAP.md  design rules and phase history
    (a test enforces the entry exists; the dashboard shows entries
    between the old and new version after an update). See
    [docs/RELEASING.md](docs/RELEASING.md).
-5. Keep commits logical and split (one concern per commit), with
-   conventional prefixes: `feat:`, `fix:`, `refactor:`, `test:`,
-   `docs:`, `chore:`.
+5. Keep commits logical and split (one concern per commit), with plain
+   imperative subjects. No conventional-commit prefix is required.
 6. Open a pull request against `main`. CI must pass and a maintainer
    must approve before merge. `main` is protected: no direct pushes,
    no force pushes.
