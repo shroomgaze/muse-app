@@ -47,7 +47,7 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /Usage/); assert.match(body, /data:image\/webp/);
       assert.match(body, /API keys/);
       assert.equal(body.includes("super-secret-admin"), false);
-      assert.deepEqual([...body.matchAll(/https?:\/\/[^\s"'<>]+/g)].map((m) => m[0]), ["https://github.com/shroomgaze/muse-app", "https://github.com/sponsors/shroomgaze"], "only external dashboard links are Star and Sponsor; gateway URL stays runtime-provided");
+      assert.deepEqual([...body.matchAll(/https?:\/\/[^\s"'<>]+/g)].map((m) => m[0]), ["https://github.com/shroomgaze/muse-app/tree/main/extensions/pi", "https://github.com/shroomgaze/muse-app/tree/main/extensions/opencode", "https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity", "https://github.com/shroomgaze/muse-app", "https://github.com/sponsors/shroomgaze", "https://github.com/shroomgaze/muse-app/tree/main/extensions/pi", "https://github.com/shroomgaze/muse-app/tree/main/extensions/opencode", "https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity"], "only external dashboard links are the extension folders, Star and Sponsor; gateway URL stays runtime-provided");
       assert.match(body, /<span>☆<\/span>Star on GitHub/);
       assert.match(body, /<span>♥<\/span>Sponsor/);
       assert.match(body, /data-setup-step="welcome"/);
@@ -58,10 +58,10 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /async function loadRequests\(\)/);
       assert.match(body, /api\("\/admin\/requests\?limit="\+requestLimit\)/);
       assert.match(body, /Install to /);
-      assert.match(body, /muse-app install opencode/);
-      assert.match(body, /Or install manually in your terminal/);
-      assert.match(body, /class="setup-command-row"/);
-      assert.match(body, /aria-label="Copy OpenCode install command"/);
+      assert.equal(body.includes("Or install manually in your terminal"), false);
+      assert.match(body, /Pi extension on GitHub/);
+      assert.match(body, /OpenCode extension on GitHub/);
+      assert.match(body, /Antigravity extension on GitHub/);
       assert.match(body, /\/admin\/assets\/pi-logo\.svg/);
       assert.match(body, /data-agent-install="opencode"/);
       assert.match(body, /data-agent-badge="opencode"/);

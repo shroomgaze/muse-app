@@ -4,6 +4,10 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
+## 0.17.13 — 2026-12-24
+
+- Agent cards on Connect and in setup now link to the extension's folder on GitHub instead of showing the manual `muse-app install …` terminal command.
+
 ## 0.17.12 — 2026-12-24
 
 - Connect agent cards always show a "Check for updates" button when the integration can update in place; it flips to the black "Update to v…" button when an update exists, and "Refresh status" is now a visible bordered button instead of faint text.
