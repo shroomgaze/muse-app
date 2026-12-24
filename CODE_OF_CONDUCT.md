@@ -19,8 +19,9 @@ discussions, or any other project space.
 
 Maintainers may edit or remove comments, close issues/PRs, and ban
 contributors who violate this code, proportionate to the offence.
-Report problems privately via the repository's Security tab
-(Report a vulnerability) or to the maintainer directly.
+For a private report, use the repository's Security tab
+(Report a vulnerability) and clearly mark it as a conduct report, not a
+security vulnerability. Do not post private conduct reports in public issues.
 
 This is a condensed code of conduct in the spirit of the Contributor
 Covenant (https://www.contributor-covenant.org).

@@ -103,11 +103,13 @@ classified and validated before emission.
   slot per card; uninstall is the top-right trash icon behind a
   confirmation dialog; the footer link is "Manual install guide ↗"
   to the extension's folder on GitHub.
-- Install/update/uninstall and update checks are local-machine only
-  and user-triggered (`src/integrations.mjs`, `src/update.mjs`). No
-  silent auto-update; no account, machine, or usage data is sent.
-  Cached channel versions are rechecked after a TTL so a stale `@dev`
-  install cannot hide an update from a `latest` gateway.
+- Install/update/uninstall actions are local-machine only and
+  user-triggered (`src/integrations.mjs`, `src/update.mjs`). Passive npm
+  version checks may run through dashboard/status after the cache TTL;
+  installing remains user-triggered. No silent auto-update; the check sends
+  no account, machine, or usage payload. Cached channel versions are
+  rechecked after a TTL so a stale `@dev` install cannot hide an update from
+  a `latest` gateway. `MUSE_APP_NO_UPDATE_CHECK=1` disables passive checks.
 
 ### Pi (`extensions/pi`, `pi-muse-app`)
 
@@ -163,5 +165,5 @@ Four version-synced npm packages: `muse-app`, `pi-muse-app`,
   `POST /api/auth/check` returns `access_token`, `viewer_id`,
   `session_binding_id`, and `outcome`; `viewer_id` is the planned
   dedupe/fallback-label identifier if account identity work resumes.
-- The thinking-level choice is hidden in OpenBot-style harnesses
+- The thinking-level choice is hidden in harnesses that expose it
   (shown as auto only) because the level has no real impact.

@@ -18,8 +18,10 @@ Muse chat list.
 opencode plugin add opencode-muse-app
 ```
 
-Restart OpenCode if it is already running. Sign in at muse.ai in your
-browser (the cookie is detected), or run `muse-app login` once. State and
+Restart OpenCode if it is already running. Run `muse-app login` once first;
+being signed in at muse.ai in your browser is not enough by itself because
+the native provider reads the saved muse-app login, not your browser store.
+State and
 settings are shared with the gateway and CLI (`~/.config/muse-app`); use the
 same `MUSE_APP_DATA_DIR` for every frontend when overriding the default path.
 Select `muse-app/muse-spark-1.3` in OpenCode.

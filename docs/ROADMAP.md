@@ -1,21 +1,24 @@
 # Roadmap: one core, every harness
 
-This project is moving to a single shared core with thin per-harness
-frontends, so the same Muse connection works natively inside coding
-agents and as a standalone gateway for everything else.
+Historical design and phase record. The shared-core work below is complete;
+for the current implementation, read [ARCHITECTURE.md](ARCHITECTURE.md).
+The same Muse connection now works natively inside coding agents and as a
+standalone gateway for everything else.
 
-## Target layout
+## Current layout
 
 ```text
-src/core/          transport, envelope protocol, session lifecycle,
-                   ledger cleanup, attachments, quota
-src/gateway/       OpenAI-compatible HTTP API, accounts, admin, CLI
+src/core/              transport, envelope protocol, session lifecycle,
+                       ledger cleanup, attachments, quota
+src/                   gateway, dashboard, accounts, database, CLI support
+bin/muse-app.mjs       standalone CLI and gateway entry point
 
 extensions/pi/         native Pi provider (in-process, no server)
 extensions/opencode/   native OpenCode provider (in-process, no server)
-extensions/cli/        standalone CLI
+extensions/mcp/        standalone MCP server
+extensions/antigravity/ Antigravity MCP plugin bundle
 
-scripts/           per-package build and release checks
+scripts/               per-package build and release checks
 ```
 
 Each frontend is published as its own package with the core bundled in,
@@ -27,6 +30,8 @@ so users install only what their harness needs:
 | OpenCode | `opencode plugin add opencode-muse-app` | No |
 | Any OpenAI-compatible client | run the gateway (`muse-app`) | Yes, local |
 | Terminal | `muse-app ask` | No |
+| MCP client | `npx -y mcp-muse-app` | No |
+| Antigravity | install the bundle in `extensions/antigravity/` | No |
 
 The gateway remains the tier for multi-account pooling, API keys,
 request logs, and admin. Native extensions talk to Muse directly and
@@ -74,9 +79,11 @@ map one harness session to one Muse side chat.
 
 ## Status
 
-The gateway and CLI are usable today. All phases are done: contract
-fixtures in `fixtures/contract/`; transport, protocol, session manager,
-and completion engine in `src/core/` with no imports outside the core;
-Pi and OpenCode extensions in `extensions/` over the in-process engine.
- Package names above are reserved
-targets; until they are published, install from source.
+All phases are done: contract fixtures in `fixtures/contract/`; transport,
+protocol, session manager, and completion engine in `src/core/`; gateway and
+CLI over the shared engine; Pi, OpenCode, MCP, and Antigravity frontends in
+`extensions/`. The four npm packages (`muse-app`, `pi-muse-app`,
+`opencode-muse-app`, and `mcp-muse-app`) are published with synchronized
+versions. Current architecture and limits live in
+[ARCHITECTURE.md](ARCHITECTURE.md); release mechanics live in
+[RELEASING.md](RELEASING.md).

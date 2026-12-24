@@ -19,5 +19,5 @@ user's Muse personal agent (`ask_muse`).
    continuing one conversation across calls.
 3. `muse_quota`: check usage when asked or after an auth/quota failure.
 4. On auth failure, stop and tell the parent agent the user must run
-   `muse-app login` (or sign in at muse.ai in their browser).
+   `muse-app login`; browser sign-in alone is not detected by the MCP server.
 5. Return a crisp report so parent context stays lean.

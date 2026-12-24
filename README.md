@@ -55,9 +55,10 @@ muse-app ask "Say hello in one sentence"
 ```
 
 Check the gateway with `muse-app status` and stop it with `muse-app stop`.
-`muse-app serve` runs it in the foreground instead. Updates are user-triggered:
-`muse-app update --check` reports, `muse-app update` installs; the dashboard
-also shows a notice when a newer release is available.
+`muse-app serve` runs it in the foreground instead. Installing an update is
+user-triggered (`muse-app update`), but the dashboard/status may make a passive
+npm version check at most once an hour and show a notice when a newer release
+is available. Set `MUSE_APP_NO_UPDATE_CHECK=1` to disable those passive checks.
 
 ## Choose an integration
 
@@ -214,7 +215,7 @@ back, but every request runs on the same upstream agent.
   later, additional-token balances respected
 - Least-recently-used rotation with per-account weights
 - Cooldown for accounts that fail to connect, with fallthrough to the next
-- Admin responses never include cookies or tokens
+- Account and status responses never include Muse cookies or account tokens
 
 ### CLI
 
@@ -245,8 +246,10 @@ Firefox, Safari), read locally and never sent anywhere until validated with
 Muse. On an interactive terminal it can open `https://muse.ai/` for you
 to sign in, then import automatically, with a paste fallback.
 
-The cookie is saved in `~/.config/muse-app/muse-app.db` (mode `0600`) and
-detected automatically by every command. `muse-app logout` removes the saved
+The cookie is saved in `~/.config/muse-app/muse-app.db` (mode `0600` where
+the platform supports it), and that saved login is then detected
+automatically by every command; browser sign-in alone is not read outside
+the login/import step. `muse-app logout` removes the saved
 cookie; browser stores themselves are never modified. Add more accounts in the
 dashboard under Accounts → Add account.
 
@@ -315,25 +318,38 @@ each one.
 | `MUSE_APP_NO_ENV_FILE` | `0` | Set `1` to skip loading variables from `.env` |
 | `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable browser cookie import |
 | `MUSE_APP_NO_UPDATE_CHECK` | `0` | Set `1` to disable passive npm update checks |
-| `MUSE_APP_UPDATE_CHANNEL` | auto | Update channel: `latest` or `dev` (defaults to `dev` on dev prereleases) |
+| `MUSE_APP_UPDATE_CHANNEL` | auto | Update channel: `latest` or `dev`. Auto is `latest` for normal releases, including ones first published to `dev`; it is `dev` only for semver `-dev` prerelease builds |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
 
 ## Security notes
 
-- The gateway binds `127.0.0.1` by default. Before exposing it
-  (`--host 0.0.0.0`, LAN, tunnel), set an API key. The dashboard forces a
-  default-password change for remote binds, but that is not a substitute for
-  TLS or a trusted reverse proxy.
-- Your Muse cookie is a full account credential. It is stored only in the
-  data directory (mode `0600`), never returned by the admin API, and never
-  logged. Treat backups of the data directory as secrets.
+- The gateway binds `127.0.0.1` by default, but loopback is not
+  authentication. If no API key is configured, other local processes or users
+  may be able to call the gateway and use the connected Muse account. Set an
+  API key on shared machines and before exposing it (`--host 0.0.0.0`, LAN,
+  tunnel). The dashboard forces a default-password change for remote binds,
+  but that is not a substitute for TLS or a trusted reverse proxy.
+- Your Muse cookie is a full account credential. The saved copy lives in the
+  SQLite database in the data directory and is not returned by account/status
+  APIs or intentionally logged. Copies may also remain in your browser store,
+  a `MUSE_COOKIE` file or `.env`, or legacy JSON files left in place after
+  import; protect or delete those too. Treat the database, its `-wal`/`-shm`
+  files, and backups as secrets, and keep a custom or pre-existing data
+  directory private.
 - Stored API keys are SHA-256 hashes; secrets are shown once. Environment
-  keys are never written to disk.
+  keys are not copied into SQLite, but a `.env` file containing one is still a
+  secret on disk.
+- Review diagnostics, settings, and request exports before sharing them:
+  diagnostics can include the absolute database path and configuration,
+  settings exports reveal behavior settings, and request CSVs contain
+  operational metadata.
+- Attachments above the inline limit are uploaded to the Muse VM workspace
+  for that request; do not attach files you would not send to Muse.
 - Admin sessions use an HttpOnly, SameSite=Strict cookie, with `Secure` added
   over HTTPS. Passwords are scrypt-hashed, logins are throttled, and
   cookie-authenticated mutations reject cross-site requests.
-- Persisted thread-cache rows contain hashes and counts only, never raw
-  prompts or messages.
+- Persisted thread-cache metadata contains hashes, counts, and a generated
+  title (client + session id), never raw prompts or messages.
 
 ## Troubleshooting
 
@@ -377,26 +393,34 @@ To run from a source checkout:
 ```sh
 git clone https://github.com/shroomgaze/muse-app.git
 cd muse-app
-npm link
 npm test
+node bin/muse-app.mjs --help
 ```
 
-Architecture and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). One shared core
-(`src/core/`) with thin frontends: gateway and CLI, Pi and OpenCode in-process
-providers, and an Antigravity MCP plugin. Setup, design rules, and testing:
-[CONTRIBUTING.md](CONTRIBUTING.md).
+`npm link` is optional and replaces the global `muse-app` command with this
+checkout, so only use it when that is what you want.
+
+One shared core (`src/core/`) with thin frontends: gateway and CLI, Pi and
+OpenCode in-process providers, and an Antigravity MCP plugin.
+
+- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Historical roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Agent guidance: [AGENTS.md](AGENTS.md)
+- Releasing: [docs/RELEASING.md](docs/RELEASING.md)
+- Setup, design rules, and testing: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ### Dev channel
 
-Prereleases are published to npm under the `dev` dist-tag and never move
-`latest`:
+New normal versions are published to npm under the `dev` dist-tag first for
+verification, then the same version is promoted to `latest`. These are not
+semver prerelease versions, and publishing to `dev` does not move `latest`:
 
 ```sh
 npm install -g muse-app@dev
 ```
 
-Prerelease versions automatically check the `dev` tag; a stable install can
-opt in with `muse-app update --channel dev` or
+Installing `@dev` once does not by itself make future checks track `dev`.
+Opt in with `muse-app update --channel dev` or
 `MUSE_APP_UPDATE_CHANNEL=dev muse-app update`. The dashboard shows the update
 notice for the active channel. `--channel dev` also applies to
 `muse-app install pi` and `muse-app install opencode`; Antigravity installs
@@ -404,9 +428,10 @@ from GitHub `main` and runs `mcp-muse-app@latest`, and the `install mcp`
 snippet is channel-independent. Extension packages can be tested from the dev
 tag the same way, for example `pi install npm:pi-muse-app@dev`.
 
-To return from dev to stable, reinstall from `latest` explicitly:
-`npm install -g muse-app@latest`. `muse-app update` never downgrades, so it
-will not move a dev install back to stable on its own.
+After promotion, the version you tested on `dev` may also be `latest`. If a
+newer dev build is installed before promotion and you want stable immediately,
+reinstall from `latest` explicitly: `npm install -g muse-app@latest`. That can
+be a downgrade; `muse-app update` never downgrades on its own.
 
 ## Acknowledgements
 
