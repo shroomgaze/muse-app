@@ -512,7 +512,7 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
         </section>
       </div>
       <div class="card hidden" id="acct-saved-card" style="margin-top:14px">
-        <strong>Saved accounts</strong>
+        <div class="row spread"><strong>Saved accounts</strong><button class="ghost small" id="quota-btn-accounts">Refresh quota</button></div>
         <p class="hint" style="max-width:none">New accounts join the pool immediately; quota is checked in the background.</p>
         <div id="accounts-table"></div>
       </div>
@@ -1415,6 +1415,18 @@ $("settings-reset").onclick=async(e)=>{
   try{await busy(e.currentTarget,"Resetting…",()=>api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:patch})}));toast("Settings reset");loadSettings();}
   catch(err){toast(err.message,"err");}
 };
+async function refreshQuotaUi(e){
+  try{
+    const r=await busy(e.currentTarget,"Checking…",()=>api("/admin/api/accounts/quota",{method:"POST",body:"{}"}));
+    const rows=r.data||[], failed=rows.filter(x=>!x.ok);
+    await Promise.allSettled([loadOverview(),loadAccounts()]);
+    if(!rows.length)toast("No accounts to check.");
+    else if(failed.length)toast("Quota check failed: "+(failed[0].error||"unknown error"),"err");
+    else toast("Quota refreshed just now.");
+  }catch(err){toast(err.message,"err");}
+}
+$("quota-btn").onclick=refreshQuotaUi;
+$("quota-btn-accounts").onclick=refreshQuotaUi;
 $("update-check").onclick=async(e)=>{const b=e.currentTarget;b.disabled=true;const info=await refreshUpdateStatus(true);b.disabled=false;if(!info)toast("Could not check for updates.","err");else if(info.disabled)toast("Update checks are disabled.");else if(info.updateAvailable)toast("Update v"+info.latest+" available.");else if(info.error)toast("Update check failed: "+info.error,"err");else toast("muse-app is up to date (v"+info.current+").");};
 $("update-notice-open").onclick=()=>{switchView("settings");switchSettingsSection("backup",{focus:true});};
 $("update-install").onclick=async(e)=>{
