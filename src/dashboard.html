@@ -350,7 +350,7 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
 #setup-wizard{position:relative;min-height:100vh;min-height:100svh;padding:clamp(12px,2vw,28px);background:radial-gradient(ellipse at 50% 0%,rgba(79,140,255,.13),transparent 55%),var(--bg)}
 .setup-shell{width:min(100%,1440px);min-height:calc(100vh - 56px);min-height:calc(100svh - 56px);margin:0 auto}.setup-top{display:flex;align-items:center;justify-content:space-between;padding:8px 0}.setup-brand{display:flex;align-items:center;gap:9px;font-weight:650}.setup-brand img{width:clamp(28px,2.4vw,38px);height:clamp(28px,2.4vw,38px);object-fit:contain}
 .setup-content{width:min(100%,1080px);min-height:calc(100vh - 112px);min-height:calc(100svh - 112px);display:flex;flex-direction:column;margin:clamp(16px,3vh,44px) auto 24px}.setup-progress{display:flex;gap:8px;margin-bottom:clamp(20px,4vh,48px)}.setup-progress span{height:4px;flex:1;border-radius:99px;background:var(--border-strong)}.setup-progress span.active,.setup-progress span.done{background:var(--accent)}
-.setup-step{animation:enter 280ms var(--ease-out)}.setup-step h1{font-size:clamp(32px,4.2vw,64px);line-height:1.08;letter-spacing:-.04em;margin:8px 0 12px}.setup-copy{font-size:clamp(16px,1.3vw,21px);color:var(--muted);max-width:none;margin-bottom:28px}.setup-step[data-setup-step=account],.setup-step[data-setup-step=connect]{margin:clamp(24px,5vh,64px) 0 auto}.setup-step[data-setup-step=welcome]{position:absolute;z-index:1;left:50%;top:50%;width:min(calc(100% - 40px),1080px);max-height:calc(100svh - 48px);overflow:auto;margin:0;text-align:center;transform:translate(-50%,-50%);animation:welcome-enter 280ms var(--ease-out)}.setup-step[data-setup-step=welcome] .setup-hero{display:block;margin:0 auto clamp(16px,2.5vh,30px)}@keyframes welcome-enter{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}.setup-eyebrow{font-size:clamp(11px,.9vw,14px);color:var(--accent);font-weight:700;letter-spacing:.12em}.eyebrow{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.12em}.setup-hero{width:clamp(112px,15vh,200px);height:clamp(112px,15vh,200px);object-fit:contain;margin-bottom:24px}.setup-card{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:20px}.setup-import-card{text-align:center;padding:clamp(24px,4vh,48px) clamp(18px,3vw,42px)}.setup-import-card .setup-import-mascot{display:block;width:clamp(96px,12vh,144px);height:clamp(96px,12vh,144px);object-fit:contain;margin:0 auto 18px}.setup-import-card>strong{display:block;font-size:clamp(20px,2vw,28px);margin-bottom:10px}.setup-import-card>.hint{display:block;width:min(100%,620px);margin:0 auto 22px!important;text-align:center!important;font-size:clamp(15px,1.2vw,19px);line-height:1.55}.setup-import-card .setup-inline-code{display:inline;background:transparent;border:0;border-radius:0;padding:0;overflow-wrap:normal;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.95em;white-space:nowrap}.setup-import-card button{display:block;width:auto;min-width:0;margin:0 auto;padding:10px 18px;font-size:15px}.setup-import-card button.is-loading{position:relative;padding-left:38px}.setup-import-card button.is-loading::before{content:"";position:absolute;left:15px;top:50%;width:14px;height:14px;margin-top:-8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:setup-spin .7s linear infinite}.setup-import-card button.is-success{background:var(--ok);color:#07150f}.setup-import-card button.is-success::before{content:"✓";position:absolute;left:15px;top:50%;transform:translateY(-50%);font-weight:800}.setup-card code{display:block;background:var(--inset);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;font-size:12px}.setup-card .hint{margin:5px 0 14px}.setup-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}.setup-agent{min-width:0;display:flex;flex-direction:column;align-items:flex-start}.setup-agent-head{display:flex;align-items:center;gap:10px;min-height:36px}.setup-agent>.hint{min-height:2.8em}.setup-agent-logo{width:30px;height:30px;object-fit:contain;flex:none}.setup-agent-status{display:flex;align-items:center;gap:7px;min-height:18px;margin:0 0 12px;font-size:12px;color:var(--muted)}.setup-key-hint{max-width:none;font-size:13px}.setup-agent-status[data-state=checking]::before{content:"";width:12px;height:12px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:setup-spin .7s linear infinite}.setup-agent-status[data-state=ready]::before,.setup-agent-status[data-state=installed]::before{content:"✓";color:var(--ok);font-weight:700}.setup-agent-status[data-state=missing]::before,.setup-agent-status[data-state=unsafe]::before{content:"!";color:var(--warn);font-weight:700}.setup-agent-path{display:block;margin:-5px 0 12px;color:var(--faint);font-size:11px;overflow-wrap:anywhere}.setup-agent-install{width:100%;margin-top:auto}.setup-agent-head{width:100%}.agent-installed-badge{margin-left:auto;width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:50%;background:rgba(62,207,142,.16);color:var(--ok);font-size:13px;font-weight:800}.agent-installed-badge.hidden{display:none}.setup-agent-install.is-uninstall{background:transparent;color:var(--danger);border:1px solid rgba(242,109,125,.45)}.setup-agent-install.is-uninstall:hover:not([disabled]){background:rgba(242,109,125,.1)}.setup-agent-update{width:100%;margin-top:auto;margin-bottom:8px}.setup-agent-update.hidden{display:none}.setup-agent-update.is-check{background:transparent;color:var(--text);border:1px solid var(--border)}.setup-agent-update.is-check:hover:not([disabled]){border-color:var(--border-strong);background:var(--surface-2)}.setup-agent-update:not(.hidden)+.setup-agent-install{margin-top:0}.agent-installed-badge.is-outdated{background:rgba(232,179,75,.18);color:var(--warn)}.setup-agent-status[data-state=outdated]::before{content:"↑";color:var(--warn);font-weight:700}.setup-manual{display:block;width:100%;margin-top:13px;font-size:12px;color:var(--muted);text-align:center;text-decoration:none}.setup-manual:hover{color:var(--text);text-decoration:underline}.setup-card .hint{margin:5px 0 14px}.setup-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:22px}.setup-actions button:first-child{margin-right:auto}.setup-step button.primary{padding:10px 18px}.setup-step [disabled]{opacity:.45}@keyframes setup-spin{to{transform:rotate(360deg)}}@media(max-width:700px){.setup-options{grid-template-columns:1fr}.setup-content{margin-top:34px}.setup-actions{flex-wrap:wrap}.setup-actions button:first-child{margin-right:auto}}
+.setup-step{animation:enter 280ms var(--ease-out)}.setup-step h1{font-size:clamp(32px,4.2vw,64px);line-height:1.08;letter-spacing:-.04em;margin:8px 0 12px}.setup-copy{font-size:clamp(16px,1.3vw,21px);color:var(--muted);max-width:none;margin-bottom:28px}.setup-step[data-setup-step=account],.setup-step[data-setup-step=connect]{margin:clamp(24px,5vh,64px) 0 auto}.setup-step[data-setup-step=welcome]{position:absolute;z-index:1;left:50%;top:50%;width:min(calc(100% - 40px),1080px);max-height:calc(100svh - 48px);overflow:auto;margin:0;text-align:center;transform:translate(-50%,-50%);animation:welcome-enter 280ms var(--ease-out)}.setup-step[data-setup-step=welcome] .setup-hero{display:block;margin:0 auto clamp(16px,2.5vh,30px)}@keyframes welcome-enter{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}.setup-eyebrow{font-size:clamp(11px,.9vw,14px);color:var(--accent);font-weight:700;letter-spacing:.12em}.eyebrow{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.12em}.setup-hero{width:clamp(112px,15vh,200px);height:clamp(112px,15vh,200px);object-fit:contain;margin-bottom:24px}.setup-card{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:20px}.setup-import-card{text-align:center;padding:clamp(24px,4vh,48px) clamp(18px,3vw,42px)}.setup-import-card .setup-import-mascot{display:block;width:clamp(96px,12vh,144px);height:clamp(96px,12vh,144px);object-fit:contain;margin:0 auto 18px}.setup-import-card>strong{display:block;font-size:clamp(20px,2vw,28px);margin-bottom:10px}.setup-import-card>.hint{display:block;width:min(100%,620px);margin:0 auto 22px!important;text-align:center!important;font-size:clamp(15px,1.2vw,19px);line-height:1.55}.setup-import-card .setup-inline-code{display:inline;background:transparent;border:0;border-radius:0;padding:0;overflow-wrap:normal;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.95em;white-space:nowrap}.setup-import-card button{display:block;width:auto;min-width:0;margin:0 auto;padding:10px 18px;font-size:15px}.setup-import-card button.is-loading{position:relative;padding-left:38px}.setup-import-card button.is-loading::before{content:"";position:absolute;left:15px;top:50%;width:14px;height:14px;margin-top:-8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:setup-spin .7s linear infinite}.setup-import-card button.is-success{background:var(--ok);color:#07150f}.setup-import-card button.is-success::before{content:"✓";position:absolute;left:15px;top:50%;transform:translateY(-50%);font-weight:800}.setup-card code{display:block;background:var(--inset);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-wrap:anywhere;font-size:12px}.setup-card .hint{margin:5px 0 14px}.setup-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}.setup-agent{min-width:0;display:flex;flex-direction:column;align-items:flex-start}.setup-agent-head{display:flex;align-items:center;gap:10px;min-height:36px}.setup-agent>.hint{min-height:2.8em}.setup-agent-logo{width:30px;height:30px;object-fit:contain;flex:none}.setup-agent-status{display:flex;align-items:center;gap:7px;min-height:18px;margin:0 0 12px;font-size:12px;color:var(--muted)}.setup-key-hint{max-width:none;font-size:13px}.setup-agent-status[data-state=checking]::before{content:"";width:12px;height:12px;border:2px solid var(--border-strong);border-top-color:var(--accent);border-radius:50%;animation:setup-spin .7s linear infinite}.setup-agent-status[data-state=ready]::before,.setup-agent-status[data-state=installed]::before{content:"✓";color:var(--ok);font-weight:700}.setup-agent-status[data-state=missing]::before,.setup-agent-status[data-state=unsafe]::before{content:"!";color:var(--warn);font-weight:700}.setup-agent-path{display:block;margin:-5px 0 12px;color:var(--faint);font-size:11px;overflow-wrap:anywhere}.setup-agent-install{width:100%;margin-top:auto}.setup-agent-head{width:100%}.agent-installed-badge{margin-left:auto;width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:50%;background:rgba(62,207,142,.16);color:var(--ok);font-size:13px;font-weight:800}.agent-installed-badge.hidden{display:none}.setup-agent-update{width:100%;margin-top:auto}.setup-agent-update.hidden{display:none}.setup-agent-update.is-check{background:transparent;color:var(--text);border:1px solid var(--border)}.setup-agent-update.is-check:hover:not([disabled]){border-color:var(--border-strong);background:var(--surface-2)}.setup-agent-update:not(.hidden)+.setup-agent-install{margin-top:0}.agent-installed-badge.is-outdated{background:rgba(232,179,75,.18);color:var(--warn)}.setup-agent-status[data-state=outdated]::before{content:"↑";color:var(--warn);font-weight:700}.setup-manual{display:block;width:100%;margin-top:13px;font-size:12px;color:var(--muted);text-align:center;text-decoration:none}.setup-manual:hover{color:var(--text);text-decoration:underline}.setup-agent-head strong{margin-right:auto}.setup-agent-head .agent-installed-badge{margin-left:0}.agent-menu-wrap{position:relative;flex:none;margin-left:6px}.agent-menu-wrap.hidden{display:none}.agent-menu-btn{width:28px;height:28px}.agent-menu-btn svg{width:16px;height:16px}.agent-menu-pop{position:absolute;top:calc(100% + 6px);right:0;min-width:190px}.agent-menu-pop.hidden{display:none}.setup-card .hint{margin:5px 0 14px}.setup-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:22px}.setup-actions button:first-child{margin-right:auto}.setup-step button.primary{padding:10px 18px}.setup-step [disabled]{opacity:.45}@keyframes setup-spin{to{transform:rotate(360deg)}}@media(max-width:700px){.setup-options{grid-template-columns:1fr}.setup-content{margin-top:34px}.setup-actions{flex-wrap:wrap}.setup-actions button:first-child{margin-right:auto}}
 .row{flex-wrap:wrap}.row.spread{flex-wrap:nowrap}
 @media(max-width:780px){
   aside{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);border-right:0;border-bottom:1px solid var(--border)}
@@ -400,25 +400,25 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
         <p class="setup-copy">Choose an integration. You can configure more clients later from the dashboard.</p>
         <div class="setup-options">
           <article class="setup-card setup-agent" data-agent="pi">
-            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/pi-logo.svg" alt=""><strong>Pi</strong><span class="agent-installed-badge hidden" data-agent-badge="pi" title="Installed" aria-label="Installed">✓</span></div>
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/pi-logo.svg" alt=""><strong>Pi</strong><span class="agent-installed-badge hidden" data-agent-badge="pi" title="Installed" aria-label="Installed">✓</span><span class="agent-menu-wrap hidden" data-agent-menu="pi"><button class="icon-btn agent-menu-btn" data-agent-menu-btn="pi" aria-label="Pi actions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button><span class="account-menu agent-menu-pop hidden" role="menu"><button class="danger" data-agent-uninstall="pi" role="menuitem">Uninstall from Pi</button></span></span></div>
             <p class="hint">Install the native Pi provider.</p><p class="setup-agent-status" data-agent-status="pi" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="pi"></code>
             <button class="primary setup-agent-update hidden" data-agent-update="pi" disabled>Update</button>
             <button class="primary setup-agent-install" data-agent-install="pi" disabled>Checking…</button>
-            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/pi" target="_blank" rel="noopener noreferrer">Pi extension on GitHub ↗</a>
+            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/pi" target="_blank" rel="noopener noreferrer">Manual install guide ↗</a>
           </article>
           <article class="setup-card setup-agent" data-agent="opencode">
-            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/opencode-logo.svg" alt=""><strong>OpenCode</strong><span class="agent-installed-badge hidden" data-agent-badge="opencode" title="Installed" aria-label="Installed">✓</span></div>
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/opencode-logo.svg" alt=""><strong>OpenCode</strong><span class="agent-installed-badge hidden" data-agent-badge="opencode" title="Installed" aria-label="Installed">✓</span><span class="agent-menu-wrap hidden" data-agent-menu="opencode"><button class="icon-btn agent-menu-btn" data-agent-menu-btn="opencode" aria-label="OpenCode actions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button><span class="account-menu agent-menu-pop hidden" role="menu"><button class="danger" data-agent-uninstall="opencode" role="menuitem">Uninstall from OpenCode</button></span></span></div>
             <p class="hint">Install the native provider directly into OpenCode.</p><p class="setup-agent-status" data-agent-status="opencode" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="opencode"></code>
             <button class="primary setup-agent-update hidden" data-agent-update="opencode" disabled>Update</button>
             <button class="primary setup-agent-install" data-agent-install="opencode" disabled>Checking…</button>
-            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/opencode" target="_blank" rel="noopener noreferrer">OpenCode extension on GitHub ↗</a>
+            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/opencode" target="_blank" rel="noopener noreferrer">Manual install guide ↗</a>
           </article>
           <article class="setup-card setup-agent" data-agent="antigravity">
-            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/antigravity-logo.png" alt=""><strong>Antigravity</strong><span class="agent-installed-badge hidden" data-agent-badge="antigravity" title="Installed" aria-label="Installed">✓</span></div>
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/antigravity-logo.png" alt=""><strong>Antigravity</strong><span class="agent-installed-badge hidden" data-agent-badge="antigravity" title="Installed" aria-label="Installed">✓</span><span class="agent-menu-wrap hidden" data-agent-menu="antigravity"><button class="icon-btn agent-menu-btn" data-agent-menu-btn="antigravity" aria-label="Antigravity actions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button><span class="account-menu agent-menu-pop hidden" role="menu"><button class="danger" data-agent-uninstall="antigravity" role="menuitem">Uninstall from Antigravity</button></span></span></div>
             <p class="hint">Install the MCP plugin.</p><p class="setup-agent-status" data-agent-status="antigravity" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="antigravity"></code>
             <button class="primary setup-agent-update hidden" data-agent-update="antigravity" disabled>Update</button>
             <button class="primary setup-agent-install" data-agent-install="antigravity" disabled>Checking…</button>
-            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity" target="_blank" rel="noopener noreferrer">Antigravity extension on GitHub ↗</a>
+            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity" target="_blank" rel="noopener noreferrer">Manual install guide ↗</a>
           </article>
         </div>
         <p class="hint setup-key-hint">Need an API key for a remote client? Create one in Connect after setup. Local clients can use the gateway without a key unless you configured authentication.</p>
@@ -540,25 +540,25 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
         </div>
         <div class="setup-options">
           <article class="setup-card setup-agent" data-agent="pi">
-            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/pi-logo.svg" alt=""><strong>Pi</strong><span class="agent-installed-badge hidden" data-agent-badge="pi" title="Installed" aria-label="Installed">✓</span></div>
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/pi-logo.svg" alt=""><strong>Pi</strong><span class="agent-installed-badge hidden" data-agent-badge="pi" title="Installed" aria-label="Installed">✓</span><span class="agent-menu-wrap hidden" data-agent-menu="pi"><button class="icon-btn agent-menu-btn" data-agent-menu-btn="pi" aria-label="Pi actions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button><span class="account-menu agent-menu-pop hidden" role="menu"><button class="danger" data-agent-uninstall="pi" role="menuitem">Uninstall from Pi</button></span></span></div>
             <p class="hint">Install the native Pi provider.</p><p class="setup-agent-status" data-agent-status="pi" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="pi"></code>
             <button class="primary setup-agent-update hidden" data-agent-update="pi" disabled>Update</button>
             <button class="primary setup-agent-install" data-agent-install="pi" disabled>Checking…</button>
-            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/pi" target="_blank" rel="noopener noreferrer">Pi extension on GitHub ↗</a>
+            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/pi" target="_blank" rel="noopener noreferrer">Manual install guide ↗</a>
           </article>
           <article class="setup-card setup-agent" data-agent="opencode">
-            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/opencode-logo.svg" alt=""><strong>OpenCode</strong><span class="agent-installed-badge hidden" data-agent-badge="opencode" title="Installed" aria-label="Installed">✓</span></div>
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/opencode-logo.svg" alt=""><strong>OpenCode</strong><span class="agent-installed-badge hidden" data-agent-badge="opencode" title="Installed" aria-label="Installed">✓</span><span class="agent-menu-wrap hidden" data-agent-menu="opencode"><button class="icon-btn agent-menu-btn" data-agent-menu-btn="opencode" aria-label="OpenCode actions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button><span class="account-menu agent-menu-pop hidden" role="menu"><button class="danger" data-agent-uninstall="opencode" role="menuitem">Uninstall from OpenCode</button></span></span></div>
             <p class="hint">Install the native provider directly into OpenCode.</p><p class="setup-agent-status" data-agent-status="opencode" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="opencode"></code>
             <button class="primary setup-agent-update hidden" data-agent-update="opencode" disabled>Update</button>
             <button class="primary setup-agent-install" data-agent-install="opencode" disabled>Checking…</button>
-            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/opencode" target="_blank" rel="noopener noreferrer">OpenCode extension on GitHub ↗</a>
+            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/opencode" target="_blank" rel="noopener noreferrer">Manual install guide ↗</a>
           </article>
           <article class="setup-card setup-agent" data-agent="antigravity">
-            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/antigravity-logo.png" alt=""><strong>Antigravity</strong><span class="agent-installed-badge hidden" data-agent-badge="antigravity" title="Installed" aria-label="Installed">✓</span></div>
+            <div class="setup-agent-head"><img class="setup-agent-logo" src="/admin/assets/antigravity-logo.png" alt=""><strong>Antigravity</strong><span class="agent-installed-badge hidden" data-agent-badge="antigravity" title="Installed" aria-label="Installed">✓</span><span class="agent-menu-wrap hidden" data-agent-menu="antigravity"><button class="icon-btn agent-menu-btn" data-agent-menu-btn="antigravity" aria-label="Antigravity actions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button><span class="account-menu agent-menu-pop hidden" role="menu"><button class="danger" data-agent-uninstall="antigravity" role="menuitem">Uninstall from Antigravity</button></span></span></div>
             <p class="hint">Install the MCP plugin.</p><p class="setup-agent-status" data-agent-status="antigravity" data-state="checking" aria-live="polite">Checking this machine…</p><code class="setup-agent-path hidden" data-agent-path="antigravity"></code>
             <button class="primary setup-agent-update hidden" data-agent-update="antigravity" disabled>Update</button>
             <button class="primary setup-agent-install" data-agent-install="antigravity" disabled>Checking…</button>
-            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity" target="_blank" rel="noopener noreferrer">Antigravity extension on GitHub ↗</a>
+            <a class="setup-manual" href="https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity" target="_blank" rel="noopener noreferrer">Manual install guide ↗</a>
           </article>
         </div>
       </section>
@@ -727,9 +727,10 @@ $("connect-copy-url").onclick=()=>copyText($("connect-base-url").textContent,"Ba
 $("connect-copy-model").onclick=()=>copyText($("connect-model").textContent,"Model");
 $("connect-refresh").onclick=()=>refreshIntegrationChecks(true);
 async function refreshIntegrationChecks(force=false){
-  const statuses=[...document.querySelectorAll("[data-agent-status]")], paths=[...document.querySelectorAll("[data-agent-path]")], buttons=[...document.querySelectorAll("[data-agent-install]")], badges=[...document.querySelectorAll("[data-agent-badge]")], updateButtons=[...document.querySelectorAll("[data-agent-update]")];
+  const statuses=[...document.querySelectorAll("[data-agent-status]")], paths=[...document.querySelectorAll("[data-agent-path]")], buttons=[...document.querySelectorAll("[data-agent-install]")], badges=[...document.querySelectorAll("[data-agent-badge]")], updateButtons=[...document.querySelectorAll("[data-agent-update]")], menus=[...document.querySelectorAll("[data-agent-menu]")], uninstallButtons=[...document.querySelectorAll("[data-agent-uninstall]")];
   for(const status of statuses){status.dataset.state="checking";status.textContent="Checking this machine…";}
-  for(const button of buttons){button.disabled=true;button.textContent="Checking…";delete button.dataset.retry;delete button.dataset.mode;button.classList.remove("is-uninstall");}
+  for(const button of buttons){button.disabled=true;button.textContent="Checking…";delete button.dataset.retry;delete button.dataset.mode;button.classList.remove("hidden");}
+  for(const menu of menus){menu.classList.add("hidden");closeAgentMenu(menu);}
   for(const badge of badges)badge.classList.add("hidden");
   for(const button of updateButtons){button.disabled=true;button.classList.add("hidden");}
   try{
@@ -751,18 +752,26 @@ async function refreshIntegrationChecks(force=false){
     for(const button of buttons){
       const agent=agents.get(button.dataset.agentInstall); if(!agent)continue;
       const state=!agent.found?"missing":!agent.safe?"unsafe":agent.installed?"installed":"ready";
-      button.disabled=state!=="ready"&&state!=="installed";
-      button.dataset.mode=state==="installed"?"uninstall":"install";
-      button.classList.toggle("is-uninstall",state==="installed");
-      button.textContent=state==="installed"?`Uninstall from ${agent.id==="pi"?"Pi":agent.id==="opencode"?"OpenCode":"Antigravity"}`:state==="ready"?`Install to ${agent.id==="pi"?"Pi":agent.id==="opencode"?"OpenCode":"Antigravity"}`:"Unavailable";
+      const label=agent.id==="pi"?"Pi":agent.id==="opencode"?"OpenCode":"Antigravity";
+      const showUpdate=Boolean(agent.updateAvailable||agent.canUpdate);
+      // One main button per card: Install, Check/Update, or a disabled
+      // Installed placeholder when the copy cannot update in place.
+      // Uninstall lives in the kebab menu so cards stay aligned.
+      button.disabled=state!=="ready";
+      button.dataset.mode=state==="installed"?"installed":"install";
+      button.classList.toggle("hidden",state==="installed"&&showUpdate);
+      button.textContent=state==="installed"?"Installed":state==="ready"?`Install to ${label}`:"Unavailable";
+      for(const menu of menus.filter(item=>item.dataset.agentMenu===agent.id))menu.classList.toggle("hidden",!agent.installed);
+      for(const item of uninstallButtons.filter(item=>item.dataset.agentUninstall===agent.id)){item.disabled=false;item.textContent=`Uninstall from ${label}`;}
       for(const badge of badges.filter(item=>item.dataset.agentBadge===agent.id)){badge.classList.toggle("hidden",!agent.installed);badge.classList.toggle("is-outdated",Boolean(agent.updateAvailable));badge.textContent=agent.updateAvailable?"↑":"✓";badge.title=agent.updateAvailable?`Update available: v${agent.latestVersion}`:"Installed";badge.setAttribute("aria-label",badge.title);}
-      for(const item of updateButtons.filter(item=>item.dataset.agentUpdate===agent.id)){const show=agent.updateAvailable||agent.canUpdate;item.classList.toggle("hidden",!show);item.disabled=!show;item.dataset.mode=agent.updateAvailable?"update":"check";item.classList.toggle("is-check",!agent.updateAvailable);item.textContent=agent.updateAvailable?`Update to v${agent.latestVersion}`:"Check for updates";}
+      for(const item of updateButtons.filter(item=>item.dataset.agentUpdate===agent.id)){const show=showUpdate;item.classList.toggle("hidden",!show);item.disabled=!show;item.dataset.mode=agent.updateAvailable?"update":"check";item.classList.toggle("is-check",!agent.updateAvailable);item.textContent=agent.updateAvailable?`Update to v${agent.latestVersion}`:"Check for updates";}
     }
     return agents;
   }catch(error){
     const timedOut=error.name==="TimeoutError"||error.name==="AbortError"||error.message==="Agent check timed out. Try again.";
     for(const status of statuses){status.dataset.state="missing";status.textContent=timedOut?"Agent check timed out. Try again.":"Could not check this machine";}
-    for(const button of buttons){button.disabled=false;button.textContent="Retry check";button.dataset.retry="1";delete button.dataset.mode;button.classList.remove("is-uninstall");}
+    for(const button of buttons){button.disabled=false;button.textContent="Retry check";button.dataset.retry="1";delete button.dataset.mode;button.classList.remove("hidden");}
+    for(const menu of menus){menu.classList.add("hidden");closeAgentMenu(menu);}
     for(const badge of badges)badge.classList.add("hidden");
     for(const button of updateButtons){button.disabled=true;button.classList.add("hidden");}
     toast(timedOut?"Agent check timed out":"Agent check failed: "+error.message,"err");
@@ -780,7 +789,7 @@ document.querySelectorAll("[data-agent-update]").forEach(button=>button.onclick=
   }
   const agentButtons=[...document.querySelectorAll(`[data-agent-update="${id}"]`)], agentStatuses=[...document.querySelectorAll(`[data-agent-status="${id}"]`)];
   for(const item of agentButtons){item.disabled=true;item.textContent="Updating…";}
-  for(const item of document.querySelectorAll(`[data-agent-install="${id}"]`))item.disabled=true;
+  for(const item of document.querySelectorAll(`[data-agent-install="${id}"],[data-agent-uninstall="${id}"],[data-agent-menu-btn="${id}"]`))item.disabled=true;
   for(const status of agentStatuses){status.dataset.state="checking";status.textContent="Updating integration…";}
   try{
     const result=await api(`/admin/api/integrations/${encodeURIComponent(id)}/update`,{method:"POST"});
@@ -789,41 +798,51 @@ document.querySelectorAll("[data-agent-update]").forEach(button=>button.onclick=
   }catch(error){
     for(const status of agentStatuses){status.dataset.state="unsafe";status.textContent=error.message;}
     for(const item of agentButtons){item.disabled=false;item.classList.remove("hidden");item.textContent="Retry update";}
-    for(const item of document.querySelectorAll(`[data-agent-install="${id}"]`))item.disabled=false;
+    for(const item of document.querySelectorAll(`[data-agent-uninstall="${id}"],[data-agent-menu-btn="${id}"]`))item.disabled=false;
   }
 });
 document.querySelectorAll("[data-agent-install]").forEach(button=>button.onclick=async()=>{
   if(button.dataset.retry==="1"){await refreshIntegrationChecks();return;}
+  if(button.dataset.mode!=="install")return;
   const id=button.dataset.agentInstall;
-  if(button.dataset.mode==="uninstall"){
-    const label=id==="pi"?"Pi":id==="opencode"?"OpenCode":"Antigravity";
-    if(!await confirmAction(`Uninstall ${label} integration?`,`This removes the Muse integration from ${label}. Restart ${label} to apply the change. The Muse account remains saved in muse-app.`,"Uninstall"))return;
-    const agentButtons=[...document.querySelectorAll(`[data-agent-install="${id}"]`)], agentStatuses=[...document.querySelectorAll(`[data-agent-status="${id}"]`)];
-    for(const item of agentButtons){item.disabled=true;item.textContent="Removing…";}
-    for(const status of agentStatuses){status.dataset.state="checking";status.textContent="Removing integration…";}
-    try{
-      const result=await api(`/admin/api/integrations/${encodeURIComponent(id)}/uninstall`,{method:"POST"});
-      toast(result.message||`${label} uninstalled`);
-      await refreshIntegrationChecks();
-    }catch(error){
-      for(const status of agentStatuses){status.dataset.state="unsafe";status.textContent=error.message;}
-      for(const item of agentButtons){item.disabled=false;item.textContent="Retry uninstall";item.dataset.mode="uninstall";item.classList.add("is-uninstall");}
-    }
-    return;
-  }
   const agentButtons=[...document.querySelectorAll(`[data-agent-install="${id}"]`)], agentStatuses=[...document.querySelectorAll(`[data-agent-status="${id}"]`)];
   for(const item of agentButtons){item.disabled=true;item.textContent="Installing…";delete item.dataset.retry;}
   for(const status of agentStatuses){status.dataset.state="checking";status.textContent="Installing integration…";}
   try{
     const result=await api(`/admin/api/integrations/${encodeURIComponent(id)}/install`,{method:"POST"});
     for(const status of agentStatuses){status.dataset.state="installed";status.textContent="Installed. Restart the agent to load Muse.";}
-    for(const item of agentButtons){item.disabled=true;item.textContent="Uninstall";item.dataset.mode="uninstall";item.classList.add("is-uninstall");}
+    for(const item of agentButtons){item.disabled=true;item.textContent="Installed";item.dataset.mode="installed";}
     for(const badge of document.querySelectorAll(`[data-agent-badge="${id}"]`))badge.classList.remove("hidden");
+    for(const menu of document.querySelectorAll(`[data-agent-menu="${id}"]`))menu.classList.remove("hidden");
     toast(result.message||`${id} installed`);
     await refreshIntegrationChecks();
   }catch(error){
     for(const status of agentStatuses){status.dataset.state="unsafe";status.textContent=error.message;}
     for(const item of agentButtons){item.disabled=false;item.textContent="Retry install";}
+  }
+});
+function closeAgentMenu(menu){menu.querySelector(".agent-menu-pop")?.classList.add("hidden");menu.querySelector("[data-agent-menu-btn]")?.setAttribute("aria-expanded","false");}
+function closeAgentMenus(except){document.querySelectorAll("[data-agent-menu]").forEach(menu=>{if(menu!==except)closeAgentMenu(menu);});}
+document.querySelectorAll("[data-agent-menu-btn]").forEach(btn=>btn.onclick=e=>{e.stopPropagation();const menu=btn.closest("[data-agent-menu]"),pop=menu.querySelector(".agent-menu-pop"),open=pop.classList.contains("hidden");closeAgentMenus(menu);pop.classList.toggle("hidden",!open);btn.setAttribute("aria-expanded",String(open));});
+document.addEventListener("click",e=>{if(!e.target.closest("[data-agent-menu]"))closeAgentMenus();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeAgentMenus();});
+document.querySelectorAll("[data-agent-uninstall]").forEach(button=>button.onclick=async()=>{
+  const id=button.dataset.agentUninstall;
+  const label=id==="pi"?"Pi":id==="opencode"?"OpenCode":"Antigravity";
+  closeAgentMenus();
+  if(!await confirmAction(`Uninstall ${label} integration?`,`This removes the Muse integration from ${label}. Restart ${label} to apply the change. The Muse account remains saved in muse-app.`,"Uninstall"))return;
+  const agentButtons=[...document.querySelectorAll(`[data-agent-uninstall="${id}"]`)], agentStatuses=[...document.querySelectorAll(`[data-agent-status="${id}"]`)];
+  for(const item of agentButtons){item.disabled=true;item.textContent="Removing…";}
+  for(const item of document.querySelectorAll(`[data-agent-menu-btn="${id}"],[data-agent-update="${id}"]`))item.disabled=true;
+  for(const status of agentStatuses){status.dataset.state="checking";status.textContent="Removing integration…";}
+  try{
+    const result=await api(`/admin/api/integrations/${encodeURIComponent(id)}/uninstall`,{method:"POST"});
+    toast(result.message||`${label} uninstalled`);
+    await refreshIntegrationChecks();
+  }catch(error){
+    for(const status of agentStatuses){status.dataset.state="unsafe";status.textContent=error.message;}
+    for(const item of agentButtons){item.disabled=false;item.textContent="Retry uninstall";}
+    for(const item of document.querySelectorAll(`[data-agent-menu-btn="${id}"],[data-agent-update="${id}"]`))item.disabled=false;
   }
 });
 $("setup-import").onclick=async(e)=>{
