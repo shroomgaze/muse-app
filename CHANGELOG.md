@@ -6,7 +6,7 @@ after a successful update.
 
 ## 0.17.14 — 2026-12-24
 
-- Agent cards now show one main button (Install, Check for updates, or Update) so cards stay aligned whether one, two, or all three integrations are installed; Uninstall moved into a … menu at the top-right of each installed card.
+- Agent cards now show one main button (Install, Check for updates, or Update) so cards stay aligned whether one, two, or all three integrations are installed; Uninstall is now a trash icon at the top-right of each installed card.
 - The GitHub link under each agent card now reads "Manual install guide" instead of naming the extension folder.
 
 ## 0.17.13 — 2026-12-24

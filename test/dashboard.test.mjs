@@ -66,7 +66,8 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /data-agent-badge="opencode"/);
       assert.match(body, /data-agent-badge="pi"/);
       assert.match(body, /data-agent-badge="antigravity"/);
-      assert.match(body, /data-agent-menu-btn="pi"/);
+      assert.match(body, /agent-uninstall-btn/);
+      assert.equal(body.includes("agent-menu"), false);
       assert.match(body, /data-agent-uninstall="pi"/);
       assert.match(body, /Uninstall from Pi/);
       assert.match(body, /data-agent-status="antigravity"/);
