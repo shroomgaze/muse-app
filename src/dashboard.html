@@ -80,7 +80,14 @@ aside .foot button{display:flex;align-items:center;gap:8px;width:100%;text-align
 aside .foot button svg{width:16px;height:16px;color:var(--faint)}
 @media(hover:hover) and (pointer:fine){aside .foot button:hover{background:var(--inset);color:var(--text)}}
 aside .foot{margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--muted)}
-.support-check{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:14px;font-weight:500;text-align:left;cursor:pointer}.support-check span{width:16px;flex:none;text-align:center}.support-check:hover{background:var(--inset);color:var(--text)}.support-check:disabled{opacity:.6;cursor:wait}
+.support-check{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:14px;font-weight:500;text-align:left;cursor:pointer;transition:background 200ms ease,color 200ms ease}.support-check .uc-icon{width:16px;flex:none;text-align:center}.support-check .uc-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.support-check:hover{background:var(--inset);color:var(--text)}.support-check:disabled{cursor:wait}
+.support-check.is-checking{color:var(--text);background:var(--inset)}.support-check.is-checking .uc-icon{display:inline-block;animation:uc-spin .8s linear infinite}
+.support-check.is-ok{color:var(--ok);background:rgba(62,207,142,.1);animation:uc-pop 320ms var(--ease-out)}
+.support-check.is-available{color:var(--warn);background:rgba(232,179,75,.12);animation:uc-pop 320ms var(--ease-out)}
+.support-check.is-error{color:var(--danger);background:rgba(242,109,125,.1);animation:uc-shake 360ms ease}
+@keyframes uc-spin{to{transform:rotate(360deg)}}
+@keyframes uc-pop{0%{transform:scale(.97)}55%{transform:scale(1.02)}100%{transform:scale(1)}}
+@keyframes uc-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}55%{transform:translateX(3px)}80%{transform:translateX(-2px)}}
 .support-links{display:grid;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:8px}
 #logout-btn{margin-top:0}
 .support-links a{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:14px;font-weight:500;white-space:nowrap}
@@ -439,7 +446,7 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
     </nav>
     <div class="foot">
       <div id="update-notice" class="update-notice hidden" role="status"><span>Update <strong id="update-notice-version"></strong> available</span><button type="button" class="ghost small" id="update-notice-open">Review</button></div>
-      <button type="button" id="update-check" class="support-check"><span>↻</span>Check for updates</button>
+      <button type="button" id="update-check" class="support-check" aria-live="polite"><span class="uc-icon" aria-hidden="true">↻</span><span class="uc-label">Check for updates</span></button>
       <div class="support-links"><a href="https://github.com/shroomgaze/muse-app" target="_blank" rel="noopener noreferrer"><span>☆</span>Star on GitHub</a><a href="https://github.com/sponsors/shroomgaze" target="_blank" rel="noopener noreferrer"><span>♥</span>Sponsor</a></div>
       <button id="logout-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>Sign out</span></button>
     </div>
@@ -1427,7 +1434,29 @@ async function refreshQuotaUi(e){
 }
 $("quota-btn").onclick=refreshQuotaUi;
 $("quota-btn-accounts").onclick=refreshQuotaUi;
-$("update-check").onclick=async(e)=>{const b=e.currentTarget;b.disabled=true;const info=await refreshUpdateStatus(true);b.disabled=false;if(!info)toast("Could not check for updates.","err");else if(info.disabled)toast("Update checks are disabled.");else if(info.updateAvailable)toast("Update v"+info.latest+" available.");else if(info.error)toast("Update check failed: "+info.error,"err");else toast("muse-app is up to date (v"+info.current+").");};
+let updateCheckTimer;
+function setUpdateCheckState(icon,label,state,holdMs,title){
+  const b=$("update-check");
+  clearTimeout(updateCheckTimer);
+  b.classList.remove("is-checking","is-ok","is-available","is-error");
+  if(state)b.classList.add(state);
+  b.querySelector(".uc-icon").textContent=icon;
+  b.querySelector(".uc-label").textContent=label;
+  b.title=title||"";
+  if(holdMs)updateCheckTimer=setTimeout(()=>setUpdateCheckState("↻","Check for updates","",0,""),holdMs);
+}
+$("update-check").onclick=async(e)=>{
+  const b=e.currentTarget;
+  b.disabled=true;
+  setUpdateCheckState("↻","Checking…","is-checking",0,"");
+  const info=await refreshUpdateStatus(true);
+  b.disabled=false;
+  if(!info)setUpdateCheckState("!","Check failed","is-error",6000,"Could not check for updates.");
+  else if(info.disabled)setUpdateCheckState("–","Checks disabled","is-error",4000,"Update checks are disabled.");
+  else if(info.updateAvailable)setUpdateCheckState("↑","Update v"+info.latest+" available","is-available",6000,"Update v"+info.latest+" available — review it above.");
+  else if(info.error)setUpdateCheckState("!","Check failed","is-error",6000,"Update check failed: "+info.error);
+  else setUpdateCheckState("✓","Up to date · v"+info.current,"is-ok",4000,"muse-app is up to date (v"+info.current+").");
+};
 $("update-notice-open").onclick=()=>{switchView("settings");switchSettingsSection("backup",{focus:true});};
 $("update-install").onclick=async(e)=>{
   const info=updateInfo; if(!info?.updateAvailable)return;
