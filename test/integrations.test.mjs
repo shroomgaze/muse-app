@@ -167,6 +167,17 @@ test("integration checks report installed versions and update availability", asy
   assert.deepEqual(calls, [{ command: "pi", args: ["install", "npm:pi-muse-app@dev"] }]);
   assert.equal(result.fromVersion, "0.17.0");
   assert.equal(result.channel, "dev");
+  // OpenCode update removes the configured entry before re-adding:
+  // `plugin add` alone no-ops on an already-configured plugin and the
+  // cached build never refreshes.
+  calls.length = 0;
+  const ocResult = await updateIntegration("opencode", { env, cwd: dir, spawnFn, log: () => {} });
+  assert.deepEqual(calls, [
+    { command: "opencode", args: ["plugin", "remove", "opencode-muse-app@dev"] },
+    { command: "opencode", args: ["plugin", "add", "opencode-muse-app@dev"] },
+  ]);
+  assert.equal(ocResult.fromVersion, "0.16.4");
+  assert.equal(ocResult.channel, "dev");
 });
 
 test("integration API lists local agents and blocks remote install attempts", async () => {

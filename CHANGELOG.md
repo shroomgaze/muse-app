@@ -4,7 +4,11 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
-## 0.17.10
+## 0.17.11 — 2026-12-24
+
+- Updating the OpenCode integration from Connect actually updates now: the plugin entry is removed and re-added, because `opencode plugin add` alone no-ops on an already-configured plugin and the cached build never refreshed (the card kept offering the same update after a "successful" click).
+
+## 0.17.10 — 2026-12-24
 
 - Connect agent cards no longer trust an arbitrarily old cached channel version: a normal Connect load rechecks once the cache passes its TTL, so an extension installed as `@dev` stops hiding its update behind a stale `dev` version while the gateway sits on `latest`.
 

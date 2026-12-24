@@ -326,6 +326,18 @@ export async function updateIntegration(name, opts = {}) {
   // Update on the channel the copy already tracks; only a copy with no
   // dist-tag of its own follows the gateway channel.
   const channel = opts.channel ?? integration.installChannel ?? resolveUpdateChannel({ env: opts.env ?? process.env });
+  if (name === "opencode" && integration.installKind === "npm") {
+    // `opencode plugin add` no-ops when the plugin is already configured
+    // ("already configured", exit 0, cached build untouched), and
+    // `opencode plugin update` currently fails its own inspect step, so
+    // an update has to remove the configured entry first, then re-add it
+    // to fetch the channel build fresh.
+    const env = opts.env ?? process.env;
+    const sources = opencodeSources(opts.home ?? homeOf(env), env).filter((source) => source !== "legacy-provider-config");
+    for (const source of sources) {
+      await runPackageCommand("opencode", ["plugin", "remove", source], { spawnFn: opts.spawnFn, cwd: opts.cwd });
+    }
+  }
   await installIntegration(name, { ...opts, channel });
   return { updated: true, id: name, channel, fromVersion: integration.installedVersion };
 }
