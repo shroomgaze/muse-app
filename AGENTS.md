@@ -1,0 +1,200 @@
+# AGENTS.md
+
+Guidance for AI coding agents (and humans) working in this repo.
+Read this first, then [CONTRIBUTING.md](CONTRIBUTING.md) for the human
+contribution flow, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how
+the system fits together, and [docs/RELEASING.md](docs/RELEASING.md)
+before touching versions or publishing.
+
+## What this is
+
+muse-app exposes the owner's Muse web agent through several frontends
+over one shared core:
+
+- OpenAI-compatible gateway (Chat Completions + Responses) and CLI
+- Native Pi provider (`pi-muse-app`)
+- Native OpenCode provider (`opencode-muse-app`, V1 and V2)
+- Antigravity MCP plugin bundle (`agy-muse-app`) and MCP package
+  (`mcp-muse-app`)
+- Admin dashboard served by the gateway
+
+It is an unofficial project, not affiliated with Muse. Keep that
+notice intact wherever it appears.
+
+## Ground rules
+
+- **Zero runtime dependencies.** Node.js >= 22, plain ESM (`.mjs`).
+  Do not add dependencies; use `node:` builtins (state is SQLite via
+  built-in `node:sqlite`).
+- **Secrets stay local.** Muse cookies/credentials never get printed,
+  logged, committed, or sent anywhere. Never commit `.env`, tokens, or
+  anything from the app data directory. Test fixtures use fake values.
+- **No chat pile-up.** Chats must not accumulate on Muse web. Every
+  created side chat is recorded in the session ledger before first use
+  and deleted when it ends, expires, or is evicted. Auxiliary one-shot
+  calls are ephemeral. True incognito is not required; not growing the
+  chat list is, without trading off safety or result quality.
+- **Core boundary.** `src/core/` imports only `node:` builtins and
+  sibling core modules (enforced by `test/core-boundary.test.mjs`).
+  No config or frontend code in the core, and no paths of its own:
+  frontends inject options and state locations (the runtime session
+  ledger is `DbSessionLedger` in `src/db-ledger.mjs`, over SQLite).
+- **Harness-agnostic.** Prefer solutions that work across Pi,
+  OpenCode, Antigravity, and plain HTTP clients over harness-specific
+  hacks.
+- **Owner gates.** Never push, tag, release, or publish without the
+  owner's explicit go for that action. Never post social/launch
+  content; drafts only, the owner publishes. If you are not the
+  owner (no write access), work on a fork/branch and open a pull
+  request instead — never push to `main` directly.
+
+## Commands
+
+```sh
+npm test                              # full offline suite, no account needed
+node bin/muse-app.mjs --help          # CLI surface
+node bin/muse-app.mjs serve           # gateway + dashboard (default 127.0.0.1:18765)
+npm run build:extensions -- --clean   # standalone packages in .packages/
+npm run pack:extensions               # build + npm pack tarballs
+MUSE_APP_LIVE=1 node scripts/live-check.mjs   # opt-in live check, real account
+```
+
+CI (`.github/workflows/ci.yml`) runs on Linux, Node 22 and 24: syntax
+check, manifest validation, tests, extension packaging. It installs
+`@earendil-works/pi-ai@1.11.0` with `--no-save --ignore-scripts`
+because the Pi extension tests need that host package; that is a
+test-only host dependency, not a runtime dependency.
+
+## Working conventions
+
+- **Commit every completed change** as a logical, split commit (one
+  concern per commit). Treat commit messages and READMEs as
+  publish-public-ready.
+- **Bump the version once per release, not per commit.** A version
+  identifies a published artifact. See docs/RELEASING.md.
+- **Review pass after the work.** Re-read your own diff, check for
+  leftover instances of anything you renamed or reformatted, and run
+  the full test suite before reporting done.
+- **Verify UI changes visually.** For dashboard changes, run the
+  gateway against a throwaway data dir
+  (`MUSE_APP_DATA_DIR=/tmp/... node bin/muse-app.mjs serve --port N`)
+  and screenshot the actual rendered page. Do not claim a visual fix
+  works from code reading alone, and do not blame caching without
+  checking. Delete temp data dirs, screenshots, and helper scripts
+  after verification.
+- **Tests are offline.** New behaviour needs tests that pass without a
+  Muse account or network. Protocol behaviour changes belong in
+  `fixtures/contract/*.json` so every frontend inherits them.
+- **Docs are part of the change.** Update the README (root or the
+  extension's) when behaviour changes. In README/release content use
+  bullet-point lists, not `·`-separated inline lists.
+- **No third-party project mentions** in code or commit messages,
+  including history. Public credit, if any, belongs in the README
+  Acknowledgements section only.
+- Small, obvious bug fixes can be verified and reported directly.
+  Non-trivial features and UI changes: plan first (files, tradeoffs,
+  verification), wait for the owner's go, then execute end to end.
+
+## Where things live
+
+```text
+bin/muse-app.mjs        CLI entry (login, ask, serve, mcp, quota, keys,
+                        install, update, status; see --help)
+src/core/               transport, envelope protocol, session manager,
+                        completion engine, ledger, attachments, quota
+src/engine.mjs          in-process engine shared by native frontends
+src/gateway.mjs         OpenAI-compatible HTTP gateway over the core
+src/responses.mjs       Responses API adapter
+src/mcp.mjs             MCP stdio server (ask_muse, muse_quota)
+src/db.mjs              SQLite state: settings, accounts, keys, admin
+src/config.mjs          bootstrap/deployment config (env); behaviour
+                        settings live in SQLite, not env
+src/dashboard.html      admin dashboard (single file, inline CSS/JS)
+src/integrations.mjs    local agent detect/install/update/uninstall
+src/install.mjs         install helpers shared by CLI and dashboard
+src/update.mjs          user-triggered update checks (local only)
+extensions/pi/          native Pi provider
+extensions/opencode/    native OpenCode provider (V1 + V2 bridge)
+extensions/mcp/         MCP package entry
+extensions/antigravity/ Antigravity plugin bundle over the MCP server
+scripts/                extension package builder, closure tracer,
+                        live check
+fixtures/contract/      shared protocol contract cases (JSON)
+test/                   offline tests (node:test)
+docs/ROADMAP.md         design rules and phase history
+```
+
+## Gotchas that have bitten before
+
+- **Dashboard agent cards exist twice** in `src/dashboard.html`: once
+  in the setup wizard, once on the Connect page. Any card change
+  (Pi / OpenCode / Antigravity) must be applied to both copies and
+  kept consistent. Each card keeps one main button slot (Install /
+  Check for updates / Update to v… / Installed / Unavailable) so
+  mixed-state cards align; uninstall is the trash icon at the card's
+  top-right, shown only when installed, and always goes through the
+  confirmation dialog.
+- **Dashboard structure:** sidebar order is Overview, Accounts,
+  Connect, Activity, Settings. Settings is a parent with submenu
+  sections (`?section=`) and must not itself get the active pill;
+  only the selected child is highlighted. `/admin/keys` aliases to
+  Connect.
+- **Install/update/uninstall actions are local-machine only** and
+  blocked for remote requests. Update checks are user-triggered;
+  there is no silent auto-update and no account/machine/usage data is
+  sent. Connect must not trust an arbitrarily old cached channel
+  version; it rechecks after the cache TTL.
+- **OpenCode plugin updates:** `opencode plugin add` no-ops when the
+  plugin is already configured, and remove + re-add alone reuses the
+  cached build while OpenCode's background service runs. The working
+  update path is: remove the configured entry, clear the plugin's npm
+  cache under `~/.cache/opencode/npm/opencode-muse-app...`
+  (respecting `XDG_CACHE_HOME`), then re-add the channel build. Note
+  `opencode plugin list` can still show the old version until the
+  background service restarts; restarting it is the user's call.
+- **Pi shares the gateway's account database.** Pi reads the shared
+  SQLite DB via `findCookie()`; there is no separate Pi login flow.
+  If `MUSE_APP_DATA_DIR` is overridden, Pi and the gateway must use
+  the same directory. Cookie resolution is lazy, so providers load
+  before sign-in and a missing login fails the request, not loading.
+- **OpenCode V2** talks to an authenticated loopback bridge
+  (`x-muse-app-bridge-token`, 64 MB body limit, abort-on-disconnect,
+  SSE forwarding). Provider id is `muse-app`, model
+  `muse-spark-1.3`, virtual base URL `http://muse-app.local/v1`.
+- **Declared model limits** stay at 1,048,576 context / 131,072 output
+  tokens until real-user feedback justifies changing them.
+- **Account labels** auto-name sequentially (`Account N`), re-saving
+  preserves labels, and legacy `Default` labels migrate on DB open.
+  No known Muse endpoint returns a real account name/email;
+  `POST /api/auth/check` returns `access_token`, `viewer_id`,
+  `session_binding_id`, `outcome` — `viewer_id` is the planned
+  dedupe/fallback-label identifier if identity work resumes.
+- **Packaging:** standalone extension packages are built from traced
+  runtime import closures (`scripts/build-extensions.mjs`). Tarballs
+  must contain only files that extension actually needs — no
+  dashboard/gateway/MCP files in a package that does not use them.
+  `test/packaging.test.mjs` guards this.
+- **README notice:** the unofficial-project `IMPORTANT` block stays
+  one block; bold only its lead sentence
+  ("Unofficial project, not affiliated with Muse."). Inspiration
+  credit stays in Acknowledgements at the bottom, never in the
+  header or the Important block.
+- **Star/sponsor prompts stay quiet:** dashboard sidebar links and
+  terminal `--help`/post-setup only; never in `serve`, chat, or
+  update output.
+- **Protocol strictness:** invalid or undeclared `tool_choice`,
+  unsupported `n`, and malformed `response_format` fail explicitly.
+  Malformed model envelopes go through bounded repair and never reach
+  the client as raw JSON. Parallel tool calls only for parallel-safe
+  read/search/list tools; mutating or unknown tools are barriers.
+
+## Before you report done
+
+- `npm test` passes fully offline.
+- Diff reviewed; no secrets, no temp files, no stray version bumps.
+- UI changes screenshot-verified against a throwaway data dir.
+- README/CHANGELOG touched only when the change warrants it
+  (CHANGELOG entries are written at release time, per
+  docs/RELEASING.md).
+- State clearly what is committed, what is local-only, and what still
+  needs the owner's go (push / release / publish).

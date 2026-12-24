@@ -5,6 +5,11 @@ Thanks for helping. muse-app is one shared core with native frontends
 CLI. Contributions of any size are welcome: bug reports, docs, tests,
 new frontends.
 
+AI coding agents: start with [AGENTS.md](AGENTS.md). Everyone: see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the system fits
+together and [docs/RELEASING.md](docs/RELEASING.md) for versioning
+and publishing.
+
 ## Quick start
 
 Requirements: Node.js >= 22. There are **zero runtime dependencies**;
@@ -39,10 +44,11 @@ src/core/        transport, protocol, session manager, completion engine
 src/engine.mjs   in-process engine shared by native frontends
 src/gateway.mjs  OpenAI-compatible HTTP gateway (adapter over the core)
 src/mcp.mjs      MCP stdio server (ask_muse, muse_quota)
-src/db.mjs       SQLite state (settings, sessions, keys, admin) via node:sqlite
-src/dashboard.html admin dashboard (login, sessions, keys, settings)
+src/db.mjs       SQLite state (settings, accounts, keys, admin, usage) via node:sqlite
+src/db-ledger.mjs session ledger over SQLite (side-chat cleanup)
+src/dashboard.html admin dashboard (overview, accounts, connect, activity, settings)
 CHANGELOG.md       user-facing release notes shown after dashboard updates
-bin/             muse-app CLI (login, ask, serve, mcp, quota, keys)
+bin/             muse-app CLI (login, ask, serve, mcp, quota, keys, install, update; see --help)
 extensions/pi/         native Pi provider (pi-muse-app)
 extensions/opencode/   native OpenCode provider (opencode-muse-app)
 extensions/mcp/        MCP stdio package (mcp-muse-app)
@@ -67,8 +73,9 @@ docs/ROADMAP.md  design rules and phase history
 4. **No protocol leaks.** Malformed model envelopes go through bounded
    repair and never reach the client as raw JSON.
 5. **Quiet by default.** Fast turns produce no thinking/status block.
-6. **Core boundary.** `src/core/` must not import config, filesystem
-   state, or frontend code. Inject options instead.
+6. **Core boundary.** `src/core/` must not import config or frontend
+   code, and owns no paths. Inject options and state locations
+   instead (the runtime session ledger lives in `src/db-ledger.mjs`).
 7. **Harness-agnostic.** Prefer solutions that work across Pi,
    OpenCode, Antigravity, and plain HTTP clients over harness-specific
    hacks.
@@ -80,10 +87,12 @@ docs/ROADMAP.md  design rules and phase history
    approach before you invest in code.
 3. Add or update tests. Protocol behaviour changes belong in
    `fixtures/contract/*.json` so every frontend inherits them.
-4. Run `npm test` — it must pass fully offline. When bumping the version,
-   add a `CHANGELOG.md` entry for the new version (a test enforces this);
-   the dashboard shows entries between the old and new version after an
-   update.
+4. Run `npm test` — it must pass fully offline. Do not bump the
+   version in a regular change: versions bump once per release, not
+   per commit, with one `CHANGELOG.md` entry summarizing the batch
+   (a test enforces the entry exists; the dashboard shows entries
+   between the old and new version after an update). See
+   [docs/RELEASING.md](docs/RELEASING.md).
 5. Keep commits logical and split (one concern per commit), with
    conventional prefixes: `feat:`, `fix:`, `refactor:`, `test:`,
    `docs:`, `chore:`.
