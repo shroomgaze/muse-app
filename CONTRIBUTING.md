@@ -41,6 +41,7 @@ src/gateway.mjs  OpenAI-compatible HTTP gateway (adapter over the core)
 src/mcp.mjs      MCP stdio server (ask_muse, muse_quota)
 src/db.mjs       SQLite state (settings, sessions, keys, admin) via node:sqlite
 src/dashboard.html admin dashboard (login, sessions, keys, settings)
+CHANGELOG.md       user-facing release notes shown after dashboard updates
 bin/             muse-app CLI (login, ask, serve, mcp, quota, keys)
 extensions/pi/         native Pi provider (pi-muse-app)
 extensions/opencode/   native OpenCode provider (opencode-muse-app)
@@ -79,7 +80,10 @@ docs/ROADMAP.md  design rules and phase history
    approach before you invest in code.
 3. Add or update tests. Protocol behaviour changes belong in
    `fixtures/contract/*.json` so every frontend inherits them.
-4. Run `npm test` — it must pass fully offline.
+4. Run `npm test` — it must pass fully offline. When bumping the version,
+   add a `CHANGELOG.md` entry for the new version (a test enforces this);
+   the dashboard shows entries between the old and new version after an
+   update.
 5. Keep commits logical and split (one concern per commit), with
    conventional prefixes: `feat:`, `fix:`, `refactor:`, `test:`,
    `docs:`, `chore:`.

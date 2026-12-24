@@ -1,6 +1,6 @@
 {
   "name": "mcp-muse-app",
-  "version": "0.17.5",
+  "version": "0.17.6",
   "funding": "https://github.com/sponsors/shroomgaze",
   "description": "MCP stdio server exposing Muse as ask_muse and muse_quota tools over the shared muse-app core. Zero runtime dependencies.",
   "license": "MIT",

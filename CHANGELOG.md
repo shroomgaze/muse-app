@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to muse-app are listed here, newest first. The admin
+dashboard shows the entries between your previous version and the new one
+after a successful update.
+
+## 0.17.6 — 2026-12-24
+
+- After a successful dashboard update and gateway restart, a "What's new" dialog now shows the changelog for every version you skipped. Clicking the version in the sidebar reopens the latest notes.
+
+## 0.17.5 — 2026-12-24
+
+- "Check for updates" now reports its result on the button itself (spinning while checking, then green "Up to date", amber "Update available", or red "Check failed") instead of a bottom-right toast that was easy to miss.
+
+## 0.17.4 — 2026-12-24
+
+- Fixed the dashboard "Refresh quota" button, which previously did nothing when clicked. It now fetches live quota, reloads the Overview and Accounts views, and reports the real error if the check fails. The same button is also on Accounts → Saved accounts.
+
+## 0.17.3 — 2026-12-24
+
+- Update checks now allow slow registry connections (10 second timeout plus one retry) instead of failing after 2 seconds on healthy networks.
+- Update check and install failures are logged to the gateway log, and the dashboard shows the real error instead of a generic failure message.
+
+## 0.17.2 — 2026-12-24
+
+- Token usage on cached turns now counts only the new delta actually sent to Muse, with the history already in the side chat reported as `cached_tokens`. This stops client token meters from pinning at about 1.0M (95%+) after a few dozen turns.
+
+## 0.17.1 — 2026-12-24
+
+- Internal Muse widget placeholders (for example `[[hatch_widget:...]]`) no longer leak into client replies, and Muse is instructed to write choices as plain text lists instead of interactive widgets clients cannot render.

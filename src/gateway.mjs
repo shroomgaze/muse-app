@@ -22,6 +22,7 @@ import {
 import { RequestLog } from "./request-log.mjs";
 import { inspectIntegrations, installIntegration, uninstallIntegration } from "./integrations.mjs";
 import { detectInstallMethod, getUpdateStatus, isDaemonProcess, scheduleDaemonRestart, updatePackage } from "./update.mjs";
+import { changelogEntries } from "./changelog.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
 import {
@@ -374,6 +375,14 @@ export function startGateway(options = {}) {
         }
         if (req.method === "GET" && adminPath === "/admin/integrations") {
           return sendJson(200, { data: inspectIntegrations() });
+        }
+        if (req.method === "GET" && adminPath === "/admin/changelog") {
+          const since = url.searchParams.get("since");
+          try {
+            return sendJson(200, { ok: true, current: VERSION, since: since || null, entries: changelogEntries({ since }) });
+          } catch {
+            return sendError(400, "Invalid since version.", { code: "changelog_invalid_version" });
+          }
         }
         if (req.method === "GET" && adminPath === "/admin/update") {
           const local = !requestIsRemote(req, host);

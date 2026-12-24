@@ -1,6 +1,6 @@
 {
   "name": "muse-app",
-  "version": "0.17.5",
+  "version": "0.17.6",
   "funding": "https://github.com/sponsors/shroomgaze",
   "description": "Your Muse web agent everywhere: OpenAI-compatible gateway, CLI, Pi/OpenCode providers, Antigravity MCP plugin. Zero dependencies.",
   "type": "module",
@@ -23,6 +23,7 @@
     "extensions",
     "docs",
     "README.md",
+    "CHANGELOG.md",
     "DISCLAIMER.md",
     "LICENSE",
     ".env.example"
