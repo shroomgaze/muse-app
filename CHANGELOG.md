@@ -4,6 +4,10 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
+## 0.17.7 — 2026-12-24
+
+- Agent cards on Connect (and in setup) now use one button: it reads "Install to …" when the integration is missing and flips to a red-outlined "Uninstall from …" once installed, instead of a greyed-out "Installed" button plus a separate Uninstall button. A green ✓ badge in the card header shows the integration is installed.
+
 ## 0.17.6 — 2026-12-24
 
 - After a successful dashboard update and gateway restart, a "What's new" dialog now shows the changelog for every version you skipped. Clicking the version in the sidebar reopens the latest notes.

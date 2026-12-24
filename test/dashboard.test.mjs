@@ -64,9 +64,10 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /aria-label="Copy OpenCode install command"/);
       assert.match(body, /\/admin\/assets\/pi-logo\.svg/);
       assert.match(body, /data-agent-install="opencode"/);
-      assert.match(body, /data-agent-uninstall="opencode"/);
-      assert.match(body, /data-agent-uninstall="pi"/);
-      assert.match(body, /data-agent-uninstall="antigravity"/);
+      assert.match(body, /data-agent-badge="opencode"/);
+      assert.match(body, /data-agent-badge="pi"/);
+      assert.match(body, /data-agent-badge="antigravity"/);
+      assert.doesNotMatch(body, /data-agent-uninstall/);
       assert.match(body, /data-agent-status="antigravity"/);
       assert.match(body, /\/admin\/api\/integrations\/.*\/uninstall/);
       assert.match(body, /setup-agent/);
