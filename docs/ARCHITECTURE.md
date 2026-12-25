@@ -84,7 +84,7 @@ classified and validated before emission.
   (`src/config.mjs`, `.env.example`). Behaviour settings live in
   SQLite and are edited through the dashboard/CLI, not env.
 - `MUSE_APP_DATA_DIR` overrides the data directory. Anything that
-  reads accounts (gateway, Pi via `findCookie()`) must agree on the
+  reads accounts (gateway, Pi, OpenCode, MCP) must agree on the
   same directory.
 - Account labels auto-name sequentially (`Account N`); re-saving
   preserves labels; legacy `Default` labels migrate on DB open.
@@ -118,9 +118,12 @@ classified and validated before emission.
 
 - Native provider, in-process, no server. Provider id `muse-app`,
   model `muse-spark-1.3`.
-- Reads the shared account DB via `findCookie()`; no separate Pi
-  login. Cookie resolution is lazy: the provider loads before
-  sign-in, a missing login fails the request.
+- Shares the account DB. Auth `check`/`resolve` detect a saved/env login or
+  a cached local browser session without network or DB writes; `/login`
+  imports the browser session (paste fallback), validates it, and saves it.
+  Cookie resolution is lazy: the provider loads before sign-in, and the
+  engine imports a browser login on the first real request when none is
+  saved (`ensureMuseLogin` in `src/cookies.mjs`, also used by MCP quota).
 - Honours `toolChoice: "none"`, forwards payload/stream hooks, emits
   streamed text deltas, uses the request `sessionId` when present,
   and supports tool-call/result replay.

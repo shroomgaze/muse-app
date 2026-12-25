@@ -29,9 +29,10 @@ agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/a
 Requires Node.js >= 22. The bundle runs the standalone MCP server with
 `npx -y mcp-muse-app@latest`.
 
-Sign in once with `muse-app login`. Being signed in at muse.ai in your
-browser is not enough by itself because the MCP server reads the saved
-muse-app login, not your browser store.
+If you are signed in at https://muse.ai/ in a local browser, the MCP
+server imports that session automatically on first use, validates it, and
+saves it in muse-app's shared account database; otherwise sign in once with
+`muse-app login`.
 
 ## Uninstall
 

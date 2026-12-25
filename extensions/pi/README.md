@@ -20,10 +20,12 @@ pi install npm:pi-muse-app
 pi install /path/to/muse-app/extensions/pi
 ```
 
-The provider reads the Muse account saved in muse-app's SQLite database; no
-Pi `/login` step is needed. Sign in once with `muse-app login` or import the
-browser session in the admin dashboard, then select
-`muse-app/muse-spark-1.3` in Pi. Pi and the gateway share accounts, settings,
+Select `muse-app/muse-spark-1.3` in Pi. If you are signed in at
+https://muse.ai/ in a local browser, the provider imports that session
+automatically on first use, validates it, and saves it in muse-app's shared
+SQLite database. Otherwise run `/login` in Pi (browser import, then a paste
+fallback), `muse-app login`, or import the browser session in the admin
+dashboard. Pi and the gateway share accounts, settings,
 and session state from `~/.config/muse-app` (or `MUSE_APP_*` overrides); Pi
 keeps its own in-process cache and session manager. Start Pi with the same
 `MUSE_APP_DATA_DIR` as the gateway when using a non-default data directory.

@@ -162,11 +162,15 @@ docs/ROADMAP.md         design rules and phase history
   (respecting `XDG_CACHE_HOME`), then re-add the channel build. Note
   `opencode plugin list` can still show the old version until the
   background service restarts; restarting it is the user's call.
-- **Pi shares the gateway's account database.** Pi reads the shared
-  SQLite DB via `findCookie()`; there is no separate Pi login flow.
-  If `MUSE_APP_DATA_DIR` is overridden, Pi and the gateway must use
-  the same directory. Cookie resolution is lazy, so providers load
-  before sign-in and a missing login fails the request, not loading.
+- **Pi shares the gateway's account database.** Pi auth `check`/`resolve`
+  detect a saved/env login or cached browser session side-effect-free;
+  `/login` imports the browser session with a paste fallback, and the
+  engine (`ensureMuseLogin`) imports + validates + saves a browser login
+  lazily on the first real request when none is saved, so fresh standalone
+  installs work without the gateway. If `MUSE_APP_DATA_DIR` is overridden,
+  Pi and the gateway must use the same directory. Cookie resolution stays
+  lazy: providers load before sign-in and a missing login fails the
+  request, not loading.
 - **OpenCode V2** talks to an authenticated loopback bridge
   (`x-muse-app-bridge-token`, 64 MB body limit, abort-on-disconnect,
   SSE forwarding). Provider id is `muse-app`, model

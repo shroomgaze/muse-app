@@ -19,7 +19,7 @@ Standalone MCP stdio server for [muse-app](https://github.com/shroomgaze/muse-ap
 }
 ```
 
-Sign in once with `muse-app login` (or import a browser session in the dashboard). The MCP server reads the same SQLite account database as the gateway. Override the data directory with `MUSE_APP_DATA_DIR`; set the same value for the gateway and MCP host.
+If you are signed in at https://muse.ai/ in a local browser, the server imports that session automatically on first use, validates it, and saves it in the same SQLite account database as the gateway; otherwise sign in once with `muse-app login` (or import a browser session in the dashboard). Override the data directory with `MUSE_APP_DATA_DIR`; set the same value for the gateway and MCP host.
 
 Tools:
 
