@@ -98,6 +98,26 @@ aside .foot{margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--border
 @media(max-width:780px){.support-check{width:auto;padding:7px 0}.support-links{display:flex;gap:14px;border:0;padding:0;margin:0}.support-links a{padding:7px 0}}
 .update-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;margin:0 0 6px;border:1px solid rgba(232,179,75,.35);background:rgba(232,179,75,.08);border-radius:8px;color:var(--warn);font-size:12px;line-height:1.35}
 .update-notice strong{font-weight:600}aside .foot .update-notice button{width:auto;margin:0;padding:4px 7px;font-size:11px;flex:none}
+.update-card{display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--inset)}
+.update-card[data-state=available]{border-color:rgba(232,179,75,.45);background:rgba(232,179,75,.06)}
+.update-card[data-state=current]{border-color:rgba(62,207,142,.3);background:rgba(62,207,142,.05)}
+.update-card[data-state=error]{border-color:rgba(242,109,125,.35);background:rgba(242,109,125,.05)}
+.update-card-head{display:flex;align-items:flex-start;gap:12px}
+.update-badge{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;font-size:16px;font-weight:650;background:var(--surface-2);border:1px solid var(--border);color:var(--muted);flex:none}
+.update-card[data-state=available] .update-badge{border-color:rgba(232,179,75,.4);background:rgba(232,179,75,.12);color:var(--warn)}
+.update-card[data-state=current] .update-badge{border-color:rgba(62,207,142,.35);background:rgba(62,207,142,.12);color:var(--ok)}
+.update-card[data-state=error] .update-badge{border-color:rgba(242,109,125,.35);background:rgba(242,109,125,.1);color:var(--danger)}
+.update-card-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+.update-card-copy strong{font-size:15px;letter-spacing:-.01em}
+.update-card-copy p{font-size:13px;color:var(--muted);margin:0;max-width:72ch}
+.update-card-copy .update-meta{font-size:12px;color:var(--faint)}
+.update-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.update-card-actions button.ghost{border:1px solid var(--border);background:var(--surface);padding:7px 11px}
+.update-card-actions button.ghost:hover{border-color:var(--border-strong)}
+.update-hint{font-size:12.5px;color:var(--muted);margin:0}
+.update-steps{margin-top:16px;padding-top:16px;border-top:1px solid var(--border);display:grid;gap:6px}
+.update-steps strong{font-size:13.5px}
+.update-steps p{font-size:12.5px;color:var(--muted);margin:0;max-width:78ch}
 .status-line{display:flex;align-items:center;gap:7px}
 .pulse{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
@@ -443,12 +463,13 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
       <div class="nav-sub hidden" id="settings-subnav" aria-label="Settings sections">
         <button type="button" data-settings-section="access" class="active" aria-current="page">Admin access</button>
         <button type="button" data-settings-section="behavior">Gateway behavior</button>
+        <button type="button" data-settings-section="update">Updates</button>
         <button type="button" data-settings-section="backup">Backup &amp; diagnostics</button>
         <button type="button" data-settings-section="sessions">Side chats</button>
       </div>
     </nav>
     <div class="foot">
-      <div id="update-notice" class="update-notice hidden" role="status"><span>Update <strong id="update-notice-version"></strong> available</span><button type="button" class="ghost small" id="update-notice-open">Review</button></div>
+      <div id="update-notice" class="update-notice hidden" role="status"><span>Update <strong id="update-notice-version"></strong></span><button type="button" class="ghost small" id="update-notice-open">Review</button></div>
       <button type="button" id="update-check" class="support-check" aria-live="polite"><span class="uc-icon" aria-hidden="true">↻</span><span class="uc-label">Check for updates</span></button>
       <div class="support-links"><a href="https://github.com/shroomgaze/muse-app" target="_blank" rel="noopener noreferrer"><span>☆</span>Star on GitHub</a><a href="https://github.com/sponsors/shroomgaze" target="_blank" rel="noopener noreferrer"><span>♥</span>Sponsor</a></div>
       <button id="logout-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>Sign out</span></button>
@@ -587,7 +608,7 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
     <div class="view hidden" id="view-settings">
       <p class="eyebrow">ADMIN</p>
       <h1>Settings</h1>
-      <p class="sub">Manage dashboard access, gateway behavior, and backups. Changes are stored locally in <span class="mono">muse-app.db</span> and apply to new requests unless marked restart required.</p>
+      <p class="sub">Manage dashboard access, gateway behavior, updates, and backups. Changes are stored locally in <span class="mono">muse-app.db</span> and apply to new requests unless marked restart required.</p>
       <section class="card settings-panel" id="password-card" data-settings-panel="access">
         <div id="default-password-warning" class="notice warn hidden" style="margin:0 0 18px">
           You're still using the default admin password. Anyone who can reach this page can sign in with <span class="mono">admin</span>.
@@ -615,14 +636,37 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
         <div id="settings-card">Loading settings…</div>
       </section>
 
+      <section class="card settings-panel hidden" id="settings-update" data-settings-panel="update">
+        <div class="panel-head">
+          <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
+          <div><h2>Updates</h2><p>Release channel and version status. muse-app checks passively and only installs when you press Update now.</p></div>
+        </div>
+        <div id="update-card" class="update-card" data-state="unknown" role="status" aria-live="polite">
+          <div class="update-card-head">
+            <span class="update-badge" id="update-badge" aria-hidden="true">↻</span>
+            <div class="update-card-copy">
+              <strong id="update-card-title">Checking for updates…</strong>
+              <p id="update-card-detail"></p>
+              <p class="update-meta" id="update-card-meta"></p>
+            </div>
+          </div>
+          <div class="update-card-actions">
+            <button type="button" class="primary small hidden" id="update-install">Update now</button>
+            <button type="button" class="ghost small" id="update-recheck">Check for updates</button>
+          </div>
+          <p class="update-hint small-text hidden" id="update-install-hint"></p>
+        </div>
+        <div class="update-steps">
+          <strong>How updates work</strong>
+          <p>Updates install in place and restart the gateway. In-flight requests may be interrupted; accounts, API keys, sessions, and settings are kept.</p>
+          <p>On a source checkout or another machine, run <span class="mono">muse-app update</span> where the gateway runs. Set <span class="mono">MUSE_APP_NO_UPDATE_CHECK=1</span> to disable passive checks.</p>
+        </div>
+      </section>
+
       <section class="card settings-panel hidden" id="settings-backup" data-settings-panel="backup">
         <div class="panel-head">
           <span class="panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/></svg></span>
           <div><h2>Backup &amp; diagnostics</h2><p>Export or restore behavior settings, download runtime details, or copy the database file for a full backup after stopping the gateway.</p></div>
-        </div>
-        <div id="update-card" class="notice warn hidden" style="margin:0 0 16px" role="status">
-          <strong id="update-card-title"></strong><br><span id="update-card-detail"></span>
-          <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button type="button" class="primary small hidden" id="update-install">Update now</button><span class="small-text" id="update-install-hint"></span></div>
         </div>
         <div id="diagnostics" class="diag-grid">Loading diagnostics…</div>
         <div class="backup-actions">
@@ -875,7 +919,7 @@ const loaders = {overview:loadOverview, activity:loadActivity, accounts:loadAcco
 const VIEW_TITLES={overview:"Overview",activity:"Activity",accounts:"Accounts",connect:"Connect",settings:"Settings"};
 let currentView="overview", viewSeq=0, currentSettingsSection="access";
 let settingsNavCollapsed=localStorage.getItem("muse-app-settings-collapsed")==="1";
-const SETTINGS_SECTIONS=["access","behavior","backup","sessions"];
+const SETTINGS_SECTIONS=["access","behavior","update","backup","sessions"];
 function routeView(){ let name=location.pathname.replace(/^\/admin\/?/,"") || location.hash.replace(/^#\/?/,"");
   if(name==="usage"||name==="requests") name="activity";
   if(name==="keys") name="connect";
@@ -1000,19 +1044,46 @@ function renderUpdateUi(){
   if(info?.current)$("sidebar-version").textContent="v"+info.current;
   const available=Boolean(info?.updateAvailable);
   if(notice){notice.classList.toggle("hidden",!available);if(available)$("update-notice-version").textContent="v"+info.latest;}
-  if(card){
-    card.classList.toggle("hidden",!available);
-    if(available){
-      $("update-card-title").textContent="Update available: v"+info.latest;
-      $("update-card-detail").textContent="You are running v"+info.current+". The gateway restarts after updating.";
-      const button=$("update-install"), hint=$("update-install-hint");
-      const can=Boolean(info.local&&info.install?.canSelfUpdate);
-      button.classList.toggle("hidden",!can); button.disabled=!can;
-      if(!info.local) hint.textContent="Run muse-app update on the machine running the gateway.";
-      else if(!can) hint.textContent=info.install?.reason||"Update from the source checkout manually.";
-      else hint.textContent="Installs v"+info.latest+" and restarts the gateway.";
-    }
+  if(!card)return;
+  const button=$("update-install"), hint=$("update-install-hint");
+  if(!info){
+    card.dataset.state="unknown"; $("update-badge").textContent="↻";
+    $("update-card-title").textContent="Checking for updates…"; $("update-card-detail").textContent=""; $("update-card-meta").textContent="";
+    button.classList.add("hidden"); hint.classList.add("hidden");
+    return;
   }
+  const channel=info.channel||"latest";
+  const meta=[];
+  if(info.current)meta.push("Installed v"+info.current);
+  meta.push("Channel "+channel);
+  if(info.checkedAt)meta.push("Checked "+fmtRelative(info.checkedAt)+" ("+fmtTime(info.checkedAt)+")");
+  $("update-card-meta").textContent=meta.join(" · ");
+  let state="unknown", badge="↻", title="Update status unavailable", detail="Check again to look for a new version on the "+channel+" channel.", hintText="";
+  if(info.disabled){
+    state="disabled"; badge="–"; title="Update checks are disabled";
+    detail="Passive update checks are turned off on this server with MUSE_APP_NO_UPDATE_CHECK.";
+  }else if(available){
+    state="available"; badge="↑"; title="Update available: v"+info.latest;
+    detail="You are running v"+(info.current||"?")+".";
+    const can=Boolean(info.local&&info.install?.canSelfUpdate);
+    button.classList.toggle("hidden",!can); button.disabled=!can;
+    if(!info.local) hintText="Run muse-app update on the machine running the gateway.";
+    else if(!can) hintText=(info.install?.reason||"Update from the source checkout manually.")+(info.install?.command?" Run "+info.install.command+".":"");
+    else hintText="Installs v"+info.latest+" and restarts the gateway.";
+  }else if(info.error&&!info.latest){
+    state="error"; badge="!"; title="Could not check for updates"; detail=info.error;
+    button.classList.add("hidden");
+  }else if(info.latest){
+    state="current"; badge="✓"; title="muse-app is up to date";
+    detail="v"+(info.current||"?")+" is the newest version on the "+channel+" channel.";
+    if(info.error)detail+=" The last check failed: "+info.error;
+    button.classList.add("hidden");
+  }else{
+    button.classList.add("hidden");
+  }
+  card.dataset.state=state; $("update-badge").textContent=badge;
+  $("update-card-title").textContent=title; $("update-card-detail").textContent=detail;
+  hint.textContent=hintText; hint.classList.toggle("hidden",!hintText);
   if(diagnosticsData) renderDiagnostics(diagnosticsData,settingsOriginal);
 }
 const PENDING_CHANGELOG_KEY="muse-app-pending-changelog";
@@ -1299,7 +1370,7 @@ function showKeySecret(created){
   setTimeout(()=>{if($("key-secret").textContent.includes(created.key))$("key-secret").innerHTML="";},60000);
 }
 $("sessions-cleanup").onclick=async(e)=>{try{const r=await busy(e.currentTarget,"Cleaning…",()=>api("/admin/api/sessions/cleanup",{method:"POST"}));toast(r.cleaned?"Cleaned "+r.cleaned+" stale session(s)":"No stale sessions");loadSessions();}catch(err){toast(err.message,"err");}};
-$("sessions-delete-all").onclick=async(e)=>{if(!await confirmAction("Delete all side chats?","Every recorded Muse side chat is deleted. Conversations restart fresh on their next turn.","Delete all"))return;try{const r=await busy(e.currentTarget,"Deleting…",()=>api("/admin/api/sessions",{method:"DELETE"}));toast("Deleted "+r.cleaned+" session record(s)");loadSessions();}catch(err){toast(err.message,"err");}};
+$("sessions-delete-all").onclick=async(e)=>{const button=e.currentTarget;if(!await confirmAction("Delete all side chats?","Every recorded Muse side chat is deleted. Conversations restart fresh on their next turn.","Delete all"))return;try{const r=await busy(button,"Deleting…",()=>api("/admin/api/sessions",{method:"DELETE"}));toast("Deleted "+r.cleaned+" session record(s)");loadSessions();}catch(err){toast(err.message,"err");}};
 async function loadKeys(){
   const [r,status]=await Promise.all([api("/admin/api/keys"),api("/admin/api/status").catch(()=>null)]);
   const authEl=$("keys-auth-state");
@@ -1512,9 +1583,10 @@ $("settings-import").onchange=async(e)=>{
   catch(err){toast(err.message,"err");} finally{e.target.value="";}
 };
 $("settings-reset").onclick=async(e)=>{
+  const button=e.currentTarget;
   if(!await confirmAction("Reset behavior settings?","All custom gateway behavior settings return to defaults. Accounts, keys, and the admin password are unchanged.","Reset settings"))return;
   const patch=Object.fromEntries(SETTING_FIELDS.map(([key])=>[key,null]));
-  try{await busy(e.currentTarget,"Resetting…",()=>api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:patch})}));toast("Settings reset");loadSettings();}
+  try{await busy(button,"Resetting…",()=>api("/admin/api/settings",{method:"PUT",body:JSON.stringify({settings:patch})}));toast("Settings reset");loadSettings();}
   catch(err){toast(err.message,"err");}
 };
 async function refreshQuotaUi(e){
@@ -1548,17 +1620,28 @@ $("update-check").onclick=async(e)=>{
   b.disabled=false;
   if(!info)setUpdateCheckState("!","Check failed","is-error",6000,"Could not check for updates.");
   else if(info.disabled)setUpdateCheckState("–","Checks disabled","is-error",4000,"Update checks are disabled.");
-  else if(info.updateAvailable)setUpdateCheckState("↑","Update v"+info.latest+" available","is-available",6000,"Update v"+info.latest+" available — review it above.");
+  else if(info.updateAvailable)setUpdateCheckState("↑","Update v"+info.latest+" available","is-available",6000,"Update v"+info.latest+" available — review it in Settings → Updates.");
   else if(info.error)setUpdateCheckState("!","Check failed","is-error",6000,"Update check failed: "+info.error);
   else setUpdateCheckState("✓","Up to date · v"+info.current,"is-ok",4000,"muse-app is up to date (v"+info.current+").");
 };
-$("update-notice-open").onclick=()=>{switchView("settings");switchSettingsSection("backup",{focus:true});};
+$("update-recheck").onclick=async(e)=>{
+  const button=e.currentTarget, old=button.textContent;
+  button.disabled=true; button.textContent="Checking…";
+  const info=await refreshUpdateStatus(true);
+  button.disabled=false; button.textContent=old;
+  if(!info){toast("Could not check for updates.","err");return;}
+  if(info.disabled)toast("Update checks are disabled.");
+  else if(info.error&&!info.latest)toast("Update check failed: "+info.error,"err");
+  else if(info.updateAvailable)toast("Update v"+info.latest+" is available.");
+  else if(info.latest)toast("muse-app is up to date (v"+info.current+").");
+};
+$("update-notice-open").onclick=()=>{switchView("settings");switchSettingsSection("update",{focus:true});};
 $("update-install").onclick=async(e)=>{
-  const info=updateInfo; if(!info?.updateAvailable)return;
+  const button=e.currentTarget, info=updateInfo; if(!info?.updateAvailable)return;
   if(!await confirmAction("Update muse-app?","Install v"+info.latest+" and restart the gateway? In-flight requests may be interrupted.","Update now"))return;
   localStorage.setItem(PENDING_CHANGELOG_KEY,JSON.stringify({from:info.current,to:info.latest}));
   try{
-    const result=await busy(e.currentTarget,"Updating…",()=>api("/admin/api/update",{method:"POST",body:"{}"}));
+    const result=await busy(button,"Updating…",()=>api("/admin/api/update",{method:"POST",body:"{}"}));
     if(!result.updated){localStorage.removeItem(PENDING_CHANGELOG_KEY);toast("muse-app is already up to date.");refreshUpdateStatus(true);return;}
     if(result.restartScheduled){
       toast("Updated to v"+result.latest+". Restarting gateway…");
