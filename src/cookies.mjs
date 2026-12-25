@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { COOKIE_FILE, DATA_DIR, HOME } from "./config.mjs";
 import { listDbAccounts, nextAccountLabel, openDb, removeDbAccount, upsertDbAccount } from "./db.mjs";
 import { clearBrowserCookieCache, readBrowserCookie } from "./browser-cookies.mjs";
+import { accessTokenFor } from "./core/auth.mjs";
 import { MuseAuthError } from "./core/errors.mjs";
 
 /** Parse a cookie input: Cookie header, bare hatch_sess value, JSON, or Netscape cookie jar. */
@@ -72,14 +73,21 @@ export function readSavedCookie() {
   return undefined;
 }
 
+export const NO_MUSE_LOGIN_MESSAGE =
+  "No Muse login found. Sign in at https://muse.ai/ in a local browser, use `/login` in Pi, or run `muse-app login` / `npx -y muse-app login`; or set MUSE_COOKIE.";
+
+function existingCookie() {
+  if (process.env.MUSE_COOKIE?.trim()) return parseCookieInput(process.env.MUSE_COOKIE);
+  return readSavedCookie();
+}
+
 /**
  * Find a cookie without asking: MUSE_COOKIE, then the saved login (SQLite default account).
  * Pass `{ browser: true }` to also import a signed-in local browser cookie on demand.
  */
 export function findCookie({ browser = false } = {}) {
-  if (process.env.MUSE_COOKIE?.trim()) return parseCookieInput(process.env.MUSE_COOKIE);
-  const saved = readSavedCookie();
-  if (saved) return saved;
+  const cookie = existingCookie();
+  if (cookie) return cookie;
   if (browser) {
     const found = readBrowserCookie({ refresh: true });
     if (found) {
@@ -87,7 +95,58 @@ export function findCookie({ browser = false } = {}) {
       if (cookie) return cookie;
     }
   }
-  throw new MuseAuthError("No Muse login found. Run `muse-app login` or set MUSE_COOKIE.");
+  throw new MuseAuthError(NO_MUSE_LOGIN_MESSAGE);
+}
+
+/**
+ * Side-effect-free login detection for provider availability checks.
+ * Reads the saved login/env first, then a cached local browser lookup. Never
+ * validates over the network or writes the database.
+ */
+export function detectMuseLogin({ browser = true } = {}) {
+  try {
+    if (existingCookie()) return { source: "saved" };
+  } catch {
+    return undefined;
+  }
+  if (!browser) return undefined;
+  try {
+    const found = readBrowserCookie();
+    if (!found?.cookie) return undefined;
+    parseCookieInput(found.cookie);
+    return { source: found.source ?? "browser" };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Resolve a usable Muse cookie for a native frontend request. If no saved/env
+ * login exists, import a local signed-in browser cookie, validate it with
+ * Muse before saving, and persist it in the shared account database.
+ * `find`, `readBrowser`, `validate` and `save` are injectable for offline tests.
+ */
+export async function ensureMuseLogin({
+  signal,
+  find = existingCookie,
+  readBrowser = () => readBrowserCookie({ refresh: true }),
+  validate = accessTokenFor,
+  save = saveCookie,
+} = {}) {
+  const existing = await find();
+  if (existing) return { cookie: existing, source: "saved", imported: false };
+  let found;
+  try {
+    found = await readBrowser();
+  } catch (e) {
+    if (e?.name === "AbortError") throw e;
+    found = undefined;
+  }
+  if (!found?.cookie) throw new MuseAuthError(NO_MUSE_LOGIN_MESSAGE);
+  const cookie = parseCookieInput(found.cookie);
+  await validate(cookie, { signal, force: true });
+  save(cookie);
+  return { cookie, source: found.source ?? "browser", imported: true };
 }
 
 export function saveCookie(cookieInput) {

@@ -8,8 +8,9 @@ import { planInstall, runInstall, writeOpenCodeConfig } from "../src/install.mjs
 test("install plans per harness", () => {
   assert.deepEqual(planInstall("pi").steps, [{ cmd: "pi", args: ["install", "npm:pi-muse-app@latest"] }]);
   assert.deepEqual(planInstall("pi", { channel: "dev" }).steps, [{ cmd: "pi", args: ["install", "npm:pi-muse-app@dev"] }]);
-  assert.match(planInstall("pi").notes[0], /shared SQLite database/);
-  assert.doesNotMatch(planInstall("pi").notes[0], /\/login/);
+  assert.match(planInstall("pi").notes[0], /SQLite account database/);
+  assert.match(planInstall("pi").notes[0], /automatically on first use/);
+  assert.match(planInstall("pi").notes[0], /\/login/);
   assert.match(planInstall("pi", { local: true, root: "/repo" }).steps[0].args[1], /repo[\\/]extensions[\\/]pi/);
   assert.equal(planInstall("antigravity").steps[0].cmd, "agy");
   assert.deepEqual(planInstall("opencode", { channel: "dev" }).steps, [{ cmd: "opencode", args: ["plugin", "add", "opencode-muse-app@dev"] }]);

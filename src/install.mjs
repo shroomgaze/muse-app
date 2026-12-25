@@ -17,7 +17,7 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
     case "pi":
       return {
         steps: [{ cmd: "pi", args: ["install", local ? join(root, "extensions/pi") : `npm:pi-muse-app@${channel}`] }],
-        notes: ["Pi reads the account saved in muse-app's shared SQLite database; sign in once with `muse-app login` or import a browser session in the dashboard, then pick `muse-app/muse-spark-1.3` in Pi."],
+        notes: ["Pi shares muse-app's SQLite account database and imports a signed-in local browser session automatically on first use. If no browser login is found, run `/login` in Pi (or `muse-app login`), then pick `muse-app/muse-spark-1.3` in Pi."],
       };
     case "antigravity":
     case "agy":
@@ -30,7 +30,7 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
         steps: [{ cmd: "opencode", args: ["plugin", "add", local ? join(root, "extensions/opencode") : `opencode-muse-app@${channel}`] }],
         notes: [
           "Restart OpenCode to load the plugin.",
-          "Select `muse-app/muse-spark-1.3` in OpenCode. If you are not signed in yet, run `muse-app login` or import a browser session in the dashboard.",
+          "Select `muse-app/muse-spark-1.3` in OpenCode. A signed-in local browser session is imported automatically on first use; otherwise run `muse-app login` or import a browser session in the dashboard.",
         ],
       };
     case "mcp":

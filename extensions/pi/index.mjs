@@ -2,8 +2,10 @@
 // In-process, no HTTP server: Pi session -> one Muse side chat, ledgered
 // before first use and deleted on expiry/eviction/shutdown.
 import { createAssistantMessageEventStream, createProvider, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
-import { findCookie } from "../../src/cookies.mjs";
+import { readBrowserCookie } from "../../src/browser-cookies.mjs";
 import { DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_MAX_OUTPUT_TOKENS, MODEL_NAME } from "../../src/config.mjs";
+import { detectMuseLogin, parseCookieInput, saveCookie } from "../../src/cookies.mjs";
+import { accessTokenFor } from "../../src/core/auth.mjs";
 import { createEngine } from "../../src/engine.mjs";
 
 let engine;
@@ -162,17 +164,78 @@ function streamMuse(model, context, options = {}) {
   return stream;
 }
 
-const museAuth = {
-  apiKey: {
-    name: "Muse account (shared muse-app database)",
-    check: async () => {
-      try { return findCookie() ? { type: "api_key", source: "shared muse-app database" } : undefined; } catch { return undefined; }
-    },
-    resolve: async () => {
-      try { return findCookie() ? { auth: { apiKey: "cookie" }, source: "shared muse-app database" } : undefined; } catch { return undefined; }
-    },
-  },
+const abortError = () => {
+  const error = new Error("Muse login cancelled.");
+  error.name = "AbortError";
+  return error;
 };
+
+/** Build the Pi auth handler; dependencies are injectable for offline tests. */
+export function createMuseAuth(deps = {}) {
+  const detect = deps.detectLogin ?? detectMuseLogin;
+  const readBrowser = deps.readBrowserCookie ?? ((options) => readBrowserCookie(options));
+  const parse = deps.parseCookieInput ?? parseCookieInput;
+  const validate = deps.validateCookie ?? accessTokenFor;
+  const save = deps.saveCookie ?? saveCookie;
+  const notify = (interaction, event) => interaction?.notify?.(event);
+  const throwIfAborted = (signal) => { if (signal?.aborted) throw abortError(); };
+
+  return {
+    apiKey: {
+      name: "Muse account (muse.ai)",
+      check: async () => {
+        const found = detect();
+        return found ? { type: "api_key", source: found.source ?? "muse-app shared login" } : undefined;
+      },
+      resolve: async () => {
+        const found = detect();
+        return found ? { auth: { apiKey: "cookie" }, source: found.source ?? "muse-app shared login" } : undefined;
+      },
+      async login(interaction = {}) {
+        const { signal } = interaction;
+        throwIfAborted(signal);
+        notify(interaction, { type: "info", message: "Looking for a signed-in muse.ai browser session..." });
+        let found;
+        try {
+          found = await readBrowser({ refresh: true });
+        } catch (e) {
+          if (e?.name === "AbortError") throw e;
+        }
+        throwIfAborted(signal);
+        if (found?.cookie) {
+          try {
+            const cookie = parse(found.cookie);
+            await validate(cookie, { force: true, signal });
+            save(cookie);
+            notify(interaction, { type: "info", message: `Muse login imported from ${found.source ?? "your browser"}.` });
+            return { type: "api_key", key: "cookie" };
+          } catch (e) {
+            if (e?.name === "AbortError" || signal?.aborted) throw e;
+            notify(interaction, { type: "info", message: "The browser login was not accepted by Muse. You can paste a fresh cookie instead." });
+          }
+        }
+        throwIfAborted(signal);
+        notify(interaction, {
+          type: "info",
+          message: "Sign in at https://muse.ai/ in your browser, then paste your hatch_sess cookie (or a cookie file path) below.",
+          links: [{ url: "https://muse.ai/", label: "Open muse.ai" }],
+        });
+        const pasted = await interaction.prompt({
+          type: "secret",
+          message: "Paste your Muse hatch_sess cookie or cookie file path",
+        });
+        throwIfAborted(signal);
+        const cookie = parse(pasted);
+        await validate(cookie, { force: true, signal });
+        save(cookie);
+        notify(interaction, { type: "info", message: "Muse login saved." });
+        return { type: "api_key", key: "cookie" };
+      },
+    },
+  };
+}
+
+export const museAuth = createMuseAuth();
 
 export default function (pi) {
   pi.registerProvider(createProvider({

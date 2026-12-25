@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { accessTokenFor } from "./core/auth.mjs";
 import { fetchQuota, formatQuota } from "./core/quota.mjs";
 import { DEFAULT_MODEL, VERSION } from "./config.mjs";
-import { findCookie } from "./cookies.mjs";
+import { ensureMuseLogin } from "./cookies.mjs";
 import { createEngine } from "./engine.mjs";
 
 const TOOLS = [
@@ -37,7 +37,14 @@ const TOOLS = [
 export function createMcpHandler(options = {}) {
   let engine = options.engine;
   const getEngine = () => (engine ??= createEngine({ clientName: "MCP" }));
-  const quota = options.quota ?? (async () => formatQuota(await fetchQuota(await accessTokenFor(findCookie()))));
+  const resolveLogin = options.ensureLogin ?? ensureMuseLogin;
+  const getAccessToken = options.accessTokenFor ?? accessTokenFor;
+  const getQuota = options.fetchQuota ?? fetchQuota;
+  const quota = options.quota ?? (async () => {
+    const login = await resolveLogin();
+    const cookie = typeof login === "string" ? login : login?.cookie;
+    return formatQuota(await getQuota(await getAccessToken(cookie)));
+  });
 
   async function callTool(name, args = {}) {
     if (name === "ask_muse") {
