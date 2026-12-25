@@ -1016,6 +1016,21 @@ function confirmAction(title,message,confirmLabel="Confirm"){
     root.querySelector('[data-modal="cancel"]').focus();
   });
 }
+function confirmUpdateAction(title,message,entry,confirmLabel="Update now"){
+  return new Promise((resolve)=>{
+    const root=$("modal-root");
+    const groups=entry?.groups?.length?entry.groups:[{title:null,notes:entry?.notes||[]}];
+    const body=groups.map(group=>`${group.title?`<h4>${esc(group.title)}</h4>`:""}<ul>${group.notes.map(note=>`<li>${esc(note)}</li>`).join("")}</ul>`).join("");
+    root.innerHTML=`<div class="modal-backdrop"><div class="modal changelog" role="alertdialog" aria-modal="true" aria-labelledby="modal-title"><h2 id="modal-title">${esc(title)}</h2><p>${esc(message)}</p><div class="changelog-body">${body}</div><div class="actions"><button class="ghost" data-modal="cancel">Cancel</button><button class="primary" data-modal="ok">${esc(confirmLabel)}</button></div></div></div>`;
+    const previous=document.activeElement; const done=(value)=>{ root.innerHTML=""; document.removeEventListener("keydown",onKey); previous?.focus?.(); resolve(value); };
+    const onKey=(e)=>{ if(e.key==="Escape") done(false); if(e.key==="Tab"){ const items=[...root.querySelectorAll("button,input")]; const first=items[0],last=items[items.length-1]; if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();} else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();} } };
+    document.addEventListener("keydown",onKey);
+    root.querySelector('[data-modal="cancel"]').onclick=()=>done(false);
+    root.querySelector('[data-modal="ok"]').onclick=()=>done(true);
+    root.querySelector('.modal-backdrop').addEventListener("click",(e)=>{ if(e.target.classList.contains("modal-backdrop")) done(false); });
+    root.querySelector('[data-modal="cancel"]').focus();
+  });
+}
 function promptAction(title,label,value=""){
   return new Promise((resolve)=>{
     const root=$("modal-root");
@@ -1128,6 +1143,10 @@ async function maybeShowPendingChangelog(){
 async function openLatestChangelog(){
   try{const data=await api("/admin/api/changelog");showChangelogModal((data.entries||[]).slice(0,1),data.current,null);}
   catch(err){toast(err.message,"err");}
+}
+async function fetchReleaseNotes(version){
+  const data=await api("/admin/api/changelog?version="+encodeURIComponent(version));
+  return data.entry||null;
 }
 $("sidebar-version").onclick=openLatestChangelog;
 async function refreshUpdateStatus(force=false){
@@ -1638,11 +1657,23 @@ $("update-recheck").onclick=async(e)=>{
 $("update-notice-open").onclick=()=>{switchView("settings");switchSettingsSection("update",{focus:true});};
 $("update-install").onclick=async(e)=>{
   const button=e.currentTarget, info=updateInfo; if(!info?.updateAvailable)return;
-  if(!await confirmAction("Update muse-app?","Install v"+info.latest+" and restart the gateway? In-flight requests may be interrupted.","Update now"))return;
-  localStorage.setItem(PENDING_CHANGELOG_KEY,JSON.stringify({from:info.current,to:info.latest}));
+  let notes=null;
+  try{
+    notes=await busy(button,"Loading notes…",()=>fetchReleaseNotes(info.latest).catch(()=>null));
+  }catch{}
+  const reviewed=Boolean(notes?.notes?.length||notes?.groups?.length);
+  const confirmed=reviewed
+    ?await confirmUpdateAction("Update to v"+info.latest+"?","You are running v"+info.current+". Review the changes before installing:",notes,"Update now")
+    :await confirmAction("Update muse-app?","Install v"+info.latest+" and restart the gateway? In-flight requests may be interrupted.","Update now");
+  if(!confirmed)return;
+  if(!reviewed)localStorage.setItem(PENDING_CHANGELOG_KEY,JSON.stringify({from:info.current,to:info.latest}));
   try{
     const result=await busy(button,"Updating…",()=>api("/admin/api/update",{method:"POST",body:"{}"}));
     if(!result.updated){localStorage.removeItem(PENDING_CHANGELOG_KEY);toast("muse-app is already up to date.");refreshUpdateStatus(true);return;}
+    if(reviewed){
+      localStorage.removeItem(PENDING_CHANGELOG_KEY);
+      localStorage.setItem("muse-app-last-seen-version",result.latest||info.latest);
+    }
     if(result.restartScheduled){
       toast("Updated to v"+result.latest+". Restarting gateway…");
       const deadline=Date.now()+15000;
@@ -1652,7 +1683,7 @@ $("update-install").onclick=async(e)=>{
       };
       setTimeout(wait,1200);
     }else{toast("Updated to v"+result.latest+". Restart the gateway to use it.");refreshUpdateStatus(true);}
-  }catch(err){localStorage.removeItem(PENDING_CHANGELOG_KEY);toast(err.message,"err");}
+  }catch(err){if(!reviewed)localStorage.removeItem(PENDING_CHANGELOG_KEY);toast(err.message,"err");}
 };
 $("set-password-btn").onclick = async () => {
   try{

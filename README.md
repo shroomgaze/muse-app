@@ -59,6 +59,10 @@ Check the gateway with `muse-app status` and stop it with `muse-app stop`.
 user-triggered (`muse-app update`), but the dashboard/status may make a passive
 npm version check at most once an hour and show a notice when a newer release
 is available. Set `MUSE_APP_NO_UPDATE_CHECK=1` to disable those passive checks.
+Opening the dashboard's Update now prompt shows the target release notes first;
+if the target is newer than the installed changelog, the gateway fetches that
+version's `CHANGELOG.md` from GitHub on demand (no account, machine, or usage
+data).
 
 ## Choose an integration
 

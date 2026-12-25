@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { changelogEntries, loadChangelog, parseChangelog } from "../src/changelog.mjs";
+import { changelogEntries, loadChangelog, localChangelogEntry, parseChangelog, releaseChangelogEntry } from "../src/changelog.mjs";
 import { VERSION } from "../src/config.mjs";
 
 test("parseChangelog reads version sections, dates, bullets, and wrapped lines", () => {
@@ -74,6 +74,47 @@ test("changelogEntries returns only versions after since, up to current", () => 
     ["1.2.0"],
   );
   assert.throws(() => changelogEntries({ since: "nope", current: "1.2.0", entries }), /Invalid version/);
+});
+
+test("releaseChangelogEntry uses bundled notes for installed versions", async () => {
+  let fetched = 0;
+  const entry = await releaseChangelogEntry(VERSION, { fetchImpl: async () => { fetched++; throw new Error("no network"); } });
+  assert.equal(entry.version, VERSION);
+  assert.equal(fetched, 0);
+  assert.equal(localChangelogEntry(VERSION).version, VERSION);
+  assert.equal(localChangelogEntry("99.0.0"), null);
+});
+
+test("releaseChangelogEntry fetches, parses, caches, and validates future notes", async () => {
+  const urls = [];
+  const text = ["## 77.0.0 — 2026-12-25", "", "### Fixes", "", "- Remote fix"].join("\n");
+  const fetchImpl = async (url, options) => {
+    urls.push({ url, options });
+    return { ok: true, status: 200, async text() { return text; } };
+  };
+  const entry = await releaseChangelogEntry("77.0.0", { fetchImpl });
+  assert.deepEqual(entry, {
+    version: "77.0.0",
+    date: "2026-12-25",
+    groups: [{ title: "Fixes", notes: ["Remote fix"] }],
+    notes: ["Remote fix"],
+  });
+  assert.equal(urls.length, 1);
+  assert.match(urls[0].url, /\/v77\.0\.0\/CHANGELOG\.md$/);
+  assert.equal(urls[0].options.credentials, "omit");
+  assert.equal(urls[0].options.redirect, "error");
+  const cached = await releaseChangelogEntry("77.0.0", { fetchImpl });
+  assert.deepEqual(cached, entry);
+  assert.equal(urls.length, 1, "successful release notes are cached in memory");
+  await assert.rejects(() => releaseChangelogEntry("../77.0.0", { fetchImpl }), /Invalid version/);
+  await assert.rejects(
+    () => releaseChangelogEntry("78.0.0", { fetchImpl: async () => ({ ok: false, status: 404 }) }),
+    /HTTP 404/,
+  );
+  await assert.rejects(
+    () => releaseChangelogEntry("79.0.0", { fetchImpl: async () => ({ ok: true, status: 200, async text() { return "## 78.0.0\n\n- old"; } }) }),
+    /were not found/,
+  );
 });
 
 test("bundled changelog covers the current version and ships in the package", () => {

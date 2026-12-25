@@ -22,7 +22,7 @@ import {
 import { RequestLog } from "./request-log.mjs";
 import { inspectIntegrations, installIntegration, uninstallIntegration, updateIntegration, withIntegrationUpdates } from "./integrations.mjs";
 import { detectInstallMethod, getUpdateStatus, isDaemonProcess, scheduleDaemonRestart, updatePackage } from "./update.mjs";
-import { changelogEntries } from "./changelog.mjs";
+import { changelogEntries, releaseChangelogEntry } from "./changelog.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
 import {
@@ -403,6 +403,21 @@ export function startGateway(options = {}) {
           return sendJson(200, { data });
         }
         if (req.method === "GET" && adminPath === "/admin/changelog") {
+          const version = url.searchParams.get("version");
+          if (version !== null) {
+            try {
+              const entry = await releaseChangelogEntry(version, {
+                ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+                ...(options.changelogTimeoutMs ? { timeoutMs: options.changelogTimeoutMs } : {}),
+              });
+              return sendJson(200, { ok: true, current: VERSION, version: entry.version, entry });
+            } catch (error) {
+              const invalid = /^Invalid version/.test(error?.message ?? "");
+              return sendError(invalid ? 400 : 502, error?.message ?? "Could not load release notes.", {
+                code: invalid ? "changelog_invalid_version" : "changelog_unavailable",
+              });
+            }
+          }
           const since = url.searchParams.get("since");
           try {
             return sendJson(200, { ok: true, current: VERSION, since: since || null, entries: changelogEntries({ since }) });

@@ -92,6 +92,9 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /id="update-recheck"/);
       assert.match(body, /switchSettingsSection\("update"/);
       assert.match(body, /const button=e\.currentTarget, info=updateInfo/);
+      assert.match(body, /function confirmUpdateAction/);
+      assert.match(body, /function fetchReleaseNotes/);
+      assert.match(body, /\/admin\/api\/changelog\?version=/);
       assert.match(body, /\/admin\/api\/update/);
       assert.match(body, /id="view-connect"/);
       assert.match(body, /data-view="connect"/);
@@ -119,6 +122,39 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
     assert.equal(status.ok, true);
     assert.equal(typeof status.version, "string");
     assert.equal(requestLog.size, 0);
+  });
+});
+
+test("Admin changelog endpoint loads target release notes on demand", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-changelog-"));
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(url);
+    return {
+      ok: true, status: 200,
+      async text() { return "## 9.9.6 — 2026-12-25\n\n### Fixes\n\n- Preview fix"; },
+    };
+  };
+  await withServer({ adminKey: "super-secret-admin", db: openDb(dir), fetchImpl }, async ({ url }) => {
+    const headers = { Authorization: "Bearer super-secret-admin" };
+    const ok = await fetch(`${url}/admin/changelog?version=9.9.6`, { headers });
+    assert.equal(ok.status, 200);
+    const data = await ok.json();
+    assert.equal(data.entry.version, "9.9.6");
+    assert.equal(data.entry.notes[0], "Preview fix");
+    assert.match(seen[0], /\/v9\.9\.6\/CHANGELOG\.md$/);
+    const bad = await fetch(`${url}/admin/changelog?version=..%2F9.9.6`, { headers });
+    assert.equal(bad.status, 400);
+    assert.equal((await bad.json()).error.code, "changelog_invalid_version");
+    assert.equal(seen.length, 1, "invalid versions never reach the network");
+  });
+  await withServer({
+    adminKey: "super-secret-admin", db: openDb(dir),
+    fetchImpl: async () => ({ ok: false, status: 503 }),
+  }, async ({ url }) => {
+    const res = await fetch(`${url}/admin/changelog?version=9.9.5`, { headers: { Authorization: "Bearer super-secret-admin" } });
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).error.code, "changelog_unavailable");
   });
 });
 

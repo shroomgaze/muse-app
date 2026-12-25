@@ -6,6 +6,10 @@ import { VERSION } from "./config.mjs";
 import { compareVersions, parseVersion } from "./update.mjs";
 
 const CHANGELOG_URL = new URL("../CHANGELOG.md", import.meta.url);
+const RELEASE_TAG_BASE = "https://raw.githubusercontent.com/shroomgaze/muse-app/v";
+const RELEASE_FETCH_TIMEOUT_MS = 8_000;
+const RELEASE_CACHE_MAX = 24;
+const releaseEntryCache = new Map();
 
 /**
  * Parse `## x.y.z — date` sections into entries. Bullets may sit under
@@ -67,4 +71,53 @@ export function changelogEntries({ since = null, current = VERSION, entries = lo
   if (since === null || since === undefined || since === "") return visible.slice(0, limit);
   if (!parseVersion(since)) throw new Error(`Invalid version: ${since}`);
   return visible.filter((entry) => compareVersions(entry.version, since) > 0);
+}
+
+function entryView(entry) {
+  return { version: entry.version, date: entry.date, groups: entry.groups, notes: entry.notes };
+}
+
+/** Bundled notes for versions already installed here; null for future versions. */
+export function localChangelogEntry(version) {
+  const clean = String(version ?? "").trim().replace(/^v/, "");
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(clean) || !parseVersion(clean)) return null;
+  if (compareVersions(clean, VERSION) > 0) return null;
+  const entry = loadChangelog().find((item) => item.version === clean);
+  return entry ? entryView(entry) : null;
+}
+
+/**
+ * Release notes for an update target (on demand from the dashboard update
+ * prompt). Uses the bundled changelog for versions already installed and
+ * otherwise fetches the tag's CHANGELOG.md from GitHub, caching successes in
+ * memory. Sends no account, machine, or usage data.
+ */
+export async function releaseChangelogEntry(version, { fetchImpl = globalThis.fetch, timeoutMs = RELEASE_FETCH_TIMEOUT_MS } = {}) {
+  const clean = String(version ?? "").trim().replace(/^v/, "");
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(clean) || !parseVersion(clean)) {
+    throw new Error(`Invalid version: ${version}`);
+  }
+  const local = localChangelogEntry(clean);
+  if (local) return local;
+  if (releaseEntryCache.has(clean)) return releaseEntryCache.get(clean);
+  if (typeof fetchImpl !== "function") throw new Error("Release notes require fetch().");
+  let res;
+  try {
+    res = await fetchImpl(`${RELEASE_TAG_BASE}${clean}/CHANGELOG.md`, {
+      headers: { Accept: "text/plain" },
+      credentials: "omit",
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    throw new Error(`Could not reach GitHub to load release notes for v${clean}.`);
+  }
+  if (!res.ok) throw new Error(`Release notes for v${clean} are not available (HTTP ${res.status}).`);
+  const text = await res.text();
+  const entry = parseChangelog(text).find((item) => item.version === clean);
+  if (!entry) throw new Error(`Release notes for v${clean} were not found.`);
+  const view = entryView(entry);
+  releaseEntryCache.set(clean, view);
+  if (releaseEntryCache.size > RELEASE_CACHE_MAX) releaseEntryCache.delete(releaseEntryCache.keys().next().value);
+  return view;
 }
