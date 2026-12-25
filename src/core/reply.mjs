@@ -130,6 +130,36 @@ export function museSoftRefusalText(text) {
   return typeof value === "string" && isMuseSoftRefusal(value) ? value : null;
 }
 
+function singleJsonObject(text) {
+  const trimmed = String(text ?? "").trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const value = JSON.parse(trimmed);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch { return null; }
+}
+
+/** Models sometimes collapse the tool envelope to {"type":"<tool>","arguments":{…}}
+ *  instead of {"type":"tool_call","name":"<tool>",…}. Accept that shorthand
+ *  when type names a declared tool. */
+function collapsedToolCall(raw, tools) {
+  const obj = singleJsonObject(raw);
+  if (!obj || typeof obj.type !== "string" || ENVELOPE_TYPES.has(obj.type)) return null;
+  if (typeof obj.name === "string" && obj.name) return null;
+  if (!obj.arguments || typeof obj.arguments !== "object" || Array.isArray(obj.arguments)) return null;
+  const exists = tools.some((t) => (t?.function?.name ?? t?.name) === obj.type);
+  return exists ? { type: "tool_call", name: obj.type, arguments: obj.arguments } : null;
+}
+
+/** True for a bare JSON value that is clearly a malformed tool envelope. */
+function looksLikeToolEnvelope(raw) {
+  const obj = singleJsonObject(raw);
+  if (!obj) return false;
+  if (Array.isArray(obj.calls)) return true;
+  if (obj.arguments && typeof obj.arguments === "object" && !Array.isArray(obj.arguments)) return true;
+  return typeof obj.type === "string" && obj.type !== "" && obj.type !== "final";
+}
+
 /**
  * Parse a Muse reply.
  * options: tools (OpenAI tool defs), parallel, toolChoice, allowPlainText.
@@ -141,21 +171,31 @@ export function parseReply(text, options = {}) {
   const raw = String(text ?? "");
   const shape = protocolShape(raw);
   if (shape.kind === "ambiguous") return { kind: "invalid", errors: [`reply contained ${shape.count} protocol envelopes; send exactly one`] };
+  let shapeType = shape.kind === "shape" ? shape.type : undefined;
+  let shapeObj = shape.kind === "shape" ? shape.obj : undefined;
   if (shape.kind === "none") {
-    // A reply that starts as a protocol envelope but fails to parse (e.g.
-    // a raw newline inside a tool argument string) must go through repair,
-    // never leak to the client as final text.
-    if (/^\s*\{\s*"type"\s*:\s*"(tool_call|tool_calls|final)"/.test(raw)) {
-      return { kind: "invalid", errors: ["reply looked like a protocol envelope but was not valid JSON or had trailing content; send exactly one valid JSON object, escaping newlines and quotes inside strings"] };
+    const collapsed = collapsedToolCall(raw, tools);
+    if (collapsed) {
+      shapeType = "tool_call";
+      shapeObj = collapsed;
+    } else {
+      // A reply that starts as a protocol envelope but fails to parse (e.g.
+      // a raw newline inside a tool argument string) must go through repair,
+      // never leak to the client as final text.
+      if (/^\s*\{\s*"type"\s*:\s*"(tool_call|tool_calls|final)"/.test(raw)) {
+        return { kind: "invalid", errors: ["reply looked like a protocol envelope but was not valid JSON or had trailing content; send exactly one valid JSON object, escaping newlines and quotes inside strings"] };
+      }
+      if (tools.length && looksLikeToolEnvelope(raw)) {
+        return { kind: "invalid", errors: ["reply looked like a protocol envelope but had an unrecognized shape; use {\"type\":\"final\",\"text\":...}, {\"type\":\"tool_call\",\"name\":...,\"arguments\":{...}}, or {\"type\":\"tool_calls\",\"calls\":[...]}"] };
+      }
+      // Plain prose is a valid answer when no tool call is forced.
+      if (toolChoice === "required" || (toolChoice && typeof toolChoice === "object")) {
+        return { kind: "invalid", errors: ["tool_choice requires a tool call, but the reply was plain text"] };
+      }
+      if (options.requireJson) return { kind: "invalid", errors: ["reply was plain text, not a protocol envelope"] };
+      return { kind: "final", text: raw };
     }
-    // Plain prose is a valid answer when no tool call is forced.
-    if (toolChoice === "required" || (toolChoice && typeof toolChoice === "object")) {
-      return { kind: "invalid", errors: ["tool_choice requires a tool call, but the reply was plain text"] };
-    }
-    if (options.requireJson) return { kind: "invalid", errors: ["reply was plain text, not a protocol envelope"] };
-    return { kind: "final", text: raw };
   }
-  const shapeType = shape.type;
   if (shapeType === "final") {
     if (toolChoice === "required" || (toolChoice && typeof toolChoice === "object")) {
       return { kind: "invalid", errors: ["tool_choice requires a tool call, but the assistant answered with final text"] };
@@ -167,16 +207,16 @@ export function parseReply(text, options = {}) {
 
   if (!tools.length) return { kind: "invalid", errors: ["a tool call was returned, but the request declared no tools"] };
   let entries;
-  if (shapeType === "tool_call") entries = [shape.obj];
+  if (shapeType === "tool_call") entries = [shapeObj];
   else {
     if (!parallel) return { kind: "invalid", errors: ["parallel tool calls are disabled for this request"] };
-    if (!Array.isArray(shape.obj.calls)) return { kind: "invalid", errors: ['"calls" must be an array'] };
-    if (shape.obj.calls.length === 0) return { kind: "invalid", errors: ['"calls" must not be empty'] };
+    if (!Array.isArray(shapeObj.calls)) return { kind: "invalid", errors: ['"calls" must be an array'] };
+    if (shapeObj.calls.length === 0) return { kind: "invalid", errors: ['"calls" must not be empty'] };
     const maxBatch = options.maxBatch ?? 8;
-    if (shape.obj.calls.length > maxBatch) {
-      return { kind: "invalid", errors: [`tool_calls batch has ${shape.obj.calls.length} calls; use at most ${maxBatch}`] };
+    if (shapeObj.calls.length > maxBatch) {
+      return { kind: "invalid", errors: [`tool_calls batch has ${shapeObj.calls.length} calls; use at most ${maxBatch}`] };
     }
-    entries = shape.obj.calls;
+    entries = shapeObj.calls;
   }
   if (toolChoice && typeof toolChoice === "object") {
     const requiredName = toolChoice.function?.name ?? toolChoice.name;

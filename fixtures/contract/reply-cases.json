@@ -91,6 +91,24 @@
       "expect": { "kind": "tools", "calls": [{ "name": "get_color", "arguments": { "user": "me" } }] }
     },
     {
+      "name": "collapsed tool name as type shorthand is a tool call",
+      "tools": ["get_color"],
+      "input": "{\"type\":\"get_color\",\"arguments\":{\"user\":\"me\"}}",
+      "expect": { "kind": "tools", "calls": [{ "name": "get_color", "arguments": { "user": "me" } }] }
+    },
+    {
+      "name": "collapsed shorthand still validates arguments",
+      "tools": ["get_color"],
+      "input": "{\"type\":\"get_color\",\"arguments\":{}}",
+      "expect": { "kind": "invalid", "errorsContain": ["user: is required"] }
+    },
+    {
+      "name": "unrecognized tool envelope shape never leaks as final text",
+      "tools": ["get_color"],
+      "input": "{\"type\":\"nosuch\",\"arguments\":{}}",
+      "expect": { "kind": "invalid", "errorsContain": ["protocol envelope"] }
+    },
+    {
       "name": "tool call after short preamble",
       "tools": ["search"],
       "input": "Checking files\n{\"type\":\"tool_call\",\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}",
