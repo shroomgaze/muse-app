@@ -4,6 +4,21 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
+## 0.17.17 — 2026-12-25
+
+### Features
+
+- Fresh standalone installs just work when you are signed in at muse.ai in a local browser: Pi, OpenCode, and MCP/Antigravity import that browser session automatically on first use, validate it with Muse, and save it to the shared account database. No separate `muse-app login` step is needed anymore.
+- Pi now has a real `/login` flow for the Muse provider: it imports the browser session first and falls back to pasting a `hatch_sess` cookie. The model also shows as available in Pi when only a browser login exists.
+
+### Fixes
+
+- Missing-login errors now say what to do: sign in at muse.ai, use `/login` in Pi, or run `muse-app login` / `npx -y muse-app login`.
+
+### Docs
+
+- Corrected the install guides that said being signed in in the browser was not enough by itself.
+
 ## 0.17.16 — 2026-12-25
 
 ### Improvements
