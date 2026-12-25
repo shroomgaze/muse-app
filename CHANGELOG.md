@@ -4,6 +4,13 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
+## 0.17.15 — 2026-12-25
+
+### Fixes
+
+- Muse's canned "Sorry, I can't help you with this request right now" reply is retried up to 2 times in the same side chat before being surfaced as final text. Streaming holds the sentence back until the retry settles, and the retry progress line goes through the normal status gate.
+- Collapsed tool envelopes like `{"type":"todowrite","arguments":{...}}` are accepted as `tool_calls` instead of leaking to the client as raw JSON, and other malformed tool-envelope shapes go through repair rather than plain-text output.
+
 ## 0.17.14 — 2026-12-25
 
 ### Improvements

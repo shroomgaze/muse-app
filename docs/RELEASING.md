@@ -56,13 +56,14 @@ and Packages artifact for it.
 1. Make sure `main` contains everything meant for the release, the
    working tree is clean, local `main` is not behind or diverged from
    `origin/main`, and `npm test` passes fully offline.
-2. Bump the version in all five places:
+2. Bump the version in all six places:
 
    - `package.json`
    - `extensions/pi/package.json`
    - `extensions/opencode/package.json`
    - `extensions/mcp/package.json`
    - `extensions/antigravity/plugin.json`
+   - `src/core/constants.mjs`
 
 3. Add one `CHANGELOG.md` entry for the new version summarizing the
    batch (bullet list, user-facing). A test enforces the entry
@@ -128,7 +129,7 @@ What the script guarantees:
 Known npm trap: a version can be reserved by an invisible staged
 publish (publish fails with E409 "previously staged version" while
 `npm stage list` shows nothing). That version is unusable — bump all
-five files, commit, push, and rerun. The script stops before
+six files, commit, push, and rerun. The script stops before
 publishing the remaining packages so versions never skew.
 
 If publishing stops partway or dist-tags skew, do not promote anything
