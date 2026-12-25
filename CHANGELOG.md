@@ -4,6 +4,17 @@ All notable changes to muse-app are listed here, newest first. The admin
 dashboard shows the entries between your previous version and the new one
 after a successful update.
 
+## 0.17.16 — 2026-12-25
+
+### Improvements
+
+- Dashboard updates now live in a dedicated Settings → Updates section: the sidebar Review button opens it, and it shows the installed version, channel, last-checked time, and state (update available, up to date, checks disabled, or check failed).
+- Clicking Update now shows that version's release notes before installing. Notes for versions newer than the installed changelog are fetched on demand from GitHub; if unavailable, the dialog falls back to a plain confirmation and notes open after updating.
+
+### Fixes
+
+- Fixed the dashboard `Cannot read properties of null (reading 'textContent')` error when confirming Update now, Reset behavior settings, or Delete all side chats. The handlers reused the event's button reference after awaiting confirmation, when it had become null.
+
 ## 0.17.15 — 2026-12-25
 
 ### Fixes
