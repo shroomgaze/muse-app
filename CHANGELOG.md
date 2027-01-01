@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0 — 2027-01-02
+
+### Improvements
+
+- Tool-calling prompts are now framed as producing the next record for a client-side task queue (`[RECORD SCHEMA]`, available tasks, and a closing `[NEXT RECORD]` reminder) instead of an assistant following a tool protocol. The JSON envelope, parsing, and client behaviour are unchanged, prompts without tools are unchanged, and the widget, missing-context, and background-task guardrails are retained. Thanks to Marius Durbaca (#4).
+- Pushing a version bump to `main` now publishes all four packages to npm `dev` automatically through trusted publishing, after tests on that exact commit; ordinary pushes whose version is already on `dev` publish nothing, and promotion to `latest` remains a separate maintainer step.
+
 ## 0.22.0 — 2026-12-31
 
 ### Features
