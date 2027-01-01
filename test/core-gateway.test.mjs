@@ -100,7 +100,7 @@ test("completeChat translates tool calls into OpenAI tool_calls", async () => {
   assert.equal(result.toolCalls[0].type, "function");
   assert.equal(result.toolCalls[0].function.name, "get_color");
   assert.equal(result.toolCalls[0].function.arguments, '{"user":"me"}');
-  assert.match(gw.sent[0].text, /TOOL PROTOCOL/);
+  assert.match(gw.sent[0].text, /RECORD SCHEMA/);
   assert.match(gw.sent[0].text, /get_color/);
 });
 

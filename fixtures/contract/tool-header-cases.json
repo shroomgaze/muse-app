@@ -40,9 +40,17 @@
       ],
       "expect": {
         "headerIncludes": [
-          "[TOOL PROTOCOL]",
-          "Arguments must match the tool signatures below; do not add undeclared arguments or properties.",
-          "Available tools (compact signatures):",
+          "Produce a JSON record for a client-side task queue.",
+          "Available tasks are requested by emitting tool_call records (or one tool_calls batch) naming the task; use a final record when no task is needed.",
+          "Do not access memory, other chats, the workspace, your own Muse tools/connectors, browser, skills, app features, or external services.",
+          "Do not start background tasks or ask approvals.",
+          "If the supplied conversation does not contain the answer, say you do not know.",
+          "Never create option widgets, cards, or other interactive UI, and never emit hatch_widget tokens: the client cannot render them.",
+          "When offering choices or asking the user to pick, write the options as a plain text list.",
+          "[RECORD SCHEMA]",
+          "Only request tasks listed below.",
+          "Arguments must match the task signatures below; do not add undeclared arguments or properties.",
+          "Available tasks (compact signatures):",
           "- get_color(user: string(len 1..)) — Look up a color.",
           "  user: User name",
           "- search(q: string, limit?: integer(1..10), mode?: \"a\"|\"b\") — Search records.",
@@ -90,8 +98,8 @@
           "- save_file(path: string(len 1..), options?: {overwrite: boolean}, tags?: string[](1..4 items), encoding?: \"utf8\"|\"base64\") — Write a file. Use UTF-8.",
           "  path: Absolute path",
           "  options.overwrite: Replace existing file",
-          "You MUST call at least one tool in this reply.",
-          "Parallel tool calls are disabled: return at most one tool call."
+          "You MUST request at least one task (a tool_call record) in this reply.",
+          "Parallel task requests are disabled: return at most one tool_call record."
         ]
       }
     }

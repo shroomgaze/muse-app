@@ -139,7 +139,7 @@ test("acceptance: compaction rotates to a fresh side chat", async () => {
     assert.notEqual(second.sessionId, first.sessionId, "fresh side chat after compaction");
     assert.ok(second.evictedSessions.includes(first.sessionId), "old chat evicted for deletion after success");
     assert.match(gw.sent[1].text, /earlier work on the parser/, "rotation carries the compacted context");
-    assert.match(gw.sent[1].text, /Context boundary/, "header carries the context boundary");
+    assert.match(gw.sent[1].text, /Use only the supplied conversation and attachments/, "header carries the context boundary");
   } finally { await cleanup(); }
 });
 

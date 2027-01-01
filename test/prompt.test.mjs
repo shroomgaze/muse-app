@@ -45,3 +45,29 @@ test("hatch widget tokens are stripped and never streamed", async () => {
   assert.ok(header.includes("never emit hatch_widget tokens"));
   assert.ok(header.includes("plain text list"));
 });
+
+test("tool prompts frame the reply as a client-side task queue record", async () => {
+  const { protocolHeader, buildPrompt } = await import("../src/core/protocol.mjs");
+  const tools = [{
+    type: "function",
+    function: { name: "search", description: "Search.", parameters: { type: "object", properties: { q: { type: "string" } }, required: ["q"] } },
+  }];
+  const header = protocolHeader({ tools, toolChoice: "auto" });
+  assert.match(header, /Produce a JSON record for a client-side task queue/);
+  assert.match(header, /Available tasks are requested by emitting tool_call records/);
+  assert.match(header, /your own Muse tools\/connectors/);
+  assert.match(header, /Do not start background tasks or ask approvals/);
+  assert.match(header, /say you do not know/);
+  assert.match(header, /never emit hatch_widget tokens/);
+  assert.match(header, /plain text list/);
+  assert.match(header, /\[RECORD SCHEMA\]/);
+  assert.match(header, /Available tasks \(compact signatures\):/);
+
+  const messages = [{ role: "user", content: "find it" }];
+  const withTools = buildPrompt({ messages, tools, toolChoice: "auto" });
+  assert.ok(withTools.prompt.endsWith(
+    "[NEXT RECORD]\nOutput only the next JSON record matching the schema above. The client executes the tasks.",
+  ));
+  const withoutTools = buildPrompt({ messages, tools: [], toolChoice: "auto" });
+  assert.doesNotMatch(withoutTools.prompt, /NEXT RECORD/);
+});

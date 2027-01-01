@@ -139,7 +139,7 @@ test("a giant latest tool result keeps the triggering user prompt inline and arc
   assert.match(history, /\/etc\/legacy\.conf/);
   assert.match(latest, /ERR_9042/);
   assert.match(out.prompt, /Inspect big\.log and report the error code\./);
-  assert.match(out.prompt, /Available tools \(compact signatures\)/);
+  assert.match(out.prompt, /Available tasks \(compact signatures\)/);
   assert.ok(!out.prompt.includes("/etc/legacy.conf"));
   assert.ok(!out.prompt.includes("ERR_9042"));
 });
