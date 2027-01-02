@@ -1,15 +1,21 @@
-name: Publish npm dev
+name: Publish npm
 
-# Auto-publishes to the npm `dev` dist-tag on every push to main: if the
-# repo version is not on `dev` yet it is published after the test job
-# passes on that exact commit; otherwise all four packages skip and
-# nothing moves. Manual dispatch remains for dry runs and retries.
-# This workflow is the npm trusted-publishing identity for `dev`: npm
-# accepts publishes from this exact workflow file in this repository via
-# OIDC, with no npm token and no interactive 2FA. It never touches
-# `latest`; promotion to stable stays a separate, maintainer-gated
-# action (see docs/RELEASING.md). Pushing a version bump to main is
-# therefore the dev-publish trigger.
+# Auto-publishes to npm on every push to main, routed by version format:
+#   X.Y.Z-dev.N  publishes to the `dev` dist-tag only; `latest` never moves.
+#   X.Y.Z        stable, accepted only from a HEAD commit titled exactly
+#                `Release X.Y.Z`; publishes to `dev` first, then moves
+#                `latest` to the same version.
+# A push whose version is already on its channel skips all four packages
+# and moves nothing, so ordinary pushes publish nothing; only a version
+# bump publishes. Manual dispatch remains for dry runs and retries.
+#
+# The filename stays publish-npm-dev.yml on purpose: it is the npm
+# trusted-publishing identity. npm accepts publishes (and, for stable,
+# dist-tag moves) from this exact workflow file in this repository via
+# OIDC, with no npm token and no interactive 2FA. The trusted publisher
+# for each package must allow both `npm publish` and `npm dist-tag`
+# (see docs/RELEASING.md). Pushing a version bump to main is therefore
+# the publish trigger; never push one without the owner's explicit go.
 
 on:
   push:
@@ -17,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Clean X.Y.Z version to publish to npm dev (must match the repo)"
+        description: "X.Y.Z-dev.N for dev, or clean X.Y.Z for stable (must match the repo)"
         required: true
         type: string
       expected_sha:
@@ -56,7 +62,7 @@ jobs:
         run: npm test
 
   publish:
-    name: publish dev (trusted publishing)
+    name: publish (trusted publishing)
     needs: test
     if: github.ref == 'refs/heads/main'
     permissions:
@@ -93,8 +99,8 @@ jobs:
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             dry_run="$DRY_RUN_INPUT"
           fi
-          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "version must be clean X.Y.Z"; exit 1
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[1-9][0-9]*)?$'; then
+            echo "version must be X.Y.Z or X.Y.Z-dev.N"; exit 1
           fi
           case "$expected_sha" in
             *[!0-9a-f]*|'') echo "expected_sha must be lowercase hex"; exit 1 ;;
@@ -110,14 +116,14 @@ jobs:
             echo "dry_run=$dry_run"
           } >> "$GITHUB_OUTPUT"
           echo "event=$EVENT_NAME version=$version sha=$expected_sha dry_run=$dry_run"
-      - name: Publish all four packages to npm dev
+      - name: Publish all four packages to npm
         env:
           VERSION: ${{ steps.inputs.outputs.version }}
           EXPECTED_SHA: ${{ steps.inputs.outputs.expected_sha }}
           DRY_RUN: ${{ steps.inputs.outputs.dry_run }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
-            node scripts/publish-npm-dev.mjs --version "$VERSION" --expected-sha "$EXPECTED_SHA" --dry-run
+            node scripts/publish-npm.mjs --version "$VERSION" --expected-sha "$EXPECTED_SHA" --dry-run
           else
-            node scripts/publish-npm-dev.mjs --version "$VERSION" --expected-sha "$EXPECTED_SHA"
+            node scripts/publish-npm.mjs --version "$VERSION" --expected-sha "$EXPECTED_SHA"
           fi
