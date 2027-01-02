@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.24.0-dev.3 — 2027-01-02
+## 0.24.0-dev.4 — 2027-01-02
 
 ### Features
 
@@ -9,11 +9,13 @@
 - MCP `ask_muse` calls that pass the same `session` name now pin to one side chat and send only the next prompt while the pin stays cached, with session isolation so one session never inherits or evicts another's chat; omitting `session` keeps the call one-shot, and `system` instructions apply from a session's first call.
 - Pinned tool conversations are kept across head-only context changes: when only the head mutated and the tail is intact, the pinned side chat continues with a delta instead of rotating, and every turn reports its `cacheOutcome` on the result and in gateway request-log metadata.
 - CLI media commands gain `-a/--aspect-ratio` hints for image and video (`1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `4:5`, `5:4`, `21:9`; not combined with `--size`), a `-r/--reference` alias for `-i/--image` reference files, and `-o -` to pipe raw media bytes to stdout (refused with `--json`, `--force`, or a terminal).
+- CLI media commands gain `--prompt-file <path>` to read a long prompt or audio text from a UTF-8 file instead of the command line (`-` reads stdin; not combined with a positional prompt, and the 8,000-character prompt cap still applies), so agents never inline long prompts into shell commands.
 
 ### Improvements
 
 - `muse-app install` now infers the channel the same way `muse-app update` does (explicit `--channel`, then `MUSE_APP_UPDATE_CHANNEL`, then a dev prerelease version stays on `dev`), so a dev CLI no longer installs stable Pi/OpenCode plugins or a stable MCP snippet by default. Installing Antigravity through muse-app also sets the installed bundle's MCP server to the CLI's channel (`mcp-muse-app@dev` or `@latest`), and integration inspection reads that spec back so updates preserve it; a direct `agy plugin install` keeps the bundle's `@latest` default.
 - npm distribution now routes by version format: `X.Y.Z-dev.N` prereleases publish to the `dev` dist-tag only while `latest` stays on the last stable, and clean `X.Y.Z` releases publish to `dev` first and then move `latest` to the same version, gated on an exact `Release X.Y.Z` commit. A permanent `dev` install can dogfood every real published prerelease and is never stranded behind stable.
+- Advertised model limits are now a conservative client budget (256,000 context tokens, 32,768 output tokens) so clients compact client-side instead of relying on overflow archiving; overflow remains a fallback with its default threshold raised to 900,000 characters and `maxPromptChars` to 1,000,000. OpenCode config merging now refreshes the canonical model's capability fields so a stale persisted limit cannot override the current budget.
 
 ### Fixes
 
@@ -28,6 +30,7 @@
 
 - Documented the CLI media commands, the audio speech endpoint, named MCP session pinning, and thread-cache continuity in the README, Architecture, and Antigravity guides, and recorded the Conventional Commits title format in `AGENTS.md`.
 - Added a single paste-to-your-agent setup gate: the README prompt points at `docs/agent-setup.md`, an idempotent procedure that detects the agent, installs or updates muse-app without replacing a dev install with stable, installs only that agent's integration plus the `muse-app-media` skill, and stops for login or config overwrites instead of asking for secrets. The README also documents installing both client skills with `npx skills add shroomgaze/muse-app --skill <name> -g`.
+- Added `skills.sh.json` for skill discovery and moved the client-agnostic `muse-app-media` skill to the repo-root `skills/` directory; the Antigravity-specific `agy-muse-app` skill stays in the bundle, and the agent-setup guide now installs the media skill separately on every branch, Antigravity included.
 
 ## 0.23.0 — 2027-01-02
 
