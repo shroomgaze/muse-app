@@ -205,6 +205,7 @@ docs/ROADMAP.md         design rules and phase history
   Malformed model envelopes go through bounded repair and never reach
   the client as raw JSON. Parallel tool calls only for parallel-safe
   read/search/list tools; mutating or unknown tools are barriers.
+- **Thread-cache continuity:** reuse is exact-prefix (normalized for volatile injected context such as local-time blocks and regenerated tool-call ids) or pinned-session delta when only the head mutated and the tail is intact; compaction/tail rewrite rotates. Every turn reports `cacheOutcome` (`prefix-hit`, `pinned-delta`, `pinned-rotate`, `miss:<reason>`, `overflow-rotate`, `account-mismatch`, `session-gone*`) on the result and in gateway request-log meta — check it before diagnosing per-step side-chat spawning.
 - **Media generation:** agent-mediated via an ephemeral ledgered side
   chat (`src/core/media.mjs`); poll `history()` (not `/chat/subscribe`),
   prefer `delta.presentation`, constrain assets to `workspace/`, then

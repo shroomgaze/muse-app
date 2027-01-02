@@ -12,8 +12,44 @@ const DEFAULT_TTL_MS = 10 * 60 * 1000;
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
+// Clients such as OpenBot/OpenCode re-inject volatile context (local time,
+// task state) into early messages on every turn, and may regenerate
+// tool-call ids when replaying history. Hashing those bytes verbatim made
+// the exact-prefix check miss every step, spawning a fresh side chat and a
+// full transcript replay per tool call. Normalize only known-volatile
+// fragments and call ids out of the hash; real content changes still miss.
+const VOLATILE_PATTERNS = [
+  /<openbot_local_time>[\s\S]*?<\/openbot_local_time>/g,
+  /^.*\bLocal time now:.*$/gm,
+];
+
+function normalizeForHash(value) {
+  if (typeof value === "string") {
+    let text = value;
+    for (const pattern of VOLATILE_PATTERNS) text = text.replace(pattern, "<volatile>");
+    return text;
+  }
+  if (Array.isArray(value)) return value.map(normalizeForHash);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "id" || key === "tool_call_id") continue;
+      out[key] = normalizeForHash(entry);
+    }
+    return out;
+  }
+  return value;
+}
+
 function keyFor(messages, headerKey) {
-  return digest(`${headerKey}\n${JSON.stringify(messages)}`);
+  return digest(`${headerKey}\n${JSON.stringify(normalizeForHash(messages))}`);
+}
+
+const TAIL_MESSAGES = 4;
+
+function tailFor(messages) {
+  const tail = messages.slice(-TAIL_MESSAGES);
+  return { tailCount: tail.length, tailHash: digest(JSON.stringify(normalizeForHash(tail))) };
 }
 
 export class ThreadCache {
@@ -67,19 +103,41 @@ export class ThreadCache {
     const evictedEntries = this.#pruneEntries();
     const evicted = evictedEntries.map((e) => e.sessionId);
     let hit = null;
+    let missReason = this.entries.size ? "prefix-mismatch" : "no-entries";
+    let sawHeader = false;
+    let sawAppendable = false;
     for (const entry of this.entries.values()) {
       if (entry.headerKey !== headerKey) continue;
+      sawHeader = true;
       if (entry.messagesCount >= messages.length) continue; // must append at least one message
+      sawAppendable = true;
       if (hit && entry.messagesCount <= hit.messagesCount) continue;
       const prefix = messages.slice(0, entry.messagesCount);
       if (keyFor(prefix, headerKey) === entry.prefixHash) hit = entry;
+    }
+    if (!hit && this.entries.size) {
+      missReason = !sawHeader ? "header-mismatch" : !sawAppendable ? "no-append" : "prefix-mismatch";
     }
     if (hit) {
       hit.lastUsed = this.now();
       hit.expiresAt = this.now() + (hit.ttlMs ?? this.ttlMs);
       this.#emit("upsert", hit);
     }
-    return { hit, evicted, evictedEntries };
+    return { hit, evicted, evictedEntries, missReason: hit ? null : missReason };
+  }
+
+  /**
+   * True when the messages at the pinned entry's tail positions are
+   * unchanged and the request only appended after them. That separates a
+   * mutated head (re-injected context) from compaction, where the tail
+   * itself is rewritten and the side chat must rotate.
+   */
+  tailMatches(entry, messages) {
+    if (!entry?.tailHash || !entry.tailCount) return false;
+    if (!(messages.length > entry.messagesCount)) return false;
+    const tail = messages.slice(entry.messagesCount - entry.tailCount, entry.messagesCount);
+    if (tail.length !== entry.tailCount) return false;
+    return digest(JSON.stringify(normalizeForHash(tail))) === entry.tailHash;
   }
 
   /**
@@ -124,6 +182,7 @@ export class ThreadCache {
       headerKey,
       messagesCount: messages.length,
       prefixHash,
+      ...tailFor(messages),
       baselineSeq: Number(baselineSeq ?? 0),
       createdAt: now,
       lastUsed: now,

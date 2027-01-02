@@ -145,12 +145,59 @@ test("explicit session id pins the tool conversation to one side chat", async ()
   const second = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-1", request: { tools, messages: [{ role: "system", content: "v2" }, { role: "user", content: "compacted summary" }, { role: "user", content: "continue" }] } });
   assert.notEqual(second.sessionId, first.sessionId);
   assert.equal(second.cached, false);
+  assert.equal(second.cacheOutcome, "pinned-rotate");
   assert.ok(second.evictedSessions.includes(first.sessionId));
   assert.doesNotMatch(gw.sent[1].text, /\[CONVERSATION RESYNC\]/);
   // No-tool auxiliary with the same id never pins or reuses the main chat.
   const aux = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-1", request: { messages: [{ role: "user", content: "title this" }] } });
   assert.notEqual(aux.sessionId, second.sessionId);
   assert.equal(cache.findBySessionKey("sess-1").sessionId, second.sessionId);
+});
+
+test("volatile injected context and regenerated call ids still hit the prefix cache", async () => {
+  const cache = new ThreadCache();
+  const tools = [{ type: "function", function: { name: "read", parameters: { type: "object", properties: {} } } }];
+  const gw = new FakeGateway(['{"type":"final","text":"one"}', '{"type":"final","text":"two"}']);
+  const outcomes = [];
+  const first = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-v", onCacheOutcome: (o) => outcomes.push(o), request: { tools, messages: [
+    { role: "system", content: "ctx <openbot_local_time>Local time now: Sat 13:14</openbot_local_time>" },
+    { role: "user", content: "hi" },
+    { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "read", arguments: "{}" } }] },
+    { role: "tool", tool_call_id: "call_1", content: "result" },
+  ] } });
+  const second = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-v", onCacheOutcome: (o) => outcomes.push(o), request: { tools, messages: [
+    { role: "system", content: "ctx <openbot_local_time>Local time now: Sat 13:19</openbot_local_time>" },
+    { role: "user", content: "hi" },
+    { role: "assistant", content: null, tool_calls: [{ id: "call_99", type: "function", function: { name: "read", arguments: "{}" } }] },
+    { role: "tool", tool_call_id: "call_99", content: "result" },
+    { role: "user", content: "continue" },
+  ] } });
+  assert.equal(second.sessionId, first.sessionId, "volatile head changes do not spawn a new side chat");
+  assert.equal(second.cached, true);
+  assert.deepEqual(outcomes, ["miss:no-entries", "prefix-hit"]);
+  assert.equal(second.cacheOutcome, "prefix-hit");
+});
+
+test("pinned session reuses its side chat with a delta when only the head mutated", async () => {
+  const cache = new ThreadCache();
+  const tools = [{ type: "function", function: { name: "read", parameters: { type: "object", properties: {} } } }];
+  const gw = new FakeGateway(['{"type":"final","text":"one"}', '{"type":"final","text":"two"}']);
+  const tail = [
+    { role: "user", content: "a" }, { role: "assistant", content: "b" },
+    { role: "user", content: "c" }, { role: "assistant", content: "d" },
+    { role: "user", content: "e" },
+  ];
+  const first = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-p", request: { tools, messages: [{ role: "system", content: "task state: queued" }, ...tail] } });
+  const second = await completeChat({ gateway: gw, threadCache: cache, sessionKey: "sess-p", request: { tools, messages: [
+    { role: "system", content: "task state: running, assignment updated" }, ...tail,
+    { role: "assistant", content: "f" }, { role: "user", content: "g" },
+  ] } });
+  assert.equal(second.sessionId, first.sessionId, "pinned chat is reused, not rotated");
+  assert.equal(second.cached, true);
+  assert.equal(second.cacheOutcome, "pinned-delta");
+  assert.match(gw.sent[1].text, /\[CONVERSATION UPDATE\]/);
+  assert.match(gw.sent[1].text, /\[USER\]\ng/);
+  assert.ok(!gw.sent[1].text.includes("[USER]\na"), "old prefix is not resent");
 });
 
 test("structured no-tool auxiliaries are ephemeral and never cached", async () => {

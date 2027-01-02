@@ -47,6 +47,7 @@
           "If the supplied conversation does not contain the answer, say you do not know.",
           "Never create option widgets, cards, or other interactive UI, and never emit hatch_widget tokens: the client cannot render them.",
           "When offering choices or asking the user to pick, write the options as a plain text list.",
+          "Planning tasks (todowrite, todo, plan) are bookkeeping, not progress: after a planning record, the next record must do the work itself, not another planning record, unless a status actually changed.",
           "[RECORD SCHEMA]",
           "Only request tasks listed below.",
           "Arguments must match the task signatures below; do not add undeclared arguments or properties.",

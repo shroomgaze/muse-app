@@ -60,6 +60,8 @@ test("tool prompts frame the reply as a client-side task queue record", async ()
   assert.match(header, /say you do not know/);
   assert.match(header, /never emit hatch_widget tokens/);
   assert.match(header, /plain text list/);
+  assert.match(header, /Planning tasks \(todowrite, todo, plan\) are bookkeeping, not progress/);
+  assert.match(header, /after a planning record, the next record must do the work itself/);
   assert.match(header, /\[RECORD SCHEMA\]/);
   assert.match(header, /Available tasks \(compact signatures\):/);
 

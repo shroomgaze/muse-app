@@ -152,14 +152,28 @@ export async function completeChat(options) {
   // No-tool auxiliary calls never pin, so titles/memory/evaluation cannot
   // pollute or collide with the main agent loop even if they share the id.
   const sessionKey = tools.length && typeof options.sessionKey === "string" && options.sessionKey ? options.sessionKey : null;
+  // Per-turn cache diagnostic, returned as cacheOutcome and reported via
+  // onCacheOutcome: why this turn reused, rotated, or replayed into a
+  // fresh side chat. Silent misses made per-step chat spawning look like
+  // an anomaly instead of a known path.
+  let cacheOutcome = options.sessionId ? "explicit-session" : options.threadCache ? "miss:no-entries" : "disabled";
   if (options.threadCache && !options.sessionId) {
     const found = options.threadCache.find(rawMessages, headerKey);
     cacheHit = found.hit;
     pendingEvictions = found.evicted;
     pendingEvictedEntries = found.evictedEntries ?? [];
+    cacheOutcome = cacheHit ? "prefix-hit" : `miss:${found.missReason ?? "prefix-mismatch"}`;
     if (!cacheHit && sessionKey) {
       const pinned = options.threadCache.findBySessionKey(sessionKey);
-      if (pinned) cacheHit = { ...pinned, resync: true };
+      if (pinned && options.threadCache.tailMatches?.(pinned, rawMessages)) {
+        // Head mutated (re-injected context) but the tail is intact and the
+        // request only appended: reuse the pinned chat with a delta.
+        cacheHit = { ...pinned, pinnedDelta: true };
+        cacheOutcome = "pinned-delta";
+      } else if (pinned) {
+        cacheHit = { ...pinned, resync: true };
+        cacheOutcome = "pinned-rotate";
+      }
     }
   }
   // Overflow prompts carry archived history in attachments, so they cannot
@@ -168,6 +182,7 @@ export async function completeChat(options) {
   if (fullPrompt.overflowed && cacheHit) {
     staleOverflowEntry = cacheHit;
     cacheHit = null;
+    cacheOutcome = "overflow-rotate";
   }
   // Account affinity: a cached side chat lives on one account, so route
   // back to its owner. If that account is unavailable the resolver may
@@ -177,7 +192,10 @@ export async function completeChat(options) {
     gateway = await options.resolveGateway(cacheHit);
   }
   if (!gateway) throw new Error("completeChat requires a gateway");
-  if (cacheHit?.accountId && gateway.accountId && cacheHit.accountId !== gateway.accountId) cacheHit = null;
+  if (cacheHit?.accountId && gateway.accountId && cacheHit.accountId !== gateway.accountId) {
+    cacheHit = null;
+    cacheOutcome = "account-mismatch";
+  }
   // Self-healing: a cached chat deleted outside muse-app (or restored
   // after its account changed) must not fail the turn or silently lose
   // context. Validate the baseline; on a missing/short history, drop the
@@ -189,10 +207,11 @@ export async function completeChat(options) {
       if (maxSeq < Number(cacheHit.baselineSeq ?? 0)) {
         options.threadCache?.remove?.(cacheHit.sessionId);
         cacheHit = null;
+        cacheOutcome = "session-gone";
       }
     } catch (e) {
       if (e?.name === "AbortError") throw e;
-      if (sessionGone(e)) { options.threadCache?.remove?.(cacheHit.sessionId); cacheHit = null; }
+      if (sessionGone(e)) { options.threadCache?.remove?.(cacheHit.sessionId); cacheHit = null; cacheOutcome = "session-gone"; }
     }
   }
   // Resync (compaction/edit/restart) rotates to a fresh side chat instead
@@ -345,6 +364,7 @@ export async function completeChat(options) {
       if (!cacheHit || e?.name === "AbortError" || !sessionGone(e)) throw e;
       options.threadCache?.remove?.(cacheHit.sessionId);
       cacheHit = null;
+      cacheOutcome = "session-gone-recreate";
       sessionId = randomUUID();
       baseline = 0;
       prompt = fullPrompt.prompt;
@@ -487,6 +507,7 @@ export async function completeChat(options) {
   };
   usage.total_tokens = usage.prompt_tokens + usage.completion_tokens;
 
+  try { options.onCacheOutcome?.(cacheOutcome); } catch { /* diagnostics only */ }
   return {
     text,
     toolCalls,
@@ -497,6 +518,7 @@ export async function completeChat(options) {
     replySeq,
     repairs,
     cached: Boolean(cacheHit),
+    cacheOutcome,
     ephemeral,
     overflowed: Boolean(fullPrompt.overflowed),
     ...(fullPrompt.overflowed ? { overflow: fullPrompt.overflow } : {}),

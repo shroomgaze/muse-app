@@ -1030,6 +1030,7 @@ export function startGateway(options = {}) {
         meta.promptTokens = result.usage.prompt_tokens;
         meta.completionTokens = result.usage.completion_tokens;
         meta.cached = Boolean(result.cached);
+        if (result.cacheOutcome) meta.cacheOutcome = result.cacheOutcome;
         if (result.accountId) meta.account = result.accountId;
         sessions.finish(result, turn.gateway);
         sessions.title(result, turn.gateway, { clientName: clientNameOf(req, body, apiKeyName), clientSessionId: sessionKey, enabled: configBool("titleThreads", true) });
@@ -1163,6 +1164,7 @@ export function startGateway(options = {}) {
         meta.promptTokens = result.usage.prompt_tokens;
         meta.completionTokens = result.usage.completion_tokens;
         meta.cached = Boolean(result.cached);
+        if (result.cacheOutcome) meta.cacheOutcome = result.cacheOutcome;
         if (result.accountId) meta.account = result.accountId;
         sessions.finish(result, turn.gateway);
         sessions.title(result, turn.gateway, { clientName: clientNameOf(req, body, apiKeyName), clientSessionId: sessionKey, enabled: configBool("titleThreads", true) });
