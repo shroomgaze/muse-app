@@ -20,6 +20,21 @@ muse-app audio "Hello from Muse" -o ./hello.mp3 --voice alloy
 - Integrate from another application or remote service: use the gateway HTTP media endpoints.
 - Do not use general chat or `muse-app ask` as the generation transport, and do not start the gateway just to generate a local file.
 
+## Long prompts
+
+Use an inline prompt only when it is short. For a long, multiline, or highly detailed prompt — a storyboard, character lock, scene breakdown, or audio script — write the exact prompt to a UTF-8 text file with the file-writing tool, then pass that file to the CLI:
+
+```bash
+muse-app video --prompt-file ./prompt.txt -o ./scene.mp4 --seconds 5 --aspect-ratio 9:16
+muse-app image --prompt-file ./prompt.txt -i ./reference.png -o ./scene.png
+muse-app audio --prompt-file ./script.txt -o ./voice.mp3 --voice alloy
+```
+
+- Do not inline a big prompt in the shell command, and do not use a heredoc, `echo`/`printf`, or `"$(cat prompt.txt)"`; the file avoids quoting errors, command-length limits, and repeating the prompt in the transcript.
+- Keep the prompt file until generation succeeds so a retry or follow-up edit can reuse or revise it. Reference images still attach separately with `-i`/`-r`.
+- `--prompt-file` cannot be combined with a positional prompt. `--prompt-file -` reads stdin, but a real file is preferred for agent clients because it can be inspected and reused.
+- A prompt file does not raise the limit: prompts are still capped at 8,000 characters. If the draft is longer, condense it while preserving identity, continuity, action, camera, dialogue, and negative constraints, or split it into separate generations.
+
 ## Editing and chaining
 
 The previous output file is the state. Attach it with `-i` (or `-r`/`--reference`); do not bind to a Muse workspace media ID, which may already be cleaned up.

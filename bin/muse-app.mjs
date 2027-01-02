@@ -12,7 +12,7 @@ import { readBrowserCookie } from "../src/browser-cookies.mjs";
 import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } from "../src/core/attachments.mjs";
 import { coreEnvOptions, DATA_DIR, DEFAULT_MODEL, MODEL_NAME, shouldDeleteThreads, VERSION } from "../src/config.mjs";
 import { completeChat } from "../src/core/complete-chat.mjs";
-import { assertOutputAvailable, assertStdoutMediaOutput, buildMediaRequest, mediaMetadata, outputFormatWarning, writeMediaAsset } from "../src/cli-media.mjs";
+import { assertOutputAvailable, assertStdoutMediaOutput, buildMediaRequest, mediaMetadata, outputFormatWarning, resolveMediaPrompt, writeMediaAsset } from "../src/cli-media.mjs";
 import { createEngine } from "../src/engine.mjs";
 import { migrateLegacyState } from "../src/migrate.mjs";
 import { serveMcp } from "../src/mcp.mjs";
@@ -74,6 +74,9 @@ ask options:
 image/video/audio options:
   -o, --output <path>     Output file (default: generated filename in cwd;
                           use -o - to pipe raw media bytes to stdout)
+  --prompt-file <path>    Read the prompt/text from a UTF-8 file instead of
+                          the command line (- reads stdin); best for long
+                          prompts, not with a positional prompt
   -i, --image <path>      Reference image to attach (image: up to 8, repeatable;
   -r, --reference <path>  video: at most 1). Edit by passing a previous output.
   -a, --aspect-ratio <r>  Aspect ratio hint (image/video): 1:1, 16:9, 9:16,
@@ -482,9 +485,15 @@ async function cmdAsk(flags, positional) {
 }
 
 async function cmdMedia(kind, flags, positional) {
-  let prompt = positional.join(" ").trim();
-  if (!prompt) prompt = await readStdin();
-  if (!prompt) throw new Error(`No prompt provided. Usage: muse-app ${kind} "prompt" -o output.${kind === "image" ? "png" : kind === "audio" ? "mp3" : "mp4"}`);
+  const positionalPrompt = positional.join(" ").trim();
+  const promptFile = flags["prompt-file"];
+  // Only consume stdin when it is the selected prompt source; a prompt file
+  // must not wait on (or swallow) piped input.
+  const stdin = !positionalPrompt && (promptFile === undefined || promptFile === "-")
+    ? await readStdin()
+    : "";
+  const prompt = resolveMediaPrompt({ positional: positionalPrompt, promptFile, stdin });
+  if (!prompt) throw new Error(`No prompt provided. Usage: muse-app ${kind} "prompt" -o output.${kind === "image" ? "png" : kind === "audio" ? "mp3" : "mp4"} (or --prompt-file prompt.txt)`);
   const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout) * 1000;
   if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
     throw new Error("--timeout must be a positive number of seconds");

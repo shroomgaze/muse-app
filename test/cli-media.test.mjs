@@ -9,6 +9,7 @@ import {
   buildMediaRequest,
   mediaMetadata,
   outputFormatWarning,
+  resolveMediaPrompt,
   writeMediaAsset,
 } from "../src/cli-media.mjs";
 import { createEngine } from "../src/engine.mjs";
@@ -89,6 +90,32 @@ test("buildMediaRequest builds audio speech requests and rejects image-only opti
   assert.throws(() => buildMediaRequest("audio", { "aspect-ratio": "16:9" }, "x"), /only supported/);
   assert.throws(() => buildMediaRequest("audio", { size: "1024x1024" }, "x"), /only supported/);
   assert.throws(() => buildMediaRequest("image", { voice: "alloy" }, "x"), /only supported/);
+});
+
+test("resolveMediaPrompt reads long prompts from a file, stdin, or positionally", (t) => {
+  const dir = tempDir(t);
+  const promptFile = join(dir, "prompt.txt");
+  writeFileSync(promptFile, "\uFEFF  a very long prompt\nwith lines  \n");
+  assert.equal(resolveMediaPrompt({ promptFile }), "a very long prompt\nwith lines");
+  assert.equal(resolveMediaPrompt({ positional: " inline " }), "inline");
+  assert.equal(resolveMediaPrompt({ stdin: " piped " }), "piped");
+  assert.equal(resolveMediaPrompt({ promptFile: "-", stdin: " from stdin " }), "from stdin");
+  assert.equal(resolveMediaPrompt({}), "");
+  assert.throws(
+    () => resolveMediaPrompt({ positional: "inline", promptFile }),
+    /cannot be combined with a positional prompt/,
+  );
+  assert.throws(() => resolveMediaPrompt({ promptFile: join(dir, "missing.txt") }), /Could not read prompt file/);
+  assert.throws(() => resolveMediaPrompt({ promptFile: dir }), /is not a file/);
+  const empty = join(dir, "empty.txt");
+  writeFileSync(empty, "  \n");
+  assert.throws(() => resolveMediaPrompt({ promptFile: empty }), /is empty/);
+  const binary = join(dir, "binary.txt");
+  writeFileSync(binary, Buffer.from([0xff, 0xfe, 0xfd]));
+  assert.throws(() => resolveMediaPrompt({ promptFile: binary }), /not valid UTF-8/);
+  const huge = join(dir, "huge.txt");
+  writeFileSync(huge, "x".repeat(1024 * 1024 + 1));
+  assert.throws(() => resolveMediaPrompt({ promptFile: huge }), /larger than 1 MiB/);
 });
 
 test("assertStdoutMediaOutput guards raw stdout output", () => {
@@ -175,5 +202,7 @@ test("client media skill routes generation to the CLI", () => {
   assert.ok(skill.includes("muse-app video"));
   assert.ok(skill.includes("muse-app audio"));
   assert.ok(skill.includes("-i ./blue-cat.png"));
+  assert.ok(skill.includes("--prompt-file ./prompt.txt"));
+  assert.ok(skill.includes("8,000 characters"));
   assert.ok(skill.includes("verify the output file exists and is non-empty"));
 });

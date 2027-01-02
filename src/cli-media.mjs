@@ -39,6 +39,47 @@ function loadReferences(paths) {
 
 export const MEDIA_ASPECT_RATIOS = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "4:5", "5:4", "21:9"];
 
+// The prompt itself is capped at 8,000 characters downstream; this bound only
+// stops a stray huge file from being loaded into memory before that check.
+const MAX_PROMPT_FILE_BYTES = 1024 * 1024;
+
+/**
+ * Resolve the media prompt from exactly one source: a positional argument,
+ * `--prompt-file <path>` (`-` reads stdin), or piped stdin. Long prompts
+ * belong in a file so clients never inline them into a shell command, where
+ * quoting, argument-length limits, and transcript bloat bite. The 8,000
+ * character cap is still enforced by the request parsers in media.mjs.
+ */
+export function resolveMediaPrompt({ positional = "", promptFile, stdin = "" } = {}) {
+  const inline = String(positional ?? "").trim();
+  if (promptFile === undefined) return inline || String(stdin ?? "").trim();
+  if (inline) {
+    throw new Error("--prompt-file cannot be combined with a positional prompt; pass one or the other");
+  }
+  if (promptFile === "-") return String(stdin ?? "").trim();
+  const path = resolve(String(promptFile));
+  let stat;
+  try {
+    stat = statSync(path);
+  } catch (e) {
+    throw new Error(`Could not read prompt file ${promptFile}: ${e.message}`);
+  }
+  if (!stat.isFile()) throw new Error(`${promptFile} is not a file`);
+  if (stat.size > MAX_PROMPT_FILE_BYTES) {
+    throw new Error(`${basename(path)} is larger than 1 MiB; media prompts are capped at 8,000 characters`);
+  }
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error(`${promptFile} is not valid UTF-8 text`);
+    throw new Error(`Could not read prompt file ${promptFile}: ${e.message}`);
+  }
+  const prompt = text.replace(/^\uFEFF/, "").trim();
+  if (!prompt) throw new Error(`Prompt file ${promptFile} is empty`);
+  return prompt;
+}
+
 function parseAspectRatio(kind, flags) {
   const value = flags["aspect-ratio"] ?? flags.aspectRatio;
   if (value === undefined) return undefined;
