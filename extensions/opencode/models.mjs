@@ -3,7 +3,7 @@
 // equivalent config from the plugin config hook.
 
 import {
-  DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES,
+  DEFAULT_MODEL, modelContextWindow, MODEL_INPUT_MODALITIES,
   MODEL_MAX_OUTPUT_TOKENS, MODEL_NAME, MODEL_REASONING_EFFORTS,
 } from "../../src/config.mjs";
 
@@ -31,7 +31,7 @@ export function buildV1Model(updateLatest = null) {
       temperature: false,
       modalities: { input: [...MODEL_INPUT_MODALITIES], output: ["text"] },
       cost: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
-      limit: { context: MODEL_CONTEXT_WINDOW, output: MODEL_MAX_OUTPUT_TOKENS },
+      limit: { context: modelContextWindow(), output: MODEL_MAX_OUTPUT_TOKENS },
       ...(MODEL_REASONING_EFFORTS.length > 0
         ? { variants: Object.fromEntries(Object.entries(REASONING_VARIANTS).map(([id, settings]) => [id, { ...settings }])) }
         : {}),
@@ -98,7 +98,7 @@ export function buildV2Models({ providerID = PROVIDER_ID, updateLatest = null } 
     cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }],
     status: "active",
     enabled: true,
-    limit: { context: MODEL_CONTEXT_WINDOW, output: MODEL_MAX_OUTPUT_TOKENS },
+    limit: { context: modelContextWindow(), output: MODEL_MAX_OUTPUT_TOKENS },
   }];
 }
 

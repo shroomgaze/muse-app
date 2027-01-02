@@ -3,7 +3,7 @@ import http from "node:http";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import {
-  DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
+  DEFAULT_MODEL, modelContextWindow, MODEL_INPUT_MODALITIES, MODEL_MAX_OUTPUT_TOKENS,
   MODEL_NAME, MODEL_REASONING_EFFORTS, reasoningEnabled, shouldDeleteThreads, VERSION, configBool, configNum, coreEnvOptions,
 } from "./config.mjs";
 import { MuseAuthError, MuseReplyError } from "./core/errors.mjs";
@@ -87,6 +87,7 @@ function reasoningSuppressed(body, enabled = reasoningEnabled()) {
 }
 
 function modelObject(id, reasoning = reasoningEnabled()) {
+  const contextWindow = modelContextWindow();
   const displayName = id === DEFAULT_MODEL ? MODEL_NAME : id;
   // Capability fields are duplicated in the shapes model-list probes read:
   // limit.context/output, context_length,
@@ -105,10 +106,10 @@ function modelObject(id, reasoning = reasoningEnabled()) {
     display_name: displayName,
     input_modalities: [...MODEL_INPUT_MODALITIES],
     output_modalities: ["text"],
-    context_length: MODEL_CONTEXT_WINDOW,
-    max_model_len: MODEL_CONTEXT_WINDOW,
-    limit: { context: MODEL_CONTEXT_WINDOW, output: MODEL_MAX_OUTPUT_TOKENS },
-    top_provider: { context_length: MODEL_CONTEXT_WINDOW, max_completion_tokens: MODEL_MAX_OUTPUT_TOKENS },
+    context_length: contextWindow,
+    max_model_len: contextWindow,
+    limit: { context: contextWindow, output: MODEL_MAX_OUTPUT_TOKENS },
+    top_provider: { context_length: contextWindow, max_completion_tokens: MODEL_MAX_OUTPUT_TOKENS },
     modalities: { input: [...MODEL_INPUT_MODALITIES], output: ["text"] },
     architecture: { input_modalities: [...MODEL_INPUT_MODALITIES], output_modalities: ["text"] },
     reasoning: { supported_efforts: reasoning ? [...MODEL_REASONING_EFFORTS] : [] },

@@ -171,6 +171,7 @@ export const SETTINGS_SCHEMA = {
   titleThreads: { type: "boolean", default: true },
   reasoningStatus: { type: "boolean", default: true },
   maxBodyBytes: { type: "integer", min: 1048576, max: 268435456, default: 33554432 },
+  modelContextWindow: { type: "integer", min: 8192, max: 1048576, default: 256000, restart: true },
 };
 
 /** Validate a settings patch. Null resets a setting to its default. */

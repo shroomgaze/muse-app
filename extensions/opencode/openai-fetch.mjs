@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import {
-  DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_INPUT_MODALITIES,
+  DEFAULT_MODEL, modelContextWindow, MODEL_INPUT_MODALITIES,
   MODEL_MAX_OUTPUT_TOKENS, MODEL_NAME, MODEL_REASONING_EFFORTS,
 } from "../../src/config.mjs";
 import { MuseAuthError, MuseReplyError } from "../../src/core/errors.mjs";
@@ -89,6 +89,7 @@ export function sessionKeyOf(headers, body) {
 }
 
 function modelObject(id = DEFAULT_MODEL) {
+  const contextWindow = modelContextWindow();
   const displayName = id === DEFAULT_MODEL ? MODEL_NAME : id;
   return {
     id,
@@ -99,10 +100,10 @@ function modelObject(id = DEFAULT_MODEL) {
     display_name: displayName,
     input_modalities: [...MODEL_INPUT_MODALITIES],
     output_modalities: ["text"],
-    context_length: MODEL_CONTEXT_WINDOW,
-    max_model_len: MODEL_CONTEXT_WINDOW,
-    limit: { context: MODEL_CONTEXT_WINDOW, output: MODEL_MAX_OUTPUT_TOKENS },
-    top_provider: { context_length: MODEL_CONTEXT_WINDOW, max_completion_tokens: MODEL_MAX_OUTPUT_TOKENS },
+    context_length: contextWindow,
+    max_model_len: contextWindow,
+    limit: { context: contextWindow, output: MODEL_MAX_OUTPUT_TOKENS },
+    top_provider: { context_length: contextWindow, max_completion_tokens: MODEL_MAX_OUTPUT_TOKENS },
     modalities: { input: [...MODEL_INPUT_MODALITIES], output: ["text"] },
     reasoning: { supported_efforts: [...MODEL_REASONING_EFFORTS] },
     reasoning_efforts: [...MODEL_REASONING_EFFORTS],

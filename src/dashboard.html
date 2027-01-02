@@ -1467,6 +1467,7 @@ const SETTING_FIELDS=[
   ["overflowKeepRecentChars","num","Keep recent context","Characters of the most recent transcript kept inline when overflow attachments are used.","Limits",1,"characters"],
   ["inlineFileMaxBytes","num","Inline attachment limit","Attachments up to this size ride inline; larger ones upload to the Muse workspace.","Limits",1048576,"MiB"],
   ["maxBodyBytes","num","Max request body","Gateway HTTP body limit, base64 attachments included.","Limits",1048576,"MiB"],
+  ["modelContextWindow","num","Advertised context window","Context budget clients compact against. Default 256,000; raise up to 1,048,576 for overflow-backed long sessions. Restart required.","Limits",1,"tokens"],
 ];
 let settingsOriginal={}, settingsSchema={}, diagnosticsData=null;
 const SETTING_GROUPS={

@@ -3,7 +3,7 @@
 // before first use and deleted on expiry/eviction/shutdown.
 import { createAssistantMessageEventStream, createProvider, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import { readBrowserCookie } from "../../src/browser-cookies.mjs";
-import { DEFAULT_MODEL, MODEL_CONTEXT_WINDOW, MODEL_MAX_OUTPUT_TOKENS, MODEL_NAME } from "../../src/config.mjs";
+import { DEFAULT_MODEL, MODEL_MAX_OUTPUT_TOKENS, MODEL_NAME, modelContextWindow } from "../../src/config.mjs";
 import { detectMuseLogin, parseCookieInput, saveCookie } from "../../src/cookies.mjs";
 import { accessTokenFor } from "../../src/core/auth.mjs";
 import { createEngine } from "../../src/engine.mjs";
@@ -247,7 +247,7 @@ export default function (pi) {
       id: DEFAULT_MODEL, name: MODEL_NAME, api: "muse-app", provider: "muse-app", baseUrl: "muse-app://cookie",
       reasoning: true, input: ["text", "image"],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: MODEL_CONTEXT_WINDOW, maxTokens: MODEL_MAX_OUTPUT_TOKENS,
+      contextWindow: modelContextWindow(), maxTokens: MODEL_MAX_OUTPUT_TOKENS,
     }],
     api: { stream: streamMuse, streamSimple: streamMuse },
   }));
