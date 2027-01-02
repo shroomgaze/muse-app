@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.24.0-dev.1 — 2027-01-02
+
+### Features
+
+- New `muse-app image` and `muse-app video` CLI commands generate media to a local file without running the gateway, with `-o/--output`, `--size`, `--format`, `--seconds`, `--force`, `--json`, and `--timeout` options. Edits attach the previous output file with `-i` (up to 8 references for image, 1 for video), so edits chain through local files instead of Muse workspace media IDs. A bundled `muse-app-media` client skill routes agent media work to these commands.
+- Audio speech generation joins image and video: `POST /v1/audio/speech` (alias `POST /v1/audio/generations`) accepts `input` plus optional `voice`, `instructions`, `speed`, and `response_format` hints and returns binary audio directly without storing it, and the CLI gains `muse-app audio` (alias `muse-app speech`) with matching options.
+- MCP `ask_muse` calls that pass the same `session` name now pin to one side chat and send only the next prompt while the pin stays cached, with session isolation so one session never inherits or evicts another's chat; omitting `session` keeps the call one-shot, and `system` instructions apply from a session's first call.
+- Pinned tool conversations are kept across head-only context changes: when only the head mutated and the tail is intact, the pinned side chat continues with a delta instead of rotating, and every turn reports its `cacheOutcome` on the result and in gateway request-log metadata.
+
+### Improvements
+
+- npm distribution now routes by version format: `X.Y.Z-dev.N` prereleases publish to the `dev` dist-tag only while `latest` stays on the last stable, and clean `X.Y.Z` releases publish to `dev` first and then move `latest` to the same version, gated on an exact `Release X.Y.Z` commit. A permanent `dev` install can dogfood every real published prerelease and is never stranded behind stable.
+
+### Fixes
+
+- Media generation now waits through pending or promise replies for late delivery instead of giving up before the generated file arrives.
+
+### Docs
+
+- Documented the CLI media commands, the audio speech endpoint, named MCP session pinning, and thread-cache continuity in the README, Architecture, and Antigravity guides, and recorded the Conventional Commits title format in `AGENTS.md`.
+
 ## 0.23.0 — 2027-01-02
 
 ### Improvements
