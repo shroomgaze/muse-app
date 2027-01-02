@@ -217,14 +217,17 @@ context:
   account, so cache hits route back to it. If that account is unavailable or
   the chat was deleted outside muse-app, the full context is replayed into a
   fresh chat instead of failing the turn.
-- **Long-context overflow.** Past `overflowThresholdChars` (default 350,000
-  characters), older turns are attached as `conversation_history.txt` and
-  recent turns stay inline up to `overflowKeepRecentChars` (default 120,000).
-  An oversized latest turn or tool result is attached as `prompt_context.txt`
-  or `latest_turn.txt` with a bounded head/tail preview inline. Overflow sends
-  to a fresh side chat and deletes the old cached chat after success. Set
-  `overflowThresholdChars` to 0 to disable overflow; `maxPromptChars` (default
-  650,000) remains a hard safety cap with an explicit truncation marker.
+- **Long-context overflow (fallback).** Clients compact against the
+  advertised 256,000-token budget, so overflow normally never triggers. Past
+  `overflowThresholdChars` (default 900,000 characters) — clients that do not
+  compact, or a single oversized turn — older turns are attached as
+  `conversation_history.txt` and recent turns stay inline up to
+  `overflowKeepRecentChars` (default 120,000). An oversized latest turn or
+  tool result is attached as `prompt_context.txt` or `latest_turn.txt` with a
+  bounded head/tail preview inline. Overflow sends to a fresh side chat and
+  deletes the old cached chat after success. Set `overflowThresholdChars` to
+  0 to disable overflow; `maxPromptChars` (default 1,000,000) remains a hard
+  safety cap with an explicit truncation marker.
 - **Recognizable titles.** Cached chats are titled
   `<client> session: <DB session id>` in Muse, so dashboard activity matches
   the Muse chat list.
@@ -250,8 +253,9 @@ Enable `keepThreads` in Settings only for debugging; it opts out of deletion.
 
 One model ID is exposed: `muse-spark-1.3`, display name **Muse Spark 1.3**.
 
-- Context window: 1,048,576 tokens
-- Max output: 131,072 tokens
+- Context window: 256,000 tokens (conservative client budget, so clients
+  compact client-side instead of relying on overflow archiving)
+- Max output: 32,768 tokens
 - Input modalities: text, image, audio, video, PDF
 - Output modality: text
 - Media endpoints: `/v1/images/generations`, `/v1/images/edits`, `/v1/videos*`, and `/v1/audio/speech` use the same agent to generate images, videos, and audio (see [Image, video, and audio generation](#image-video-and-audio-generation))

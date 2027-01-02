@@ -56,6 +56,10 @@ export function mergeOpenCodeConfig(cfg, updateLatest = null) {
     ? cfg.provider[PROVIDER_ID]
     : {};
   const defaults = buildV1ProviderConfig(updateLatest);
+  const existingModels = existing.models && typeof existing.models === "object" ? existing.models : {};
+  const existingCanonical = existingModels[DEFAULT_MODEL] && typeof existingModels[DEFAULT_MODEL] === "object"
+    ? existingModels[DEFAULT_MODEL]
+    : {};
   cfg.provider[PROVIDER_ID] = {
     ...defaults,
     ...existing,
@@ -64,8 +68,11 @@ export function mergeOpenCodeConfig(cfg, updateLatest = null) {
       ...(existing.options && typeof existing.options === "object" ? existing.options : {}),
     },
     models: {
-      ...defaults.models,
-      ...(existing.models && typeof existing.models === "object" ? existing.models : {}),
+      ...existingModels,
+      // Capability fields (including the advertised context/output budget)
+      // come from muse-app so a stale persisted limit cannot override the
+      // current budget; extra user keys and other models are preserved.
+      [DEFAULT_MODEL]: { ...existingCanonical, ...defaults.models[DEFAULT_MODEL] },
     },
   };
   return cfg;

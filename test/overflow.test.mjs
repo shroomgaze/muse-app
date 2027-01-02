@@ -259,8 +259,8 @@ test("overflow text attachment uploads via uploadFile when it exceeds the inline
 });
 
 test("overflow settings schema exposes validated defaults", () => {
-  assert.equal(SETTINGS_SCHEMA.maxPromptChars.default, 650_000);
-  assert.equal(SETTINGS_SCHEMA.overflowThresholdChars.default, 350_000);
+  assert.equal(SETTINGS_SCHEMA.maxPromptChars.default, 1_000_000);
+  assert.equal(SETTINGS_SCHEMA.overflowThresholdChars.default, 900_000);
   assert.equal(SETTINGS_SCHEMA.overflowKeepRecentChars.default, 120_000);
   assert.equal(SETTINGS_SCHEMA.overflowThresholdChars.min, 0);
   assert.deepEqual(

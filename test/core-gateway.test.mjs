@@ -175,9 +175,9 @@ test("Gateway serves OpenAI models, chat completions, streaming and errors", asy
     assert.equal(oneModel.display_name, "Muse Spark 1.3");
     // Some custom-provider probes read only these shapes; without them
     // the model registers as non-reasoning / small-context / text-only.
-    assert.equal(models.data[0].context_length, 1_048_576);
-    assert.deepEqual(models.data[0].limit, { context: 1_048_576, output: 131_072 });
-    assert.equal(models.data[0].top_provider.max_completion_tokens, 131_072);
+    assert.equal(models.data[0].context_length, 256_000);
+    assert.deepEqual(models.data[0].limit, { context: 256_000, output: 32_768 });
+    assert.equal(models.data[0].top_provider.max_completion_tokens, 32_768);
     assert.deepEqual(models.data[0].architecture.input_modalities, ["text", "image", "audio", "video", "pdf"]);
     assert.deepEqual(models.data[0].modalities.input, models.data[0].architecture.input_modalities);
     assert.deepEqual(models.data[0].reasoning.supported_efforts, ["medium"]);

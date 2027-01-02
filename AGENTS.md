@@ -223,8 +223,9 @@ docs/ROADMAP.md         design rules and phase history
   (`x-muse-app-bridge-token`, 64 MB body limit, abort-on-disconnect,
   SSE forwarding). Provider id is `muse-app`, model
   `muse-spark-1.3`, virtual base URL `http://muse-app.local/v1`.
-- **Declared model limits** stay at 1,048,576 context / 131,072 output
-  tokens until real-user feedback justifies changing them.
+- **Declared model limits** are a conservative client budget: 256,000
+  context / 32,768 output tokens, so clients compact client-side; overflow
+  archiving is only a fallback. Change only with long-context evidence.
 - **Account labels** auto-name sequentially (`Account N`), re-saving
   preserves labels, and legacy `Default` labels migrate on DB open.
   No known Muse endpoint returns a real account name/email;

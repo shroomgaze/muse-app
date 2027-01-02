@@ -31,8 +31,12 @@ export { VERSION, MUSE_WEB, MUSE_API, NOISE_HOST, QUOTA_URL } from "./core/const
 export const DEFAULT_MODEL = "muse-spark-1.3";
 export const MODEL_NAME = "Muse Spark 1.3";
 export const MODEL_INPUT_MODALITIES = ["text", "image", "audio", "video", "pdf"];
-export const MODEL_CONTEXT_WINDOW = 1_048_576;
-export const MODEL_MAX_OUTPUT_TOKENS = 131_072;
+// Advertised limits are a conservative client budget, not a claimed
+// upstream maximum: clients compact against 256k and reserve 32k for
+// output, so compaction stays client-side. Overflow archiving is only a
+// fallback for clients that do not compact (see overflowThresholdChars).
+export const MODEL_CONTEXT_WINDOW = 256_000;
+export const MODEL_MAX_OUTPUT_TOKENS = 32_768;
 // Muse has no thinking-level knob: effort is decided server-side per turn
 // and reasoning_effort is ignored here. Advertise a single effort so
 // clients register the model as reasoning-capable (which is what makes
@@ -99,8 +103,8 @@ export function shouldDeleteThreads() {
 export function coreEnvOptions() {
   return {
     timeoutMs: configNum("replyTimeoutSeconds", 240) * 1000,
-    maxPromptChars: configNum("maxPromptChars", 650_000),
-    overflowThresholdChars: configNum("overflowThresholdChars", 350_000),
+    maxPromptChars: configNum("maxPromptChars", 1_000_000),
+    overflowThresholdChars: configNum("overflowThresholdChars", 900_000),
     overflowKeepRecentChars: configNum("overflowKeepRecentChars", 120_000),
     inlineFileMaxBytes: configNum("inlineFileMaxBytes", 9 * 1024 * 1024),
     statusDelayMs: configNum("statusDelayMs", 2_500),

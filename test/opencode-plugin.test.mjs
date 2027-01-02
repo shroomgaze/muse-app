@@ -45,6 +45,23 @@ test("opencode V1 plugin config and auth loader expose shared-db provider", asyn
   assert.equal(typeof loader.fetch, "function");
 });
 
+test("opencode config merge refreshes the canonical model budget over a stale persisted limit", () => {
+  const config = mergeOpenCodeConfig({
+    provider: {
+      [PROVIDER_ID]: {
+        models: {
+          "muse-spark-1.3": { limit: { context: 1_048_576, output: 131_072 }, custom: true },
+          other: { limit: { context: 1, output: 1 } },
+        },
+      },
+    },
+  });
+  const model = config.provider[PROVIDER_ID].models["muse-spark-1.3"];
+  assert.deepEqual(model.limit, { context: 256_000, output: 32_768 });
+  assert.equal(model.custom, true, "extra user keys on the canonical model are preserved");
+  assert.deepEqual(config.provider[PROVIDER_ID].models.other.limit, { context: 1, output: 1 });
+});
+
 test("opencode V1 fetch maps OpenAI chat and streams core deltas/tool calls", async () => {
   const engine = fakeEngine({
     onComplete: async ({ options }) => {

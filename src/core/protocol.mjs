@@ -16,7 +16,7 @@ import { MuseReplyError } from "./errors.mjs";
 
 export const MAX_REPAIRS = 2;
 export const MAX_BATCH = 8;
-export const DEFAULT_MAX_PROMPT_CHARS = 650_000;
+export const DEFAULT_MAX_PROMPT_CHARS = 1_000_000;
 
 /** Remove Muse UI widget placeholders. They only render inside Muse's own
  *  client; through the API they leak as raw [[hatch_widget:...]] text and
