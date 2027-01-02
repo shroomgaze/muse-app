@@ -441,7 +441,7 @@ each one.
 | `MUSE_APP_NO_ENV_FILE` | `0` | Set `1` to skip loading variables from `.env` |
 | `MUSE_APP_NO_BROWSER_COOKIE` | `0` | Set `1` to disable browser cookie import |
 | `MUSE_APP_NO_UPDATE_CHECK` | `0` | Set `1` to disable passive npm update checks |
-| `MUSE_APP_UPDATE_CHANNEL` | auto | Update channel: `latest` or `dev`. Auto is `latest` for normal releases, including ones first published to `dev`; it is `dev` only for semver `-dev` prerelease builds |
+| `MUSE_APP_UPDATE_CHANNEL` | auto | Update channel: `latest` or `dev`. Auto is `latest` for clean releases and `dev` for semver `-dev.N` prerelease builds |
 | `MUSE_APP_DEBUG` | `0` | Log link and HTTP events to stderr |
 
 ## Security notes
@@ -555,16 +555,20 @@ OpenCode in-process providers, and an Antigravity MCP plugin.
 
 ### Dev channel
 
-New normal versions are published to npm under the `dev` dist-tag first for
-verification, then the same version is promoted to `latest`. These are not
-semver prerelease versions, and publishing to `dev` does not move `latest`:
+The next stable version is tested in public as semver prereleases on the
+npm `dev` dist-tag: `X.Y.Z-dev.1`, `-dev.2`, and so on, while `latest`
+stays on the last clean release. When testing passes, clean `X.Y.Z`
+releases to both tags, so `dev` and `latest` meet again until the next
+cycle. Dev builds are real published packages, not local builds:
 
 ```sh
 npm install -g muse-app@dev
 ```
 
-Installing `@dev` once does not by itself make future checks track `dev`.
-Opt in with `muse-app update --channel dev` or
+A `-dev.N` build tracks the `dev` channel automatically, including the
+clean release that ends its cycle. Installing `@dev` while it points at a
+clean release does not by itself make future checks track `dev`; opt in
+with `muse-app update --channel dev` or
 `MUSE_APP_UPDATE_CHANNEL=dev muse-app update`. The dashboard shows the update
 notice for the active channel. `--channel dev` also applies to
 `muse-app install pi` and `muse-app install opencode`; Antigravity installs
@@ -572,10 +576,9 @@ from GitHub `main` and runs `mcp-muse-app@latest`, and the `install mcp`
 snippet is channel-independent. Extension packages can be tested from the dev
 tag the same way, for example `pi install npm:pi-muse-app@dev`.
 
-After promotion, the version you tested on `dev` may also be `latest`. If a
-newer dev build is installed before promotion and you want stable immediately,
-reinstall from `latest` explicitly: `npm install -g muse-app@latest`. That can
-be a downgrade; `muse-app update` never downgrades on its own.
+If a dev prerelease is installed and you want stable immediately, reinstall
+from `latest` explicitly: `npm install -g muse-app@latest`. That can be a
+downgrade; `muse-app update` never downgrades on its own.
 
 ## Contributing
 

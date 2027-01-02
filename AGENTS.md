@@ -83,15 +83,21 @@ test-only host dependency, not a runtime dependency.
   video generation`, `fix(media): wait through pending replies for
   late delivery`, `docs: document commit title format`. Never commit
   with a bare sentence-case title (`Add ...`, `Fix ...`); if an
-  unpushed commit has one, reword it before pushing. Release commits
-  keep the existing `Release X.Y.Z` / `Prepare release X.Y.Z` form.
+  unpushed commit has one, reword it before pushing. Stable release
+  commits keep the existing `Release X.Y.Z` form (the publish script
+  refuses stable under any other title); dev prerelease preparations
+  use a Conventional Commit title, e.g.
+  `chore(release): prepare X.Y.Z-dev.1`.
 - **Do not touch real user configuration in tests.** Do not run the live
   check or use a real Muse account, and do not install/update/uninstall
   against real Pi/OpenCode/Antigravity configuration, without explicit go.
   Use a temporary `HOME`, `MUSE_APP_DATA_DIR`, and ports where possible, and
   delete test artifacts afterwards.
-- **Bump the version once per release, not per commit.** A version
-  identifies a published artifact. See docs/RELEASING.md.
+- **Bump the version once per published artifact, not per commit.**
+  A version identifies a published artifact. Version format routes
+  the npm channel: `X.Y.Z-dev.N` publishes to `dev` only, clean
+  `X.Y.Z` publishes stable. See docs/RELEASING.md before touching
+  versions or publishing.
 - **Review pass after the work.** Re-read your own diff, check for
   leftover instances of anything you renamed or reformatted, and run
   the full test suite before reporting done.
