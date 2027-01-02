@@ -1,0 +1,11 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "paths": ["./extensions/antigravity/skills"],
+  "groupings": [
+    {
+      "title": "Muse App",
+      "description": "Client skills for muse-app.",
+      "skills": ["muse-app-media", "agy-muse-app"]
+    }
+  ]
+}
