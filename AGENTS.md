@@ -73,6 +73,18 @@ test-only host dependency, not a runtime dependency.
   concern per commit). Contributors commit on their fork/branch for a PR;
   only the maintainer works directly on `main`. Treat commit messages and
   READMEs as publish-public-ready.
+- **Commit titles use Conventional Commits**, matching the early
+  history: `type(scope): lowercase imperative subject` — scope is
+  optional, subject has no trailing period and stays under ~72
+  characters. Types in use: `feat`, `fix`, `docs`, `test`, `refactor`,
+  `chore`, `ci` (combine as `test,docs:` only when both are the
+  change). Scopes name the area, e.g. `cli`, `media`, `mcp`,
+  `session`, `admin`, `deps`. Examples: `feat(cli): add image and
+  video generation`, `fix(media): wait through pending replies for
+  late delivery`, `docs: document commit title format`. Never commit
+  with a bare sentence-case title (`Add ...`, `Fix ...`); if an
+  unpushed commit has one, reword it before pushing. Release commits
+  keep the existing `Release X.Y.Z` / `Prepare release X.Y.Z` form.
 - **Do not touch real user configuration in tests.** Do not run the live
   check or use a real Muse account, and do not install/update/uninstall
   against real Pi/OpenCode/Antigravity configuration, without explicit go.
