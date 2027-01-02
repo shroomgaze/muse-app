@@ -252,7 +252,7 @@ function previewBlock(block, filename, headChars, tailChars) {
   const omitted = Math.max(0, body.length - head.length - tail.length);
   return {
     ...block,
-    body: `[Full content attached as \`${filename}\` (${body.length} chars). Read the attachment for the complete text.]\n\n[PREVIEW START]\n${head}\n[... ${omitted} chars omitted; see ${filename} ...]\n${tail}\n[PREVIEW END]`,
+    body: `[Full content attached to this message as \`${filename}\` (${body.length} chars). Read the attachment for the complete text; it is not a file in the workspace, so do not look for it on the filesystem.]\n\n[PREVIEW START]\n${head}\n[... ${omitted} chars omitted; see the attached ${filename} ...]\n${tail}\n[PREVIEW END]`,
   };
 }
 
@@ -339,10 +339,10 @@ export function applyOverflow({
 
   const notes = [];
   if (older.length) {
-    notes.push(`[Earlier conversation attached as \`conversation_history.txt\` (${older.length} earlier message(s), ~${Math.max(1, Math.round(historyChars / 1024))} KB). Older history was moved out of the chat input; inspect \`conversation_history.txt\` whenever you need earlier facts, paths, decisions, or tool results.]`);
+    notes.push(`[Earlier conversation attached to this message as \`conversation_history.txt\` (${older.length} earlier message(s), ~${Math.max(1, Math.round(historyChars / 1024))} KB). Older history was moved out of the chat input; read the attached \`conversation_history.txt\` whenever you need earlier facts, paths, decisions, or tool results. It is not a file in the workspace, so do not look for it on the filesystem.]`);
   }
   if (lastAttachmentName) {
-    notes.push(`[Latest turn attached as \`${lastAttachmentName}\`. Inspect \`${lastAttachmentName}\` whenever you need the complete text; the inline copy is only a preview.]`);
+    notes.push(`[Latest turn attached to this message as \`${lastAttachmentName}\`. Read the attached \`${lastAttachmentName}\` whenever you need the complete text; the inline copy is only a preview. It is not a file in the workspace, so do not look for it on the filesystem.]`);
   }
   if (omittedNote) notes.push(omittedNote);
 

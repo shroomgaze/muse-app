@@ -79,6 +79,8 @@ test("older history offloads to conversation_history.txt while recent turns stay
   assert.match(archived, /Middle noise:/);
   assert.match(out.prompt, /\[SYSTEM INSTRUCTIONS\]\nBe concise\./);
   assert.match(out.prompt, /conversation_history\.txt/);
+  assert.match(out.prompt, /attached to this message as `conversation_history\.txt`/);
+  assert.match(out.prompt, /not a file in the workspace, so do not look for it on the filesystem/);
   assert.match(out.prompt, /What was the earlier fact\?/);
   assert.ok(!out.prompt.includes("ALPHA_77"), "archived facts leave the inline prompt");
   assert.ok(out.overflow.inlineChars < out.overflow.originalChars);
