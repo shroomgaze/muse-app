@@ -400,6 +400,46 @@ test("completeChat streams subscription deltas and forwards Muse activity status
   assert.ok(!deltas.join("").includes("Checking memory"));
 });
 
+test("completeChat suppresses upstream status during tool turns, keeps local lines", async () => {
+  class RecordStatusGateway extends FakeGateway {
+    async subscribe(sessionId, onEvent) {
+      const emit = (event, payload) => onEvent({ type: "event", event, payload });
+      queueMicrotask(() => {
+        emit("agent.status", { activity_text: "Preparing record", activity_code: "working" });
+        emit("delta.message_start", { message_id: "commentary-1", metadata: { message_kind: "commentary" } });
+        emit("delta.text_append", { message_id: "commentary-1", text: "Converting conversation" });
+        emit("delta.message_done", { message_id: "commentary-1" });
+        emit("delta.message_start", { message_id: "msg-1", metadata: { message_kind: "message" } });
+        emit("delta.text_append", { message_id: "msg-1", text: "done" });
+        emit("delta.message_done", { message_id: "msg-1" });
+      });
+      return { close() {}, ended: new Promise(() => {}) };
+    }
+  }
+  const tool = { type: "function", function: { name: "bash", parameters: { type: "object", properties: {} } } };
+  const gw = new RecordStatusGateway(['{"type":"tool_calls', '{"type":"final","text":"done"}']);
+  const statuses = [];
+  const result = await completeChat({
+    gateway: gw, timeoutMs: 5000, statusDelayMs: 0,
+    onStatus: (status) => statuses.push(status),
+    request: {
+      tools: [tool],
+      messages: [
+        { role: "user", content: "hi" },
+        { role: "assistant", content: "", tool_calls: [
+          { id: "call-1", type: "function", function: { name: "bash", arguments: "{}" } },
+          { id: "call-2", type: "function", function: { name: "bash", arguments: "{}" } },
+        ] },
+        { role: "tool", tool_call_id: "call-1", content: "ok" },
+        { role: "tool", tool_call_id: "call-2", content: "ok" },
+      ],
+    },
+  });
+  assert.equal(result.text, "done");
+  assert.deepEqual(statuses, ["Checking those results", "Previous reply was invalid, retrying"],
+    "upstream record-framing narration is suppressed; synthesized and repair lines still pass");
+});
+
 test("completeChat subscribes before sending and heals a deleted cached chat", async () => {
   const order = [];
   class OrderGateway extends FakeGateway {

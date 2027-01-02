@@ -297,8 +297,12 @@ export async function completeChat(options) {
   // Muse often emits no agent.status during tool turns, which leaves
   // reasoning-rendering clients with no thinking block at all
   // for that step. Synthesize one honest progress line per tool turn,
-  // derived from the tool results being reviewed; real Muse activity
-  // lines still stream in after it via onStatus.
+  // derived from the tool results being reviewed. Upstream Muse activity
+  // lines are suppressed during tool turns: they narrate the internal
+  // record-queue framing back at the client ("Preparing record",
+  // "Converting conversation"), which is protocol leakage, not progress.
+  // Locally synthesized lines and retry notices still pass; non-tool turns
+  // keep forwarding upstream activity as real progress.
   // Status gate: buffer progress lines for a short threshold so fast turns
   // (a plain hello) finish before any thinking block is created. Lines
   // still buffered at reply time are dropped; after the threshold they
@@ -324,6 +328,7 @@ export async function completeChat(options) {
     };
   })();
   const emitStatus = statusGate.emit;
+  const emitUpstreamStatus = tools.length ? () => {} : emitStatus;
   signal?.addEventListener?.("abort", () => statusGate.close(), { once: true });
   if (tools.length && options.onStatus) {
     const callNames = new Map();
@@ -366,7 +371,7 @@ export async function completeChat(options) {
     // the send ack and the subscription opening.
     const waiter = startReplyWait(gateway, sessionId, baseline, {
       signal, timeoutMs, pollMs: stream ? 250 : 700, onUpdate,
-      onStatus: emitStatus,
+      onStatus: emitUpstreamStatus,
     });
     let sent;
     try {
