@@ -106,9 +106,9 @@ test-only host dependency, not a runtime dependency.
 ## Where things live
 
 ```text
-bin/muse-app.mjs        CLI entry (login, ask, image, video, serve, mcp,
+bin/muse-app.mjs        CLI entry (login, ask, image, video, audio, serve, mcp,
                         quota, keys, install, update, status; see --help)
-src/cli-media.mjs       CLI image/video request building, local reference
+src/cli-media.mjs       CLI image/video/audio request building, local reference
                         loading, atomic output writing
 src/core/               transport, envelope protocol, session manager,
                         completion engine, ledger, attachments, quota,
@@ -211,7 +211,10 @@ docs/ROADMAP.md         design rules and phase history
   prefer `delta.presentation`, constrain assets to `workspace/`, then
   delete generated files and the session. Media/task stores are memory
   only; never write generated media to disk or fetch remote reference
-  URLs.
+  URLs. Audio speech follows the same path and returns bytes directly
+  (never stored); its presentation-event shape is not live-verified
+  yet, so do not claim `/v1/audio/speech` works end to end until a
+  real event fixture or an owner-approved live check confirms it.
 
 ## Before you report done
 

@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertOutputAvailable, buildMediaRequest, mediaMetadata, writeMediaAsset } from "../src/cli-media.mjs";
+import {
+  assertOutputAvailable,
+  buildMediaRequest,
+  mediaMetadata,
+  outputFormatWarning,
+  writeMediaAsset,
+} from "../src/cli-media.mjs";
 import { createEngine } from "../src/engine.mjs";
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
@@ -45,6 +51,39 @@ test("buildMediaRequest builds video requests and rejects invalid references", (
   const text = join(dir, "notes.txt");
   writeFileSync(text, "not an image");
   assert.throws(() => buildMediaRequest("image", { image: [text] }, "x"), /raster image/);
+});
+
+test("buildMediaRequest builds audio speech requests and rejects image-only options", (t) => {
+  const dir = tempDir(t);
+  const reference = join(dir, "frame.png");
+  writeFileSync(reference, PNG_BYTES);
+  const audio = buildMediaRequest(
+    "audio",
+    { output: "hello.wav", voice: "alloy", instructions: "Warm", speed: "1.25" },
+    "Hello from Muse",
+  );
+  assert.equal(audio.kind, "audio");
+  assert.equal(audio.voice, "alloy");
+  assert.equal(audio.speed, 1.25);
+  assert.equal(audio.outputFormat, "wav");
+  assert.equal(buildMediaRequest("audio", { format: "flac" }, "Hello").outputFormat, "flac");
+  assert.throws(() => buildMediaRequest("audio", { image: [reference] }, "x"), /not supported/);
+  assert.throws(() => buildMediaRequest("audio", { size: "1024x1024" }, "x"), /only supported/);
+  assert.throws(() => buildMediaRequest("image", { voice: "alloy" }, "x"), /only supported/);
+});
+
+test("outputFormatWarning flags a returned format that differs from the output name", () => {
+  const mp3 = { filename: "speech.mp3", mimeType: "audio/mpeg" };
+  assert.match(outputFormatWarning("hello.wav", mp3), /returned \.mp3.*\.wav/);
+  assert.equal(outputFormatWarning("hello.mp3", mp3), null);
+  assert.equal(outputFormatWarning("hello.mpeg", mp3), null, "mpeg is an mp3 alias");
+  assert.equal(
+    outputFormatWarning("cat.jpeg", { filename: "cat.jpg", mimeType: "image/jpeg" }),
+    null,
+    "jpeg is a jpg alias",
+  );
+  assert.equal(outputFormatWarning("hello.bin", mp3), null, "unknown extensions stay quiet");
+  assert.equal(outputFormatWarning(null, mp3), null);
 });
 
 test("writeMediaAsset writes atomically and refuses overwrite without force", (t) => {
@@ -106,6 +145,7 @@ test("client media skill routes generation to the CLI", () => {
   assert.ok(skill.includes("name: muse-app-media"));
   assert.ok(skill.includes("muse-app image"));
   assert.ok(skill.includes("muse-app video"));
+  assert.ok(skill.includes("muse-app audio"));
   assert.ok(skill.includes("-i ./blue-cat.png"));
   assert.ok(skill.includes("verify the output file exists and is non-empty"));
 });

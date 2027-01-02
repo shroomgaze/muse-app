@@ -12,7 +12,7 @@ import { readBrowserCookie } from "../src/browser-cookies.mjs";
 import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } from "../src/core/attachments.mjs";
 import { coreEnvOptions, DATA_DIR, DEFAULT_MODEL, MODEL_NAME, shouldDeleteThreads, VERSION } from "../src/config.mjs";
 import { completeChat } from "../src/core/complete-chat.mjs";
-import { assertOutputAvailable, buildMediaRequest, mediaMetadata, writeMediaAsset } from "../src/cli-media.mjs";
+import { assertOutputAvailable, buildMediaRequest, mediaMetadata, outputFormatWarning, writeMediaAsset } from "../src/cli-media.mjs";
 import { createEngine } from "../src/engine.mjs";
 import { migrateLegacyState } from "../src/migrate.mjs";
 import { serveMcp } from "../src/mcp.mjs";
@@ -41,6 +41,7 @@ Usage:
   muse-app ask [prompt] [options]
   muse-app image [prompt] [options]
   muse-app video [prompt] [options]
+  muse-app audio [text] [options]    (alias: muse-app speech)
   muse-app serve [--host HOST] [--port PORT] [--api-key KEY] [--admin-key KEY]
   muse-app                       Start the background server and open dashboard
   muse-app serve --background   Run detached; logs to DATA_DIR/serve.log
@@ -70,13 +71,17 @@ ask options:
   --verbose               Print tool progress to stderr
   -h, --help              Show this help
 
-image/video options:
+image/video/audio options:
   -o, --output <path>     Output file (default: generated filename in cwd)
   -i, --image <path>      Reference image to attach (image: up to 8, repeatable;
                           video: at most 1). Edit by passing a previous output.
   --size <WxH>            Requested size hint, e.g. 1024x1024 or 1280x720
-  --format <format>       Image output hint: png, jpeg, or webp
+  --format <format>       Output hint: png/jpeg/webp (image) or
+                          mp3/opus/aac/flac/wav/pcm/ogg/m4a (audio)
   --seconds <n>           Video duration hint, 1-30 seconds
+  --voice <voice>         Audio voice hint, e.g. alloy
+  --instructions <text>   Audio delivery instructions
+  --speed <n>             Audio speaking speed, 0.25-4
   --force                 Overwrite the output file if it exists
   --json                  Print metadata JSON (path, MIME type, bytes, dimensions)
   --timeout <seconds>     Generation timeout (default: at least 240)
@@ -474,7 +479,7 @@ async function cmdAsk(flags, positional) {
 async function cmdMedia(kind, flags, positional) {
   let prompt = positional.join(" ").trim();
   if (!prompt) prompt = await readStdin();
-  if (!prompt) throw new Error(`No prompt provided. Usage: muse-app ${kind} "prompt" -o output.${kind === "image" ? "png" : "mp4"}`);
+  if (!prompt) throw new Error(`No prompt provided. Usage: muse-app ${kind} "prompt" -o output.${kind === "image" ? "png" : kind === "audio" ? "mp3" : "mp4"}`);
   const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout) * 1000;
   if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
     throw new Error("--timeout must be a positive number of seconds");
@@ -497,6 +502,8 @@ async function cmdMedia(kind, flags, positional) {
     const asset = result.assets.find((item) => item.kind === kind) ?? result.assets[0];
     if (!asset) throw new Error(`Muse did not return a generated ${kind}.`);
     const path = writeMediaAsset(asset, flags.output, { force: !!flags.force });
+    const formatWarning = outputFormatWarning(flags.output, asset);
+    if (formatWarning) process.stderr.write(`${formatWarning}\n`);
     if (flags.json) process.stdout.write(JSON.stringify(mediaMetadata(kind, asset, path), null, 2) + "\n");
     else process.stdout.write(`${path}\n`);
   } finally {
@@ -667,6 +674,8 @@ async function main() {
       case "ask": return await cmdAsk(flags, positional);
       case "image": return await cmdMedia("image", flags, positional);
       case "video": return await cmdMedia("video", flags, positional);
+      case "audio":
+      case "speech": return await cmdMedia("audio", flags, positional);
       case "serve": return await cmdServe(flags);
       case "status": return await daemonStatus();
       case "stop": return await daemonStop();

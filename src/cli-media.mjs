@@ -1,4 +1,4 @@
-// CLI media helpers: validate image/video requests, load local reference
+// CLI media helpers: validate image/video/audio requests, load local reference
 // images, and write the generated asset without clobbering existing files.
 import { randomBytes } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -6,6 +6,7 @@ import { basename, dirname, resolve } from "node:path";
 import { MAX_ATTACHMENT_BYTES, mimeForFilename } from "./core/attachments.mjs";
 import {
   MEDIA_MAX_REFERENCES,
+  parseAudioSpeechRequest,
   parseImageGenerationRequest,
   parseVideoRequest,
   referenceFromBuffer,
@@ -45,6 +46,9 @@ export function buildMediaRequest(kind, flags, prompt) {
   const referencePaths = flags.image ?? [];
   if (kind === "image") {
     if (flags.seconds !== undefined) throw new Error("--seconds is only supported by muse-app video");
+    if (flags.voice !== undefined || flags.instructions !== undefined || flags.speed !== undefined) {
+      throw new Error("--voice, --instructions and --speed are only supported by muse-app audio");
+    }
     if (referencePaths.length > MEDIA_MAX_REFERENCES) {
       throw new Error(`At most ${MEDIA_MAX_REFERENCES} reference images are supported per request.`);
     }
@@ -58,13 +62,31 @@ export function buildMediaRequest(kind, flags, prompt) {
   }
   if (kind === "video") {
     if (flags.format !== undefined || flags["output-format"] !== undefined) {
-      throw new Error("--format is only supported by muse-app image");
+      throw new Error("--format is only supported by muse-app image and muse-app audio");
+    }
+    if (flags.voice !== undefined || flags.instructions !== undefined || flags.speed !== undefined) {
+      throw new Error("--voice, --instructions and --speed are only supported by muse-app audio");
     }
     if (referencePaths.length > 1) throw new Error("Videos accept at most one reference image.");
     const request = parseVideoRequest({
       body: { prompt, model: flags.model, size: flags.size, seconds: flags.seconds },
     });
     return { ...request, references: loadReferences(referencePaths) };
+  }
+  if (kind === "audio") {
+    if (flags.size !== undefined) throw new Error("--size is only supported by muse-app image and muse-app video");
+    if (flags.seconds !== undefined) throw new Error("--seconds is only supported by muse-app video");
+    if (referencePaths.length) throw new Error("Reference images are not supported by muse-app audio");
+    const outputExt = String(flags.output ?? "").split(".").pop()?.toLowerCase();
+    const inferredFormat = ["mp3", "opus", "aac", "flac", "wav", "pcm", "ogg", "m4a"].includes(outputExt) ? outputExt : undefined;
+    return parseAudioSpeechRequest({
+      input: prompt,
+      model: flags.model,
+      voice: flags.voice,
+      instructions: flags.instructions,
+      speed: flags.speed,
+      response_format: flags.format ?? flags["output-format"] ?? inferredFormat,
+    });
   }
   throw new Error(`Unsupported media kind ${JSON.stringify(kind)}`);
 }
@@ -102,6 +124,33 @@ export function writeMediaAsset(asset, output, { force = false } = {}) {
     throw e;
   }
   return target;
+}
+
+const FORMAT_ALIASES = { jpeg: "jpg", mpeg: "mp3", wave: "wav", oga: "ogg" };
+const KNOWN_MEDIA_EXTENSIONS = new Set([
+  "png", "jpg", "jpeg", "webp", "gif", "bmp", "avif",
+  "mp4", "mov", "webm", "mkv",
+  "mp3", "mpeg", "wav", "wave", "ogg", "oga", "opus", "flac", "aac", "m4a", "pcm",
+]);
+
+function normalizedExtension(name) {
+  const ext = String(name ?? "").split(".").pop()?.toLowerCase();
+  return ext ? FORMAT_ALIASES[ext] ?? ext : "";
+}
+
+/**
+ * Format is a hint to the agent, so the returned container can differ from
+ * the requested output filename. Warn instead of silently writing, say,
+ * MP3 bytes into a .wav file.
+ */
+export function outputFormatWarning(output, asset) {
+  if (!output) return null;
+  const outputExt = normalizedExtension(output);
+  const actualExt = normalizedExtension(asset?.filename);
+  if (!KNOWN_MEDIA_EXTENSIONS.has(outputExt) || !KNOWN_MEDIA_EXTENSIONS.has(actualExt)) return null;
+  if (outputExt === actualExt) return null;
+  const mime = asset?.mimeType ? ` (${asset.mimeType})` : "";
+  return `warning: Muse returned .${actualExt}${mime} media but the output filename ends in .${outputExt}; the requested format is a hint, so rename the file or convert it if your player trusts the extension.`;
 }
 
 export function mediaMetadata(kind, asset, path) {

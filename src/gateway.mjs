@@ -10,8 +10,8 @@ import { MuseAuthError, MuseReplyError } from "./core/errors.mjs";
 import { completeChat } from "./core/complete-chat.mjs";
 import { generateMedia } from "./core/media.mjs";
 import {
-  createMediaStore, createVideoTaskStore, DEFAULT_MEDIA_TTL_MS, imageResponse, parseImageEditRequest,
-  parseImageGenerationRequest, parseMultipart, parseVideoRequest, videoFilename, videoObject,
+  createMediaStore, createVideoTaskStore, DEFAULT_MEDIA_TTL_MS, imageResponse, parseAudioSpeechRequest,
+  parseImageEditRequest, parseImageGenerationRequest, parseMultipart, parseVideoRequest, videoFilename, videoObject,
 } from "./media.mjs";
 import { MuseGatewayError } from "./core/link.mjs";
 import { MuseHttpError } from "./core/auth.mjs";
@@ -832,6 +832,49 @@ export function startGateway(options = {}) {
         const asset = result.assets.find((item) => item.kind === "image") ?? result.assets[0];
         if (!asset) return sendError(502, "Muse did not return a generated image.", { type: "api_error", code: "media_not_generated" });
         return sendJson(200, imageResponse({ assets: [asset], responseFormat: request.responseFormat, baseUrl: publicBase(), mediaStore }));
+      }
+
+      if (req.method === "POST" && (url.pathname === "/v1/audio/speech" || url.pathname === "/v1/audio/generations")) {
+        meta = { endpoint: url.pathname === "/v1/audio/speech" ? "audio.speech" : "audio.generations" };
+        let body;
+        try { body = await readBody(req); }
+        catch (e) { return sendError(e.status ?? 400, e.message); }
+        const request = parseAudioSpeechRequest(body);
+        meta.model = request.model ?? DEFAULT_MODEL;
+        const turn = turnGateway();
+        let gateway = null;
+        let result;
+        const env = coreEnvOptions();
+        try {
+          gateway = await turn.resolve(null);
+          result = await generateMedia({
+            gateway, kind: "audio", prompt: request.prompt, references: request.references,
+            outputFormat: request.outputFormat, voice: request.voice,
+            instructions: request.instructions, speed: request.speed,
+            inlineFileMaxBytes: env.inlineFileMaxBytes, timeoutMs: mediaTimeoutMs(),
+            pollMs: mediaPollMs, graceMs: mediaGraceMs,
+            onSession, deleteSession: (id) => sessions.attemptDelete(id, gateway),
+            signal: abort.signal, log,
+          });
+        } catch (e) {
+          if (abort.signal.aborted) { status = 499; return; }
+          if (gateway?.accountId) accounts?.reportFailure?.(gateway.accountId, e);
+          throw e;
+        }
+        if (gateway?.accountId) accounts?.markHealthy?.(gateway.accountId);
+        if (gateway?.accountId) meta.account = gateway.accountId;
+        const asset = result.assets.find((item) => item.kind === "audio") ?? result.assets[0];
+        if (!asset) return sendError(502, "Muse did not return generated audio.", { type: "api_error", code: "media_not_generated" });
+        status = 200;
+        res.writeHead(200, {
+          "Content-Type": asset.mimeType,
+          "Content-Length": asset.data.length,
+          "Content-Disposition": `inline; filename="${String(asset.filename).replace(/["\\\r\n]/g, "_")}"`,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        });
+        res.end(asset.data);
+        return;
       }
 
       const mediaMatch = /^\/v1\/media\/([^/]+)$/.exec(url.pathname);

@@ -5,7 +5,7 @@ import {
 } from "../src/core/media.mjs";
 import {
   createMediaStore, createVideoTaskStore, parseImageEditRequest, parseImageGenerationRequest,
-  parseMultipart, parseVideoRequest, videoObject,
+  parseAudioSpeechRequest, parseMultipart, parseVideoRequest, videoObject,
 } from "../src/media.mjs";
 import { startGateway } from "../src/gateway.mjs";
 
@@ -71,6 +71,35 @@ function videoEvents() {
         kind: "video",
         display_text: "clip.mp4",
         data: { videos: [{ path: "sandbox://workspace/media-generation-clip.mp4", mime: "video/mp4", byte_len: 52308, duration_ms: 4000, label: "clip.mp4" }] },
+      },
+    },
+  ];
+}
+
+function audioEvents() {
+  return [
+    {
+      seq: 2,
+      event_name: "message.assistant",
+      display_text: "Done",
+      payload: { status: "completed", display_text: "Done", metadata: { message_kind: "message" } },
+    },
+    {
+      seq: 3,
+      event_name: "delta.presentation",
+      display_text: "speech.mp3",
+      payload: {
+        kind: "audio",
+        display_text: "speech.mp3",
+        data: {
+          audios: [{
+            path: "workspace/media-generation-speech.mp3",
+            mime: "audio/mpeg",
+            byte_len: 8,
+            duration_ms: 2500,
+            label: "speech.mp3",
+          }],
+        },
       },
     },
   ];
@@ -194,6 +223,20 @@ test("buildMediaPrompt includes format, size, duration, reference and cleanup to
   assert.match(video, /about 4 seconds/);
   assert.match(video, /1280x720/);
   assert.match(video, /media-generation-vid-/);
+  const audio = buildMediaPrompt({
+    kind: "audio",
+    prompt: "Hello from Muse",
+    token: "aud",
+    outputFormat: "wav",
+    voice: "alloy",
+    instructions: "Warm and calm",
+    speed: 1.25,
+  });
+  assert.match(audio, /Generate an audio file/);
+  assert.match(audio, /Voice: alloy/);
+  assert.match(audio, /Warm and calm/);
+  assert.match(audio, /WAV/);
+  assert.match(audio, /media-generation-aud-/);
 });
 
 test("parseMultipart handles fields, binary files, repeated images and quoted boundaries", () => {
@@ -255,6 +298,38 @@ test("request parsers validate images, edits and videos strictly", () => {
   assert.throws(() => parseVideoRequest({ body: { prompt: "x", seconds: 0 } }), (e) => e.code === "invalid_seconds");
   assert.throws(() => parseVideoRequest({ body: { prompt: "x", seconds: 31 } }), (e) => e.code === "invalid_seconds");
   assert.throws(() => parseVideoRequest({ body: { prompt: "x", input_reference: [dataUrl, dataUrl] } }), (e) => e.code === "invalid_request");
+  const speech = parseAudioSpeechRequest({
+    input: "Hello",
+    voice: { id: "alloy" },
+    instructions: "Warm",
+    speed: "1.25",
+    response_format: "wav",
+  });
+  assert.equal(speech.kind, "audio");
+  assert.equal(speech.voice, "alloy");
+  assert.equal(speech.speed, 1.25);
+  assert.equal(speech.outputFormat, "wav");
+  assert.equal(parseAudioSpeechRequest({ prompt: "A short jingle" }).outputFormat, "mp3");
+  assert.throws(
+    () => parseAudioSpeechRequest({ input: "x", response_format: "png" }),
+    (e) => e.code === "unsupported_parameter",
+  );
+  assert.throws(() => parseAudioSpeechRequest({ input: "x", speed: 5 }), (e) => e.code === "invalid_speed");
+  assert.throws(
+    () => parseAudioSpeechRequest({ input: "x", speed: true }),
+    (e) => e.code === "invalid_speed",
+    "boolean speed is not coerced to 1",
+  );
+  assert.throws(
+    () => parseAudioSpeechRequest({ input: "x", n: 2 }),
+    (e) => e.code === "unsupported_parameter",
+    "n must be 1, like image and video",
+  );
+  assert.throws(() => parseAudioSpeechRequest({}), /input is required/);
+  assert.throws(
+    () => parseAudioSpeechRequest({ input: "x", stream_format: "sse" }),
+    (e) => e.code === "unsupported_parameter",
+  );
 });
 
 test("media store bounds entries, bytes and TTL; video task store expires tasks", () => {
@@ -375,6 +450,29 @@ test("generateMedia waits through a pending promise reply for late video deliver
   assert.equal(result.assets[0].path, "workspace/media-generation-clip.mp4");
   assert.ok(gateway.historyCalls > 8);
   assert.match(gateway.sent[0].items[0].text, /Finish the generation in this same turn/);
+  assert.equal(gateway.deletedSessions.length, 1);
+});
+
+test("generateMedia supports audio presentation events", async () => {
+  const gateway = new FakeMediaGateway({ events: audioEvents(), bytes: Buffer.from("FAKE-MP3") });
+  const result = await generateMedia({
+    gateway,
+    kind: "audio",
+    prompt: "Hello from Muse",
+    outputFormat: "mp3",
+    voice: "alloy",
+    instructions: "Warm and calm",
+    speed: 1.25,
+    pollMs: 1,
+    graceMs: 5,
+    timeoutMs: 200,
+  });
+  assert.equal(result.assets[0].kind, "audio");
+  assert.equal(result.assets[0].path, "workspace/media-generation-speech.mp3");
+  assert.equal(result.assets[0].mimeType, "audio/mpeg");
+  assert.equal(result.assets[0].durationMs, 2500);
+  assert.deepEqual(result.assets[0].data, Buffer.from("FAKE-MP3"));
+  assert.match(gateway.sent[0].items[0].text, /Voice: alloy/);
   assert.equal(gateway.deletedSessions.length, 1);
 });
 
@@ -531,6 +629,55 @@ test("Gateway video tasks run asynchronously, expose content, cancel and report 
   }
 });
 
+test("Gateway serves OpenAI-compatible audio speech as binary audio", async () => {
+  const gw = new FakeMediaGateway({ events: audioEvents(), bytes: Buffer.from("FAKE-MP3") });
+  const info = await startGateway({
+    port: 0,
+    host: "127.0.0.1",
+    apiKey: "",
+    getGateway: async () => gw,
+    mediaPollMs: 1,
+    mediaGraceMs: 5,
+    mediaTimeoutMs: 500,
+  });
+  try {
+    const res = await fetch(`${info.url}/v1/audio/speech`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input: "Hello from Muse",
+        voice: "alloy",
+        instructions: "Warm and calm",
+        speed: 1.25,
+        response_format: "wav",
+      }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "audio/mpeg");
+    assert.match(res.headers.get("content-disposition"), /speech/);
+    assert.equal(await res.text(), "FAKE-MP3");
+    assert.match(gw.sent[0].items[0].text, /Hello from Muse/);
+    assert.match(gw.sent[0].items[0].text, /WAV/);
+    const alias = await fetch(`${info.url}/v1/audio/generations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input: "Alias check" }),
+    });
+    assert.equal(alias.status, 200, "the generations alias serves the same audio speech route");
+    assert.equal(await alias.text(), "FAKE-MP3");
+    const invalid = await fetch(`${info.url}/v1/audio/speech`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input: "x", speed: 5 }),
+    });
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error.code, "invalid_speed");
+  } finally {
+    await info.dispose();
+    await new Promise((resolve) => info.server.close(resolve));
+  }
+});
+
 test("Gateway media endpoints require the configured API key", async () => {
   const gw = new FakeMediaGateway({ events: imageEvents(), bytes: PNG_BYTES });
   const info = await startGateway({ port: 0, host: "127.0.0.1", apiKey: "secret-key", getGateway: async () => gw, mediaPollMs: 1, mediaGraceMs: 5, mediaTimeoutMs: 500 });
@@ -539,6 +686,10 @@ test("Gateway media endpoints require the configured API key", async () => {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: "x" }),
     });
     assert.equal(noKey.status, 401);
+    const noKeyAudio = await fetch(`${info.url}/v1/audio/speech`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: "x" }),
+    });
+    assert.equal(noKeyAudio.status, 401, "audio speech requires the API key too");
     const withKey = await fetch(`${info.url}/v1/images/generations`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer secret-key" },

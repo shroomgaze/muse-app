@@ -17,7 +17,7 @@ Tools:
   fresh, and `system` applies from the session's first call).
 - `muse_quota` — weekly usage, reset time, extra tokens.
 
-Plus a bundled `muse-worker` subagent for delegating reviews and a `muse-app-media` skill that routes image/video generation and edits to the `muse-app image` / `muse-app video` CLI commands, chaining edits through the previous output file.
+Plus a bundled `muse-worker` subagent for delegating reviews and a `muse-app-media` skill that routes image/video/audio generation and edits to the `muse-app image` / `muse-app video` / `muse-app audio` CLI commands, chaining edits through the previous output file.
 
 Side chats are deleted on expiry or eviction, so they do not pile up in
 your Muse chat list.

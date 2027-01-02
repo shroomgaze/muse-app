@@ -1,4 +1,4 @@
-// Image/video generation over Muse's web agent.
+// Image/video/audio generation over Muse's web agent.
 //
 // Muse has no dedicated generation HTTP endpoint: its agent creates media
 // with its own tools and writes the finished file into the VM workspace.
@@ -42,6 +42,7 @@ export function mediaKindFromMime(mime) {
   const normalized = normalizeMime(mime);
   if (normalized.startsWith("image/")) return "image";
   if (normalized.startsWith("video/")) return "video";
+  if (normalized.startsWith("audio/")) return "audio";
   return null;
 }
 
@@ -92,7 +93,7 @@ function parseResourceMetadata(value) {
 function addAsset(out, input) {
   const path = mediaPath(input.path ?? input.uri);
   if (!path) return;
-  const kind = input.kind === "image" || input.kind === "video" ? input.kind : mediaKindFromMime(input.mimeType) ?? mediaKindFromMime(inferMime(path));
+  const kind = input.kind === "image" || input.kind === "video" || input.kind === "audio" ? input.kind : mediaKindFromMime(input.mimeType) ?? mediaKindFromMime(inferMime(path));
   if (!kind) return;
   const mimeType = normalizeMime(input.mimeType) || inferMime(path);
   if (!mediaKindFromMime(mimeType)) return;
@@ -120,30 +121,31 @@ function addAsset(out, input) {
 function addPresentationAssets(out, ev) {
   const p = ev?.payload && typeof ev.payload === "object" ? ev.payload : {};
   const kind = p.kind;
-  if (kind !== "image" && kind !== "video") return;
+  if (kind !== "image" && kind !== "video" && kind !== "audio") return;
   const data = p.data && typeof p.data === "object" ? p.data : {};
-  const list = Array.isArray(kind === "image" ? data.images : data.videos)
-    ? (kind === "image" ? data.images : data.videos)
-    : [];
+  const rawList = kind === "image" ? data.images : kind === "video" ? data.videos : data.audios ?? data.audio ?? data.files;
+  const list = Array.isArray(rawList) ? rawList : rawList && typeof rawList === "object" ? [rawList] : [];
+  const fallbackPath = (kind === "audio" ? p.audio_path : kind === "video" ? p.video_path : p.image_path) ?? p.path;
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
+    const mimeType = item.mime ?? item.mime_type ?? p.mime_type;
     addAsset(out, {
       source: "presentation",
-      kind: item.mime ? mediaKindFromMime(item.mime) ?? kind : kind,
-      path: item.path ?? p.image_path,
-      mimeType: item.mime ?? p.mime_type,
+      kind: mimeType ? mediaKindFromMime(mimeType) ?? kind : kind,
+      path: item.path ?? item.uri ?? fallbackPath,
+      mimeType,
       label: item.label ?? p.display_text,
       width: item.width,
       height: item.height,
-      sizeBytes: item.byte_len,
+      sizeBytes: item.byte_len ?? item.size_bytes,
       durationMs: item.duration_ms,
     });
   }
-  if (!list.length && p.image_path) {
+  if (!list.length && fallbackPath) {
     addAsset(out, {
       source: "presentation",
       kind,
-      path: p.image_path,
+      path: fallbackPath,
       mimeType: p.mime_type,
       label: p.display_text,
     });
@@ -224,10 +226,40 @@ function mediaFormat(outputFormat) {
   return null;
 }
 
+function audioFormat(outputFormat) {
+  const format = String(outputFormat ?? "").trim().toLowerCase();
+  if (!format) return null;
+  const formats = {
+    mp3: { label: "MP3", ext: "mp3" },
+    wav: { label: "WAV", ext: "wav" },
+    ogg: { label: "Ogg Vorbis", ext: "ogg" },
+    flac: { label: "FLAC", ext: "flac" },
+    aac: { label: "AAC", ext: "aac" },
+    opus: { label: "Opus", ext: "opus" },
+    m4a: { label: "M4A", ext: "m4a" },
+    pcm: { label: "raw PCM", ext: "pcm" },
+  };
+  return formats[format] ?? null;
+}
+
 /** Build the instruction sent to Muse for a media generation chat. */
-export function buildMediaPrompt({ kind, prompt, token, references = 0, size, seconds, outputFormat } = {}) {
+export function buildMediaPrompt({ kind, prompt, token, references = 0, size, seconds, outputFormat, voice, instructions, speed } = {}) {
   const text = String(prompt ?? "").trim();
   const lines = [];
+  if (kind === "audio") {
+    lines.push("Generate an audio file for this request:", text, "");
+    lines.push("Requirements:");
+    if (voice) lines.push(`- Voice: ${voice}.`);
+    if (instructions) lines.push(`- Delivery instructions: ${instructions}`);
+    if (speed !== undefined && speed !== null) lines.push(`- Speaking speed: about ${speed}x normal speed.`);
+    const format = audioFormat(outputFormat);
+    if (format) lines.push(`- Save the finished audio as ${format.label} (.${format.ext}).`);
+    if (references > 0) lines.push("- Use the attached reference image(s) as context for the audio.");
+    lines.push("- Use your audio or spoken-audio generation tool to create a real audio file, not a transcript, HTML, code, or a document.");
+    lines.push("- Finish the generation in this same turn and reply only after the file is saved. Do not reply that it is generating or that you will send it later.");
+    lines.push(`- Save the finished audio in the workspace with a filename starting with "media-generation-${token}-".`);
+    return lines.join("\n");
+  }
   if (kind === "video") {
     lines.push(references > 0 ? "Create a video using the attached reference image(s) for this request:" : "Create a video for this request:", text, "");
     lines.push("Requirements:");
@@ -302,14 +334,15 @@ async function downloadWorkspaceFile(gateway, path, { signal, maxBytes, timeoutM
 
 /**
  * Run one ephemeral Muse media-generation chat and download the result.
- * options: gateway, kind ("image"|"video"), prompt, references?,
- * size?, seconds?, outputFormat?, inlineFileMaxBytes?, timeoutMs?,
+ * options: gateway, kind ("image"|"video"|"audio"), prompt, references?,
+ * size?, seconds?, outputFormat?, voice?, instructions?, speed?,
+ * inlineFileMaxBytes?, timeoutMs?,
  * pollMs?, graceMs?, maxBytes?, signal?, onSession?, log?.
  * Returns { assets: [{kind,path,mimeType,filename,label,data,...}], text, sessionId }.
  */
 export async function generateMedia(options = {}) {
   const {
-    gateway, kind, prompt, references = [], size, seconds, outputFormat,
+    gateway, kind, prompt, references = [], size, seconds, outputFormat, voice, instructions, speed,
     inlineFileMaxBytes = 9 * 1024 * 1024,
     timeoutMs = DEFAULT_MEDIA_TIMEOUT_MS,
     pollMs = DEFAULT_MEDIA_POLL_MS,
@@ -318,7 +351,7 @@ export async function generateMedia(options = {}) {
     signal, onSession, deleteSession, log,
   } = options;
   if (!gateway) throw new MuseReplyError("Media generation requires a Muse gateway.", { status: 502, code: "media_unavailable" });
-  if (kind !== "image" && kind !== "video") throw new MuseReplyError("Unsupported media kind.", { status: 400, code: "invalid_request" });
+  if (kind !== "image" && kind !== "video" && kind !== "audio") throw new MuseReplyError("Unsupported media kind.", { status: 400, code: "invalid_request" });
   if (typeof prompt !== "string" || !prompt.trim()) throw new MuseReplyError("prompt is required.", { status: 400, code: "invalid_request" });
   const refs = assertReferences(references);
   const token = randomUUID().slice(0, 8);
@@ -332,7 +365,7 @@ export async function generateMedia(options = {}) {
   let generatedPaths = [];
   try {
     onSession?.(sessionId, { accountId: gateway.accountId ?? null });
-    const items = [{ type: "text", text: buildMediaPrompt({ kind, prompt, token, references: refs.length, size, seconds, outputFormat }) }];
+    const items = [{ type: "text", text: buildMediaPrompt({ kind, prompt, token, references: refs.length, size, seconds, outputFormat, voice, instructions, speed }) }];
     for (const reference of refs) {
       const data = Buffer.from(reference.data_base64, "base64");
       if (!data.length) throw new MuseReplyError("Reference image is empty.", { status: 400, code: "invalid_image" });

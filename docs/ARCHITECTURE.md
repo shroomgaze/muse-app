@@ -108,10 +108,10 @@ classified and validated before emission.
 
 ## Media generation
 
-- Muse exposes no separate image or video generation endpoint. The
+- Muse exposes no separate image, video, or audio generation endpoint. The
   gateway drives an ephemeral side chat (`generateMedia` in
-  `src/core/media.mjs`) that asks Muse's agent to use its own image or
-  video tool and save output under `workspace/`.
+  `src/core/media.mjs`) that asks Muse's agent to use its own image,
+  video, or audio tool and save output under `workspace/`.
 - Generation polls `history()` rather than the unavailable
   `/chat/subscribe`; assets are taken from `delta.presentation` first,
   then assistant `resources`, then `sandbox://workspace/` links in
@@ -121,8 +121,9 @@ classified and validated before emission.
   byte cap, and cleanup deletes the generated files (`/fs/delete` with
   `recursive: true`) plus the side chat.
 - `src/media.mjs` parses JSON and multipart requests, validates prompts,
-  sizes, and raster reference images, serves images/videos from bounded
-  in-memory stores (TTL, entry count, byte cap), and tracks async video
+  sizes, and raster reference images, serves images and videos from bounded
+  in-memory stores (TTL, entry count, byte cap), returns audio speech bytes
+  directly in the response without storing them, and tracks async video
   tasks in memory. Nothing generated is written to disk.
 
 ## State and config
@@ -153,7 +154,7 @@ classified and validated before emission.
 - Default bind `127.0.0.1:18765`; dashboard at `/admin`, API under
   `/v1` (`/v1/chat/completions`, `/v1/responses`,
   `/v1/images/generations`, `/v1/images/edits`, `/v1/videos*`,
-  `/v1/media/:id`).
+  `/v1/audio/speech`, `/v1/media/:id`).
 - Images and video tasks live in bounded in-memory stores and are
   aborted/cleared on dispose; video tasks are cancellable and report
   failures through the task object.

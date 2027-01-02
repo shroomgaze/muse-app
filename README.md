@@ -6,7 +6,7 @@
 
 **Use your personal [Muse](https://muse.ai) web agent in any harness, with real [tool calling](#tools-and-structured-output).**
 
-Coding agents can read, edit, and run, not just chat. Use **[Pi](https://pi.dev)** and **[OpenCode](https://opencode.ai)** as native providers with no gateway to keep running, delegate tasks from **[Antigravity](https://antigravity.google)** and any **[MCP](https://modelcontextprotocol.io)** client, connect **[OpenBot](https://openbot.run/)**, **[Hermes](https://hermesagent.com/)**, and anything OpenAI-compatible through the local gateway, or use the **CLI and dashboard**. The CLI and gateway also expose image generation, image edits, and video generation; the gateway uses OpenAI-compatible endpoints.
+Coding agents can read, edit, and run, not just chat. Use **[Pi](https://pi.dev)** and **[OpenCode](https://opencode.ai)** as native providers with no gateway to keep running, delegate tasks from **[Antigravity](https://antigravity.google)** and any **[MCP](https://modelcontextprotocol.io)** client, connect **[OpenBot](https://openbot.run/)**, **[Hermes](https://hermesagent.com/)**, and anything OpenAI-compatible through the local gateway, or use the **CLI and dashboard**. The CLI and gateway also expose image generation, image edits, video generation, and audio speech generation; the gateway uses OpenAI-compatible endpoints.
 
 <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
 <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/dm/muse-app" alt="npm downloads"></a>
@@ -203,7 +203,7 @@ One model ID is exposed: `muse-spark-1.3`, display name **Muse Spark 1.3**.
 - Max output: 131,072 tokens
 - Input modalities: text, image, audio, video, PDF
 - Output modality: text
-- Media endpoints: `/v1/images/generations`, `/v1/images/edits`, and `/v1/videos*` use the same agent to generate images and videos (see [Image and video generation](#image-and-video-generation))
+- Media endpoints: `/v1/images/generations`, `/v1/images/edits`, `/v1/videos*`, and `/v1/audio/speech` use the same agent to generate images, videos, and audio (see [Image, video, and audio generation](#image-video-and-audio-generation))
 - Reasoning: one fixed effort (`medium`) is advertised so clients render
   progress; Muse decides effort server-side and `reasoning_effort` is ignored
 
@@ -260,19 +260,20 @@ back, but every request runs on the same upstream agent.
 }
 ```
 
-### Image and video generation
+### Image, video, and audio generation
 
-- CLI: `muse-app image "a blue cat" -o ./blue-cat.png` and `muse-app video "the blue cat waves" -o ./blue-cat.mp4 --seconds 5` write the generated file locally and print its path; no gateway server is needed
+- CLI: `muse-app image "a blue cat" -o ./blue-cat.png` and `muse-app video "the blue cat waves" -o ./blue-cat.mp4 --seconds 5`, and `muse-app audio "Hello from Muse" -o ./hello.mp3 --voice alloy` (alias `muse-app speech`) write the generated file locally and print its path; no gateway server is needed
 - CLI edits attach the previous output file instead of a Muse workspace media ID: `muse-app image "add a red hat, keep everything else unchanged" -i ./blue-cat.png -o ./blue-cat-hat.png`; image accepts up to 8 `-i` references, video at most 1
-- CLI options: `-o/--output`, `--size`, `--format png|jpeg|webp` (image), `--seconds 1-30` (video), `--force` to overwrite an existing output, `--json` for metadata only, and `--timeout`; without `-o`, the generated filename is used in the current directory
+- CLI options: `-o/--output`, `--size`, `--format png|jpeg|webp` (image) or `mp3|opus|aac|flac|wav|pcm|ogg|m4a` (audio; a known output extension also selects it), `--seconds 1-30` (video), `--voice`, `--instructions`, and `--speed 0.25-4` (audio), `--force` to overwrite an existing output, `--json` for metadata only, and `--timeout`; without `-o`, the generated filename is used in the current directory
 - `POST /v1/images/generations` and `POST /v1/images/edits` return one image and accept optional `size` (for example `1024x1024`), `output_format` (`png`, `jpeg`, `webp`), and `response_format` (`url` by default, or `b64_json`)
+- `POST /v1/audio/speech` accepts `input` (or `prompt`) plus optional `model`, `voice`, `instructions`, `speed` (0.25-4), and `response_format` (`mp3` by default, or `opus`, `aac`, `flac`, `wav`, `pcm`, `ogg`, `m4a`) and returns binary audio; `/v1/audio/generations` is an alias
 - `POST /v1/videos` creates an asynchronous video task; poll `GET /v1/videos/:id`, download finished bytes from `GET /v1/videos/:id/content`, list with `GET /v1/videos`, and cancel with `DELETE /v1/videos/:id`
 - Edits accept reference images as JSON data URLs or raw base64 (`image` or `images`) or multipart files (`image`, `image[]`); up to 8 references, raster formats only, remote URLs are not fetched, and `mask` is rejected with `unsupported_parameter`
 - Videos accept an optional single reference image (`input_reference`) plus optional `seconds` (1–30) and `size`; `n` must be 1 everywhere and `mask` is unsupported
-- `size`, `seconds`, and `output_format` are hints to the agent; Muse chooses actual dimensions, duration, and container, so results can differ from the request, while `b64_json` and `/v1/media/:id` carry the real media type
+- `size`, `seconds`, `output_format`/`response_format`, `voice`, `instructions`, and `speed` are hints to the agent; Muse chooses actual dimensions, duration, voice, and container, so results can differ from the request, while `b64_json`, `/v1/media/:id`, and the audio response `Content-Type` carry the real media type
 - Generated images are served from unguessable `GET /v1/media/:id` URLs and kept in memory (default TTL 1 hour, up to 128 entries and 256 MB); `b64_json` returns bytes directly without storing them
 - Each request runs in an ephemeral side chat recorded in the session ledger and deleted afterwards; generated workspace files are removed as well
-- Requests can take tens of seconds (longer for video); media routes require the same API key as the rest of `/v1/*` when one is configured
+- Requests can take tens of seconds (longer for video and audio); media routes require the same API key as the rest of `/v1/*` when one is configured
 
 ### Streaming
 
@@ -301,16 +302,17 @@ back, but every request runs on the same upstream agent.
 ### CLI
 
 - Commands: `login`, `logout`, `whoami`, `quota`, `models`, `ask`, `image`,
-  `video`, `serve`, `status`, `logs`, `stop`, `restart`, `update`, `mcp`,
+  `video`, `audio` (alias `speech`), `serve`, `status`, `logs`, `stop`, `restart`, `update`, `mcp`,
   `install`, `keys`, `reset-admin-password`
 - `ask` streams plain text by default; options include `-m/--model`,
   `-s/--system`, `--system-file`, `--schema`, `--json`, `-o/--output`,
   `--stream` / `--no-stream`, `-f/--file`, `-i/--image`, `--timeout`
 - `ask --tools readonly` enables sandboxed local read-only tools
   (`read`, `ls`, `find`, `grep`) with `--cwd`, `--max-turns`, `--verbose`
-- `image` and `video` generate media to a local file without the gateway;
-  options include `-o/--output`, `-i/--image` references, `--size`,
-  `--format` (image), `--seconds` (video), `--force`, `--json`, `--timeout`.
+- `image`, `video`, and `audio` generate media to a local file without the
+  gateway; options include `-o/--output`, `-i/--image` references (image/video),
+  `--size`, `--format` (image/audio), `--seconds` (video), `--voice`,
+  `--instructions`, `--speed` (audio), `--force`, `--json`, `--timeout`.
   The bundled `muse-app-media` client skill routes agent media work to
   these commands and chains edits through the previous output file
 
@@ -349,6 +351,7 @@ dashboard under Accounts → Add account.
 - `POST /v1/responses` (streaming and non-streaming, `previous_response_id`)
 - `POST /v1/images/generations`, `POST /v1/images/edits` (JSON or multipart), and `GET /v1/media/:id`
 - `POST /v1/videos`, `GET /v1/videos`, `GET /v1/videos/:id`, `GET /v1/videos/:id/content`, and `DELETE /v1/videos/:id`
+- `POST /v1/audio/speech` (alias `POST /v1/audio/generations`)
 - `GET /healthz` and `GET /readyz`
 - OpenAI-shaped errors and estimated token usage
 - API keys with expiry, disable/enable, rotation, and one-time secret display
@@ -388,17 +391,23 @@ curl http://127.0.0.1:18765/v1/images/edits \
   -F prompt='Make the circle green' \
   -F image=@circle.png
 
+curl http://127.0.0.1:18765/v1/audio/speech \
+  -H 'Content-Type: application/json' \
+  -d '{"input":"Hello from Muse","voice":"alloy","response_format":"mp3"}' \
+  --output hello.mp3
+
 curl http://127.0.0.1:18765/v1/videos \
   -H 'Content-Type: application/json' \
   -d '{"prompt":"A small red ball bouncing once","seconds":"4","size":"1280x720"}'
 ```
 
-Image responses contain `url` or `b64_json` data items. Video creation returns
+Image responses contain `url` or `b64_json` data items; audio speech returns binary audio directly. Video creation returns
 a task object with `status` (`queued`, `in_progress`, `completed`, or `failed`);
 poll `GET /v1/videos/:id` until it finishes, then fetch
 `GET /v1/videos/:id/content`. The `url` in an image response and the content
 URL require the configured Bearer key when one is set. Image and video results
-stay in memory until their TTL expires or the gateway restarts.
+stay in memory until their TTL expires or the gateway restarts; audio speech
+is returned directly in the response and is not stored.
 
 > [!TIP]
 > When adding muse-app as a custom provider in another client, keep the
@@ -459,7 +468,7 @@ each one.
   operational metadata.
 - Attachments above the inline limit are uploaded to the Muse VM workspace
   for that request; do not attach files you would not send to Muse.
-- Image and video prompts, reference images, and any reference files above the
+- Image, video, and audio prompts, reference images, and any reference files above the
   inline limit are sent to Muse. Generated media is held in gateway memory only,
   while ephemeral side chats and generated workspace files are cleaned up. Do
   not send media or prompts you would not share with Muse.
@@ -498,17 +507,17 @@ Connect page, or see the Uninstall section in its guide above. Removing
   and structured output are **prompt-emulated**, validated locally, with at
   most 2 repair nudges.
 - Sampling parameters (`temperature`, `top_p`, `max_tokens`) are ignored.
-- Image and video generation is agent-mediated through Muse's web agent and
+- Image, video, and audio generation is agent-mediated through Muse's web agent and
   its workspace tools, not a direct media API. Output dimensions, duration,
-  format, and prompt adherence are not guaranteed; `size`, `seconds`, and
-  `output_format` are hints, and generation can take tens of seconds.
-- Muse returns one image or video per request, so `n` must be 1; `mask` is
+  voice, format, and prompt adherence are not guaranteed; `size`, `seconds`,
+  `output_format`/`response_format`, `voice`, `instructions`, and `speed` are hints, and generation can take tens of seconds.
+- Muse returns one image, video, or audio file per request, so `n` must be 1; `mask` is
   unsupported and image edits must describe the change in the prompt.
 - Generated media and video tasks are in-memory only (default TTL 1 hour, up
   to 128 entries and 256 MB). Restarting the gateway or letting the TTL expire
   discards them, so download results promptly.
 - Only raster reference images are accepted, up to 8 per image request and 1
-  per video request; remote URLs are not fetched. Generated workspace files are
+  per video request (none for CLI audio); remote URLs are not fetched. Generated workspace files are
   cleaned up on a best-effort basis, and media generation uses extra Muse turns
   and quota per request.
 - Token usage is estimated from character counts, not reported by Muse. On a

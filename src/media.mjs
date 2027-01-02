@@ -1,4 +1,4 @@
-// Gateway helpers for OpenAI-compatible image and video endpoints:
+// Gateway helpers for OpenAI-compatible image, video and audio endpoints:
 // in-memory media/task stores, multipart form parsing, request validation
 // and response shapes. Zero dependencies; core generation lives in
 // src/core/media.mjs.
@@ -20,7 +20,7 @@ export const MEDIA_MAX_PIXELS = 64_000_000;
 const invalid = (message, code = "invalid_request") => new MuseReplyError(message, { status: 400, code });
 const unsupported = (message, code = "unsupported_parameter") => new MuseReplyError(message, { status: 400, code });
 
-/** Small in-memory binary store for generated images/videos, bounded by TTL,
+/** Small in-memory binary store for generated media, bounded by TTL,
  * entry count and total bytes. Nothing is written to disk. */
 export function createMediaStore({
   ttlMs = DEFAULT_MEDIA_TTL_MS,
@@ -59,7 +59,7 @@ export function createMediaStore({
       const createdAt = now();
       const entry = {
         id,
-        kind: kind ?? (mime.startsWith("video/") ? "video" : "image"),
+        kind: kind ?? (mime.startsWith("video/") ? "video" : mime.startsWith("audio/") ? "audio" : "image"),
         mimeType: mime,
         data: buffer,
         filename: sanitizeFilename(filename, mime, { prefix: entryPrefix(mime) }),
@@ -88,7 +88,8 @@ export function createMediaStore({
 }
 
 function entryPrefix(mime) {
-  return normalizeMime(mime).startsWith("video/") ? "video" : "image";
+  const normalized = normalizeMime(mime);
+  return normalized.startsWith("video/") ? "video" : normalized.startsWith("audio/") ? "audio" : "image";
 }
 
 /** In-memory async video task store with TTL and a small ceiling. */
@@ -224,11 +225,11 @@ export function fieldValue(fields, name) {
   return Array.isArray(value) ? value[value.length - 1] : value;
 }
 
-function normalizePrompt(value) {
-  if (typeof value !== "string" || !value.trim()) throw invalid("prompt is required.", "invalid_request");
+function normalizePrompt(value, field = "prompt") {
+  if (typeof value !== "string" || !value.trim()) throw invalid(`${field} is required.`, "invalid_request");
   const prompt = value.trim();
   if (prompt.length > MEDIA_PROMPT_MAX_CHARS) {
-    throw invalid(`prompt is longer than ${MEDIA_PROMPT_MAX_CHARS} characters.`, "invalid_request");
+    throw invalid(`${field} is longer than ${MEDIA_PROMPT_MAX_CHARS} characters.`, "invalid_request");
   }
   return prompt;
 }
@@ -445,6 +446,64 @@ export function parseVideoRequest({ body = null, multipart = null } = {}) {
     responseFormat: "url",
     outputFormat: undefined,
     references,
+  };
+}
+
+export function parseAudioOutputFormat(value) {
+  if (value === undefined || value === null || value === "") return "mp3";
+  const format = String(value).trim().toLowerCase();
+  if (["mp3", "opus", "aac", "flac", "wav", "pcm", "ogg", "m4a"].includes(format)) return format;
+  throw unsupported("response_format must be mp3, opus, aac, flac, wav, pcm, ogg, or m4a.", "unsupported_parameter");
+}
+
+function parseVoice(value) {
+  if (value === undefined || value === null || value === "") return undefined;
+  const voice = typeof value === "object" && !Array.isArray(value) ? value.id ?? value.name : value;
+  if (typeof voice !== "string" || !voice.trim()) throw invalid("voice must be a non-empty string.", "invalid_request");
+  return voice.trim().slice(0, 200);
+}
+
+function parseInstructions(value) {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value !== "string" || !value.trim()) throw invalid("instructions must be a non-empty string.", "invalid_request");
+  const instructions = value.trim();
+  if (instructions.length > 2_000) throw invalid("instructions is longer than 2000 characters.", "invalid_request");
+  return instructions;
+}
+
+function parseSpeed(value) {
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value !== "number" && typeof value !== "string") {
+    throw invalid("speed must be a number between 0.25 and 4.", "invalid_speed");
+  }
+  const speed = Number(value);
+  if (!Number.isFinite(speed) || speed < 0.25 || speed > 4) {
+    throw invalid("speed must be a number between 0.25 and 4.", "invalid_speed");
+  }
+  return speed;
+}
+
+/** Parse an OpenAI-compatible /v1/audio/speech request. */
+export function parseAudioSpeechRequest(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid("Request body must be a JSON object.");
+  if (body.stream_format !== undefined && body.stream_format !== null && body.stream_format !== "" && String(body.stream_format).toLowerCase() !== "audio") {
+    throw unsupported("stream_format must be audio; streamed speech events are not supported.", "unsupported_parameter");
+  }
+  const promptField = body.input === undefined || body.input === null ? (body.prompt === undefined || body.prompt === null ? "input" : "prompt") : "input";
+  const prompt = normalizePrompt(body.input ?? body.prompt, promptField);
+  const outputFormat = parseAudioOutputFormat(body.response_format ?? body.output_format);
+  return {
+    kind: "audio",
+    prompt,
+    input: prompt,
+    model: parseModel(body.model),
+    n: parseN(body.n),
+    voice: parseVoice(body.voice),
+    instructions: parseInstructions(body.instructions),
+    speed: parseSpeed(body.speed),
+    responseFormat: outputFormat,
+    outputFormat,
+    references: [],
   };
 }
 
