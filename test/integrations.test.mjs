@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, chmodSync, utimesSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, chmodSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectIntegration, inspectIntegrations, uninstallIntegration, updateIntegration, withIntegrationUpdates } from "../src/integrations.mjs";
@@ -233,6 +233,49 @@ test("integration checks report installed versions and update availability", asy
     updateIntegration("pi", { env, cwd: dir, spawnFn: noopSpawn, log: () => {} }),
     /did not change the installed version/,
   );
+});
+
+test("Antigravity update preserves the bundle MCP channel", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-agy-update-"));
+  const pluginPath = join(dir, "agy-muse-app");
+  mkdirSync(pluginPath, { recursive: true });
+  const configPath = join(pluginPath, "mcp_config.json");
+  const writeConfig = (channel) => writeFileSync(configPath, JSON.stringify({
+    mcpServers: { muse: { command: "npx", args: ["-y", `mcp-muse-app@${channel}`] } },
+  }));
+  const writePluginList = (version) => writeFileSync(
+    join(dir, "plugins.json"),
+    JSON.stringify([{ name: "agy-muse-app", enabled: true, version, path: pluginPath }]),
+  );
+  writeConfig("dev");
+  writePluginList("0.15.21");
+  const agy = join(dir, "agy");
+  writeFileSync(agy, `#!/bin/sh\ncat "${dir}/plugins.json"\n`);
+  chmodSync(agy, 0o755);
+  const env = { PATH: dir, HOME: dir };
+  assert.equal(inspectIntegration("antigravity", { env, cwd: dir }).installChannel, "dev");
+  const spawnFn = (command, args) => {
+    assert.equal(command, "agy");
+    assert.equal(args[1], "install");
+    // A fresh bundle copy resets to the repo default (@latest); the update
+    // must patch it back to the channel the copy already tracked.
+    writeConfig("latest");
+    writePluginList("0.19.0");
+    const child = new EventEmitter();
+    queueMicrotask(() => child.emit("close", 0));
+    return child;
+  };
+  const result = await updateIntegration("antigravity", {
+    env,
+    cwd: dir,
+    spawnFn,
+    log: () => {},
+    listAntigravityPlugins: () => [{ name: "agy-muse-app", path: pluginPath }],
+  });
+  assert.equal(result.channel, "dev");
+  assert.equal(result.toVersion, "0.19.0");
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")).mcpServers.muse.args, ["-y", "mcp-muse-app@dev"]);
+  assert.equal(inspectIntegration("antigravity", { env, cwd: dir }).installChannel, "dev");
 });
 
 test("integration API lists local agents and blocks remote install attempts", async () => {

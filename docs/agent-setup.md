@@ -18,9 +18,8 @@ on conflicts instead of overwriting or adding a second conflicting entry.
 - Never use `sudo`. If a global npm install fails on permissions, stop and
   report the error; do not work around it with elevated privileges.
 - Preserve the user's update channel. An existing dev install must never be
-  replaced with stable (see step 3). The one disclosed exception is
-  Antigravity, whose bundle currently runs `mcp-muse-app@latest` regardless
-  of channel (see step 5); surface that in the report, never hide it.
+  replaced with stable (see step 3), and the integration installed in step 5
+  must run on that same channel.
 
 ## 1. Check prerequisites
 
@@ -110,11 +109,13 @@ step 7 must verify the configured spec, not just the exit code.
 
 - **Pi**: `muse-app install pi --channel <channel>`
 - **OpenCode**: `muse-app install opencode --channel <channel>`
-- **Antigravity**: `muse-app install antigravity` (the bundle already
-  includes the `muse-app-media` and `agy-muse-app` skills; do not install
-  them separately). Disclosed exception: the bundle installs from GitHub
-  `main` and currently runs `mcp-muse-app@latest` regardless of channel,
-  so a dev user gets the stable MCP runtime here. Say so in the report.
+- **Antigravity**: `muse-app install antigravity --channel <channel>` (the
+  bundle already includes the `muse-app-media` and `agy-muse-app` skills;
+  do not install them separately). The bundle installs from GitHub `main`
+  with `mcp-muse-app@latest` as its repo default; the installer then sets
+  the installed bundle's MCP server to `mcp-muse-app@<channel>` and logs
+  that it did. If that log line is missing or the installer errors, stop
+  and report it instead of claiming the channel was preserved.
 - **MCP client**: run `muse-app install mcp --channel <channel>` and merge
   the printed `muse-app` server entry into your MCP config without removing
   or replacing existing entries. An existing `muse-app` entry on another
@@ -156,9 +157,9 @@ muse-app — that is step 3.
 - The integration installer from step 5 exited successfully, and the
   configured integration spec actually names the channel from step 3
   (`pi-muse-app@<channel>`, `opencode-muse-app@<channel>`, or
-  `muse-app@<channel>` in the MCP entry). Antigravity is the disclosed
-  exception: verify the bundle installed and report its `@latest` MCP
-  runtime explicitly. An installer exit code alone is not verification,
+  `muse-app@<channel>` in the MCP entry). For Antigravity, the installer
+  output must include the line setting its MCP server to
+  `mcp-muse-app@<channel>`. An installer exit code alone is not verification,
   because an already-configured integration can no-op.
 - The skills CLI reported `muse-app-media` installed for this agent
   (where applicable), and `muse-app --help` lists the media commands.
@@ -171,7 +172,7 @@ muse-app setup: done | blocked (<reason>)
   update check: ok|failed-continued, gateway restarted: yes|no|not running)
 - agent: <branch from step 2>
 - integration: <what was installed and its configured spec, or the snippet
-  shown; for Antigravity note the mcp-muse-app@latest exception>
+  shown; for Antigravity include its mcp-muse-app@<channel> MCP runtime>
 - media skill: installed | bundled | skipped (<reason>)
 - next: restart this agent / start a new session so it loads the
   integration and skill, then select muse-app/muse-spark-1.3 (Pi/OpenCode),

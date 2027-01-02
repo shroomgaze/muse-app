@@ -28,8 +28,12 @@ your Muse chat list.
 agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity
 ```
 
-Requires Node.js >= 22. The bundle runs the standalone MCP server with
-`npx -y mcp-muse-app@latest`.
+Requires Node.js >= 22. Installed directly with `agy plugin install` as
+above, the bundle runs the standalone MCP server with
+`npx -y mcp-muse-app@latest`. Installing through
+`muse-app install antigravity` instead sets the installed bundle's MCP
+server to the muse-app CLI's channel (`mcp-muse-app@dev` on dev,
+`@latest` on stable), so the MCP runtime matches the rest of the install.
 
 If you are signed in at https://muse.ai/ in a local browser, the MCP
 server imports that session automatically on first use, validates it, and

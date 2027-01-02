@@ -624,9 +624,12 @@ clean release does not by itself make future checks track `dev`; opt in
 with `muse-app update --channel dev` or
 `MUSE_APP_UPDATE_CHANNEL=dev muse-app update`. The dashboard shows the update
 notice for the active channel. `--channel dev` also applies to
-`muse-app install pi` and `muse-app install opencode`; Antigravity installs
-from GitHub `main` and runs `mcp-muse-app@latest`, and the `install mcp`
-snippet is channel-independent. Extension packages can be tested from the dev
+`muse-app install pi`, `muse-app install opencode`,
+`muse-app install antigravity`, and the `install mcp` snippet. Antigravity
+installs from GitHub `main`; muse-app then sets the installed bundle's MCP
+server to `mcp-muse-app@dev` (or `@latest` on stable), matching the CLI
+channel. A direct `agy plugin install` of the bundle keeps its repo default,
+`mcp-muse-app@latest`. Extension packages can be tested from the dev
 tag the same way, for example `pi install npm:pi-muse-app@dev`.
 
 If a dev prerelease is installed and you want stable immediately, reinstall

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { done, step as progressStep } from "./progress.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -29,7 +29,11 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
     case "agy":
       return {
         steps: [{ cmd: "agy", args: ["plugin", "install", local ? join(root, "extensions/antigravity") : `https://${REPO}/tree/main/extensions/antigravity`] }],
-        notes: ["Then delegate to the muse-worker subagent, or call ask_muse directly."],
+        channel,
+        notes: [
+          "Then delegate to the muse-worker subagent, or call ask_muse directly.",
+          `muse-app sets the installed bundle's MCP server to mcp-muse-app@${channel}, matching this CLI's channel.`,
+        ],
       };
     case "opencode":
       return {
@@ -80,8 +84,42 @@ export function writeOpenCodeConfig(plan) {
   return { action: "written", path: plan.configPath };
 }
 
-export async function runInstall(target, { dryRun = false, log = console.log, spawnFn = spawn, env = process.env, ...opts } = {}) {
-  const plan = planInstall(target, opts);
+/**
+ * Point the installed Antigravity bundle's MCP server at a channel. The
+ * bundle in the repo defaults to mcp-muse-app@latest (direct
+ * `agy plugin install` has no channel input), so installing through
+ * muse-app patches the installed copy's mcp_config.json instead of
+ * silently skewing a dev CLI against a stable MCP runtime.
+ */
+export function patchAntigravityMcpConfig(pluginPath, channel) {
+  const configPath = join(pluginPath, "mcp_config.json");
+  let config;
+  try { config = JSON.parse(readFileSync(configPath, "utf8")); }
+  catch { throw new Error(`Could not read the installed Antigravity bundle config at ${configPath}, so its MCP server channel was not set to ${channel}.`); }
+  if (!config?.mcpServers?.muse) throw new Error(`The installed Antigravity bundle config at ${configPath} has no muse MCP server entry, so its channel was not set to ${channel}.`);
+  const spec = `mcp-muse-app@${channel}`;
+  const args = Array.isArray(config.mcpServers.muse.args) ? config.mcpServers.muse.args : [];
+  config.mcpServers.muse.args = args.some((arg) => typeof arg === "string" && arg.startsWith("mcp-muse-app@"))
+    ? args.map((arg) => (typeof arg === "string" && arg.startsWith("mcp-muse-app@") ? spec : arg))
+    : ["-y", spec];
+  writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+  return configPath;
+}
+
+function antigravityPluginPath(env, listPlugins) {
+  try {
+    const plugins = listPlugins
+      ? listPlugins()
+      : JSON.parse(execFileSync("agy", ["plugin", "list", "--json"], { env, encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] }));
+    const plugin = Array.isArray(plugins)
+      ? plugins.find((entry) => entry?.name === "agy-muse-app" || /shroomgaze\/muse-app/i.test(JSON.stringify(entry)))
+      : null;
+    return typeof plugin?.path === "string" ? plugin.path : null;
+  } catch { return null; }
+}
+
+export async function runInstall(target, { dryRun = false, log = console.log, spawnFn = spawn, env = process.env, listAntigravityPlugins = null, ...opts } = {}) {
+  const plan = planInstall(target, { env, ...opts });
   // A just-published tag can still sit behind a stale npm packument cache;
   // nested package-manager commands then resolve the old version and exit 0.
   const stepEnv = { ...env, npm_config_prefer_online: "true" };
@@ -90,6 +128,18 @@ export async function runInstall(target, { dryRun = false, log = console.log, sp
     if (!dryRun) {
       if (log === console.log) await progressStep(`Installing for ${target}`, () => runStep(step, spawnFn, stepEnv));
       else await runStep(step, spawnFn, stepEnv);
+    }
+  }
+  if ((target === "antigravity" || target === "agy") && plan.channel) {
+    if (dryRun) {
+      log(`Would set the Antigravity bundle's MCP server to mcp-muse-app@${plan.channel} after install.`);
+    } else {
+      const pluginPath = antigravityPluginPath(env, listAntigravityPlugins);
+      if (!pluginPath) {
+        throw new Error(`Antigravity bundle installed, but its plugin directory could not be located via \`agy plugin list --json\`, so its MCP server channel was not set. Edit the bundle's mcp_config.json args to mcp-muse-app@${plan.channel} manually.`);
+      }
+      const configPath = patchAntigravityMcpConfig(pluginPath, plan.channel);
+      log(`Set Antigravity MCP server to mcp-muse-app@${plan.channel} (${configPath}).`);
     }
   }
   if (plan.config) {

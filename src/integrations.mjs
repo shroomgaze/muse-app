@@ -197,6 +197,19 @@ function antigravityInstalled(env) {
   return Boolean(antigravityPlugin(env));
 }
 
+// The bundle's MCP runtime channel lives in its installed mcp_config.json
+// (muse-app patches it at install time; a direct `agy plugin install`
+// leaves the repo default, @latest). Reading it back lets updates
+// preserve the channel the copy already tracks.
+function antigravityMcpChannel(pluginPath) {
+  if (typeof pluginPath !== "string") return null;
+  const args = jsonFile(join(pluginPath, "mcp_config.json"))?.mcpServers?.muse?.args;
+  if (!Array.isArray(args)) return null;
+  const spec = args.find((arg) => typeof arg === "string" && arg.startsWith("mcp-muse-app@"));
+  const tag = spec?.slice("mcp-muse-app@".length).trim().toLowerCase();
+  return tag === "dev" || tag === "next" ? "dev" : tag === "latest" || tag === "stable" ? "latest" : null;
+}
+
 function integrationInstalled(name, home, env, cwd) {
   if (name === "pi") return piInstalled(home, cwd);
   if (name === "opencode") return opencodeInstalled(home, env);
@@ -244,6 +257,7 @@ export function inspectIntegration(name, { env = process.env, cwd = process.cwd(
         if (installed) {
           rawSource = "agy-muse-app";
           installKind = "bundle";
+          installChannel = antigravityMcpChannel(plugin.path);
           installedVersion = validVersion(plugin.version)
             ?? (typeof plugin.path === "string" ? manifestVersion(plugin.path, target.packageName) : null);
         }

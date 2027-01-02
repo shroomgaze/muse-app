@@ -196,7 +196,11 @@ docs/ROADMAP.md         design rules and phase history
   `muse-app install` resolves the channel the same way `update` does
   (explicit flag, then `MUSE_APP_UPDATE_CHANNEL`, then dev-prerelease
   inference) via `resolveUpdateChannel`; keep the guide, README, and code in
-  sync when channel behaviour changes. The guide never asks for cookies or
+  sync when channel behaviour changes. The Antigravity bundle's repo default
+  is `mcp-muse-app@latest` (direct `agy plugin install` has no channel
+  input); installing through muse-app patches the installed copy's
+  `mcp_config.json` to the CLI channel, and inspection reads that spec back
+  so updates preserve it. The guide never asks for cookies or
   tokens; login stays a user action.
 - **OpenCode plugin updates:** `opencode plugin add` no-ops when the
   plugin is already configured, and remove + re-add alone reuses the

@@ -210,7 +210,11 @@ classified and validated before emission.
   (`ask_muse`, `muse_quota`).
 - The Antigravity bundle (`agy-muse-app`) is a plugin manifest +
   MCP config over that server, distributed as a bundle rather than
-  an npm package.
+  an npm package. The bundle's repo default runs
+  `mcp-muse-app@latest`; `muse-app install antigravity` patches the
+  installed copy's `mcp_config.json` to the CLI's channel
+  (`@dev`/`@latest`), and integration inspection reads that spec back
+  so dashboard updates preserve the channel the copy already tracks.
 
 ## Packaging
 
