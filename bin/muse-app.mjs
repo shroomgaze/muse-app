@@ -73,7 +73,10 @@ ask options:
 
 image/video/audio options:
   -o, --output <path>     Output file (default: generated filename in cwd;
-                          use -o - to pipe raw media bytes to stdout)
+                          use -o - to pipe raw media bytes to stdout). A known
+                          image/audio extension also selects the format hint;
+                          if Muse returns another container, the extension is
+                          corrected and the actual saved path is printed
   --prompt-file <path>    Read the prompt/text from a UTF-8 file instead of
                           the command line (- reads stdin); best for long
                           prompts, not with a positional prompt
@@ -524,7 +527,7 @@ async function cmdMedia(kind, flags, positional) {
       process.stdout.write(asset.data);
     } else {
       const path = writeMediaAsset(asset, flags.output, { force: !!flags.force });
-      const formatWarning = outputFormatWarning(flags.output, asset);
+      const formatWarning = outputFormatWarning(flags.output, asset, path);
       if (formatWarning) process.stderr.write(`${formatWarning}\n`);
       if (flags.json) process.stdout.write(JSON.stringify(mediaMetadata(kind, asset, path), null, 2) + "\n");
       else process.stdout.write(`${path}\n`);

@@ -7,6 +7,7 @@ import {
   assertOutputAvailable,
   assertStdoutMediaOutput,
   buildMediaRequest,
+  correctedMediaOutput,
   mediaMetadata,
   outputFormatWarning,
   resolveMediaPrompt,
@@ -35,6 +36,13 @@ test("buildMediaRequest builds image generation and file-attach edit requests", 
   assert.equal(edited.references[0].mime_type, "image/png");
   assert.equal(edited.references[0].filename, "blue-cat.png");
   assert.equal(edited.references[0].data_base64, PNG_BYTES.toString("base64"));
+  // A known output extension selects the image format hint, like audio:
+  // `-o kdb.png` must ask for PNG instead of accepting WebP under that name.
+  assert.equal(buildMediaRequest("image", { output: "kdb.png" }, "kdb and haaland").outputFormat, "png");
+  assert.equal(buildMediaRequest("image", { output: "kdb.JPG" }, "x").outputFormat, "jpeg");
+  assert.equal(buildMediaRequest("image", { output: "kdb.png", format: "webp" }, "x").outputFormat, "webp", "explicit --format wins");
+  assert.equal(buildMediaRequest("image", { output: "kdb.gif" }, "x").outputFormat, undefined);
+  assert.equal(buildMediaRequest("image", { output: "-" }, "x").outputFormat, undefined);
   const portrait = buildMediaRequest("image", { "aspect-ratio": "9:16", reference: [reference] }, "a vertical blue cat");
   assert.equal(portrait.aspectRatio, "9:16");
   assert.equal(portrait.size, undefined);
@@ -129,7 +137,14 @@ test("assertStdoutMediaOutput guards raw stdout output", () => {
 
 test("outputFormatWarning flags a returned format that differs from the output name", () => {
   const mp3 = { filename: "speech.mp3", mimeType: "audio/mpeg" };
-  assert.match(outputFormatWarning("hello.wav", mp3), /returned \.mp3.*\.wav/);
+  assert.match(outputFormatWarning("hello.wav", mp3), /returned \.mp3.*instead of \.wav; saved as hello\.mp3/);
+  const webp = { filename: "generated.webp", mimeType: "image/webp" };
+  assert.equal(correctedMediaOutput("kdb.png", webp), "kdb.webp");
+  assert.match(outputFormatWarning("kdb.png", webp, "/tmp/kdb.webp"), /saved as \/tmp\/kdb\.webp/);
+  assert.equal(correctedMediaOutput("cat.jpeg", { filename: "cat.jpg", mimeType: "image/jpeg" }), "cat.jpeg", "aliases are not corrected");
+  assert.equal(correctedMediaOutput("hello.bin", mp3), "hello.bin", "unknown extensions stay as requested");
+  assert.equal(correctedMediaOutput("hello", mp3), "hello", "missing extensions stay as requested");
+  assert.equal(correctedMediaOutput("-", webp), "-");
   assert.equal(outputFormatWarning("hello.mp3", mp3), null);
   assert.equal(outputFormatWarning("hello.mpeg", mp3), null, "mpeg is an mp3 alias");
   assert.equal(
@@ -154,6 +169,19 @@ test("writeMediaAsset writes atomically and refuses overwrite without force", (t
   assert.equal(writeMediaAsset({ ...asset, data: replacement }, output, { force: true }), output);
   assert.deepEqual(readFileSync(output), replacement);
   assert.equal(mediaMetadata("image", asset, output).bytes, PNG_BYTES.length);
+
+  // WebP bytes requested as kdb.png are saved as kdb.webp, never under the
+  // lying .png name, and the returned path is the real one.
+  const webpBytes = Buffer.from("RIFFxxxxWEBP");
+  const webpAsset = { data: webpBytes, filename: "generated.webp", mimeType: "image/webp" };
+  const requested = join(dir, "kdb.png");
+  const corrected = join(dir, "kdb.webp");
+  assert.equal(writeMediaAsset(webpAsset, requested), corrected);
+  assert.deepEqual(readFileSync(corrected), webpBytes);
+  assert.equal(existsSync(requested), false);
+  assert.equal(mediaMetadata("image", webpAsset, corrected).filename, "kdb.webp");
+  // The corrected target is still no-clobber without --force.
+  assert.throws(() => writeMediaAsset(webpAsset, requested), /kdb\.webp already exists/);
 });
 
 test("engine.generateMedia reports health and closes on dispose", async (t) => {
