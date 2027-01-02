@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { startGateway } from "../src/gateway.mjs";
 import { closeDb, openDb } from "../src/db.mjs";
 import {
-  checkForUpdate, compareVersions, detectInstallMethod, fetchLatestVersion, getUpdateStatus,
-  resolveUpdateChannel, scheduleDaemonRestart, UPDATE_RETRY_MS, UPDATE_TIMEOUT_MS, UPDATE_TTL_MS, updatePackage,
+  checkForUpdate, compareVersions, detectInstallMethod, fetchLatestVersion, getUpdateStatus, readInstalledVersion,
+  resolveUpdateChannel, scheduleDaemonRestart, UPDATE_RETRY_MS, UPDATE_TIMEOUT_MS, UPDATE_TTL_MS, updatePackage, versionRestartStatus,
 } from "../src/update.mjs";
 
 const fakeGateway = () => ({
@@ -268,6 +268,8 @@ test("admin update API is local-only and uses the shared update path", async () 
     port: 0, host: "127.0.0.1", apiKey: "", adminKey: "adm", db, threadCache: null,
     getGateway: async () => fakeGateway(),
     getUpdateStatus: async () => status,
+    getInstalledVersion: () => "1.0.0",
+    isDaemonProcess: () => true,
     detectInstallMethod: async () => ({ method: "npm-global", canSelfUpdate: true, command: "npm install -g muse-app@latest" }),
     updatePackage: async (opts) => { installedWith = opts; return { updated: true, current: opts.current, latest: opts.latest }; },
     scheduleDaemonRestart: () => { restarted++; return true; },
@@ -302,6 +304,89 @@ test("admin update API is local-only and uses the shared update path", async () 
     const res = await fetch(`http://127.0.0.1:${remote.port}/admin/update`, { method: "POST", headers, body: "{}" });
     assert.equal(res.status, 403);
     assert.equal((await res.json()).error.code, "local_update_required");
+  } finally {
+    await new Promise((resolve) => remote.server.close(resolve));
+    closeDb(dir);
+  }
+});
+
+test("installed version is read fresh from disk and drives restart detection", () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-installed-version-"));
+  assert.equal(readInstalledVersion({ packageRoot: dir }), null);
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ version: "v1.2.3-dev.1" }));
+  assert.equal(readInstalledVersion({ packageRoot: dir }), "1.2.3-dev.1");
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ version: "1.2.4" }));
+  assert.equal(readInstalledVersion({ packageRoot: dir }), "1.2.4");
+  writeFileSync(join(dir, "package.json"), "{not json");
+  assert.equal(readInstalledVersion({ packageRoot: dir }), null);
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ version: "banana" }));
+  assert.equal(readInstalledVersion({ packageRoot: dir }), null);
+
+  assert.deepEqual(
+    versionRestartStatus({ runningVersion: "1.2.3", installedVersion: "1.2.4" }),
+    { runningVersion: "1.2.3", installedVersion: "1.2.4", restartRequired: true },
+  );
+  assert.equal(versionRestartStatus({ runningVersion: "1.2.4", installedVersion: "1.2.4" }).restartRequired, false);
+  assert.equal(versionRestartStatus({ runningVersion: "1.2.4", installedVersion: null }).restartRequired, false);
+});
+
+test("stale gateway reports restart-required and restarts without reinstalling", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "muse-stale-gateway-"));
+  const db = openDb(dir);
+  const status = { current: "0.0.1", latest: "9.9.9", updateAvailable: true, checkedAt: new Date().toISOString(), disabled: false, error: null };
+  let daemon = true;
+  let restarted = 0;
+  const options = {
+    apiKey: "", adminKey: "adm", db, threadCache: null,
+    getGateway: async () => fakeGateway(),
+    getUpdateStatus: async () => status,
+    getInstalledVersion: () => "9.9.9",
+    isDaemonProcess: () => daemon,
+    updatePackage: async () => { throw new Error("should not reinstall"); },
+    scheduleDaemonRestart: () => { restarted++; return true; },
+  };
+  const headers = { Authorization: "Bearer adm", "Content-Type": "application/json" };
+  const local = await startGateway({ ...options, port: 0, host: "127.0.0.1" });
+  try {
+    const info = await (await fetch(`${local.url}/admin/update`, { headers })).json();
+    assert.equal(info.installedVersion, "9.9.9");
+    assert.equal(info.runningVersion, info.current);
+    assert.notEqual(info.current, "9.9.9");
+    assert.equal(info.updateAvailable, false);
+    assert.equal(info.restartRequired, true);
+    assert.equal(info.status, "restart-required");
+    assert.equal(info.canRestart, true);
+
+    const update = await (await fetch(`${local.url}/admin/update`, { method: "POST", headers, body: "{}" })).json();
+    assert.equal(update.updated, false);
+    assert.equal(update.upToDate, false);
+    assert.equal(update.restartRequired, true);
+    assert.equal(update.canRestart, true);
+    assert.equal(restarted, 0);
+
+    daemon = false;
+    const foreground = await fetch(`${local.url}/admin/restart`, { method: "POST", headers, body: "{}" });
+    assert.equal(foreground.status, 409);
+    assert.equal((await foreground.json()).error.code, "restart_unavailable");
+    assert.equal(restarted, 0);
+
+    daemon = true;
+    const restart = await fetch(`${local.url}/admin/restart`, { method: "POST", headers, body: "{}" });
+    assert.equal(restart.status, 200);
+    const restartBody = await restart.json();
+    assert.equal(restartBody.restartScheduled, true);
+    assert.equal(restartBody.installedVersion, "9.9.9");
+    assert.equal(restarted, 1);
+  } finally {
+    await new Promise((resolve) => local.server.close(resolve));
+  }
+
+  const remote = await startGateway({ ...options, port: 0, host: "0.0.0.0" });
+  try {
+    const res = await fetch(`http://127.0.0.1:${remote.port}/admin/restart`, { method: "POST", headers, body: "{}" });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error.code, "local_restart_required");
+    assert.equal(restarted, 1);
   } finally {
     await new Promise((resolve) => remote.server.close(resolve));
     closeDb(dir);

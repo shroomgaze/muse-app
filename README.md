@@ -64,6 +64,15 @@ if the target is newer than the installed changelog, the gateway fetches that
 version's `CHANGELOG.md` from GitHub on demand (no account, machine, or usage
 data).
 
+Updating the package outside muse-app (for example `npm install -g
+muse-app@dev`) does not restart a gateway that is already running, so the
+running process keeps serving its old version until it restarts. The dashboard
+detects the newer installed version and offers **Restart gateway** instead of
+reinstalling, `muse-app status` warns about the mismatch, and `muse-app
+update` restarts the stale background gateway even when the installed package
+is already current. A foreground `muse-app serve` still needs a manual
+restart.
+
 ### Docker
 
 The gateway and dashboard also run as a container image

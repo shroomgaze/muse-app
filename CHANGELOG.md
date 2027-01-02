@@ -16,6 +16,7 @@
 ### Fixes
 
 - Media generation now waits through pending or promise replies for late delivery instead of giving up before the generated file arrives.
+- A gateway left running an old version after the package was updated outside muse-app is now detected: the dashboard offers **Restart gateway** instead of reinstalling, `muse-app status` warns about the mismatch, and `muse-app update` restarts the stale background gateway even when the installed package is already current.
 
 ### Docs
 

@@ -99,7 +99,7 @@ aside .foot{margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--border
 .update-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;margin:0 0 6px;border:1px solid rgba(232,179,75,.35);background:rgba(232,179,75,.08);border-radius:8px;color:var(--warn);font-size:12px;line-height:1.35}
 .update-notice strong{font-weight:600}aside .foot .update-notice button{width:auto;margin:0;padding:4px 7px;font-size:11px;flex:none}
 .update-card{display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--inset)}
-.update-card[data-state=available]{border-color:rgba(232,179,75,.45);background:rgba(232,179,75,.06)}
+.update-card[data-state=available],.update-card[data-state=restart-required]{border-color:rgba(232,179,75,.45);background:rgba(232,179,75,.06)}
 .update-card[data-state=current]{border-color:rgba(62,207,142,.3);background:rgba(62,207,142,.05)}
 .update-card[data-state=error]{border-color:rgba(242,109,125,.35);background:rgba(242,109,125,.05)}
 .update-card-head{display:flex;align-items:flex-start;gap:12px}
@@ -469,7 +469,7 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
       </div>
     </nav>
     <div class="foot">
-      <div id="update-notice" class="update-notice hidden" role="status"><span>Update <strong id="update-notice-version"></strong></span><button type="button" class="ghost small" id="update-notice-open">Review</button></div>
+      <div id="update-notice" class="update-notice hidden" role="status"><span><span id="update-notice-label">Update</span> <strong id="update-notice-version"></strong></span><button type="button" class="ghost small" id="update-notice-open">Review</button></div>
       <button type="button" id="update-check" class="support-check" aria-live="polite"><span class="uc-icon" aria-hidden="true">↻</span><span class="uc-label">Check for updates</span></button>
       <div class="support-links"><a href="https://github.com/shroomgaze/muse-app" target="_blank" rel="noopener noreferrer"><span>☆</span>Star on GitHub</a><a href="https://github.com/sponsors/shroomgaze" target="_blank" rel="noopener noreferrer"><span>♥</span>Sponsor</a></div>
       <button id="logout-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg><span>Sign out</span></button>
@@ -660,6 +660,7 @@ details.settings-panel summary .summary-copy span{font-size:12.5px;color:var(--m
           <strong>How updates work</strong>
           <p>Updates install in place and restart the gateway. In-flight requests may be interrupted; accounts, API keys, sessions, and settings are kept.</p>
           <p>On a source checkout or another machine, run <span class="mono">muse-app update</span> where the gateway runs. Set <span class="mono">MUSE_APP_NO_UPDATE_CHECK=1</span> to disable passive checks.</p>
+          <p>If the package was updated outside the dashboard, the running gateway keeps its old version until it restarts. The card above offers that restart when it detects the newer installed version.</p>
         </div>
       </section>
 
@@ -1058,7 +1059,12 @@ function renderUpdateUi(){
   const info=updateInfo, notice=$("update-notice"), card=$("update-card");
   if(info?.current)$("sidebar-version").textContent="v"+info.current;
   const available=Boolean(info?.updateAvailable);
-  if(notice){notice.classList.toggle("hidden",!available);if(available)$("update-notice-version").textContent="v"+info.latest;}
+  const restartRequired=Boolean(info?.restartRequired&&!available);
+  if(notice){
+    notice.classList.toggle("hidden",!(available||restartRequired));
+    if(available){$("update-notice-label").textContent="Update";$("update-notice-version").textContent="v"+info.latest;}
+    else if(restartRequired){$("update-notice-label").textContent="Restart for";$("update-notice-version").textContent="v"+info.installedVersion;}
+  }
   if(!card)return;
   const button=$("update-install"), hint=$("update-install-hint");
   if(!info){
@@ -1069,22 +1075,35 @@ function renderUpdateUi(){
   }
   const channel=info.channel||"latest";
   const meta=[];
-  if(info.current)meta.push("Installed v"+info.current);
+  if(info.current)meta.push("Running v"+info.current);
+  if(info.installedVersion&&info.installedVersion!==info.current)meta.push("Installed v"+info.installedVersion);
   meta.push("Channel "+channel);
   if(info.checkedAt)meta.push("Checked "+fmtRelative(info.checkedAt)+" ("+fmtTime(info.checkedAt)+")");
   $("update-card-meta").textContent=meta.join(" · ");
   let state="unknown", badge="↻", title="Update status unavailable", detail="Check again to look for a new version on the "+channel+" channel.", hintText="";
-  if(info.disabled){
-    state="disabled"; badge="–"; title="Update checks are disabled";
-    detail="Passive update checks are turned off on this server with MUSE_APP_NO_UPDATE_CHECK.";
-  }else if(available){
+  if(available){
     state="available"; badge="↑"; title="Update available: v"+info.latest;
-    detail="You are running v"+(info.current||"?")+".";
+    detail="You are running v"+(info.current||"?")+"."+(info.restartRequired&&info.installedVersion?" v"+info.installedVersion+" is already installed.":"");
+    button.textContent="Update now";
     const can=Boolean(info.local&&info.install?.canSelfUpdate);
     button.classList.toggle("hidden",!can); button.disabled=!can;
     if(!info.local) hintText="Run muse-app update on the machine running the gateway.";
     else if(!can) hintText=(info.install?.reason||"Update from the source checkout manually.")+(info.install?.command?" Run "+info.install.command+".":"");
     else hintText="Installs v"+info.latest+" and restarts the gateway.";
+  }else if(restartRequired){
+    state="restart-required"; badge="↻"; title="Restart required: v"+info.installedVersion+" installed";
+    detail="The gateway is still running v"+(info.current||"?")+". Restart it to use the installed version.";
+    button.textContent="Restart gateway";
+    const can=Boolean(info.canRestart);
+    button.classList.toggle("hidden",!can); button.disabled=!can;
+    if(can)hintText="Restarts the background gateway on v"+info.installedVersion+". In-flight requests may be interrupted.";
+    else if(!info.local)hintText="Run muse-app restart on the machine running the gateway.";
+    else if(!info.daemon)hintText="This gateway is not running as the background daemon. Restart the gateway process to use v"+info.installedVersion+".";
+    else hintText="Run muse-app restart on this machine.";
+  }else if(info.disabled){
+    state="disabled"; badge="–"; title="Update checks are disabled";
+    detail="Passive update checks are turned off on this server with MUSE_APP_NO_UPDATE_CHECK.";
+    button.classList.add("hidden");
   }else if(info.error&&!info.latest){
     state="error"; badge="!"; title="Could not check for updates"; detail=info.error;
     button.classList.add("hidden");
@@ -1102,7 +1121,7 @@ function renderUpdateUi(){
   if(diagnosticsData) renderDiagnostics(diagnosticsData,settingsOriginal);
 }
 const PENDING_CHANGELOG_KEY="muse-app-pending-changelog";
-function compareVersionText(a,b){const pa=String(a).replace(/^v/,"").split("-")[0].split(".").map(Number),pb=String(b).replace(/^v/,"").split("-")[0].split(".").map(Number);for(let i=0;i<3;i++){if((pa[i]||0)!==(pb[i]||0))return (pa[i]||0)>(pb[i]||0)?1:-1;}return 0;}
+function compareVersionText(a,b){const parse=(v)=>{const m=/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(String(v).trim());return m?{core:[Number(m[1]),Number(m[2]),Number(m[3])],pre:m[4]?m[4].split("."):[]}:null;};const pa=parse(a),pb=parse(b);if(!pa||!pb)return 0;for(let i=0;i<3;i++){if(pa.core[i]!==pb.core[i])return pa.core[i]>pb.core[i]?1:-1;}if(!pa.pre.length&&!pb.pre.length)return 0;if(!pa.pre.length)return 1;if(!pb.pre.length)return -1;for(let i=0;i<Math.max(pa.pre.length,pb.pre.length);i++){const x=pa.pre[i],y=pb.pre[i];if(x===undefined)return -1;if(y===undefined)return 1;if(x===y)continue;const nx=/^\d+$/.test(x),ny=/^\d+$/.test(y);if(nx&&ny)return Number(x)>Number(y)?1:-1;if(nx!==ny)return nx?-1:1;return x>y?1:-1;}return 0;}
 function showChangelogModal(entries,current,from){
   const root=$("modal-root"); if(!root||root.firstChild)return;
   const previous=document.activeElement;
@@ -1526,8 +1545,8 @@ function renderDiagnostics(diagnostics,settings){
   const mb=diagnostics.database?.bytes==null?"Unknown":(diagnostics.database.bytes/1048576).toFixed(2)+" MiB";
   const item=(label,value,{wide=false,mono=false}={})=>`<div class="diag-item${wide?" wide":""}"><span class="diag-label">${esc(label)}</span><span class="diag-value${mono?" mono":""}">${esc(value)}</span></div>`;
   el.innerHTML=[
-    item("Version",diagnostics.version||"Unknown",{mono:true}),
-    item("Updates",updateInfo?.disabled?"Disabled":updateInfo?.updateAvailable?`v${updateInfo.latest} available`:updateInfo?.latest?"Up to date":updateInfo?.error?"Check failed":"Not checked"),
+    item("Version",diagnostics.restartRequired?`${diagnostics.version} running · ${diagnostics.installedVersion} installed`:diagnostics.version||"Unknown",{mono:true}),
+    item("Updates",updateInfo?.updateAvailable?`v${updateInfo.latest} available`:updateInfo?.restartRequired?`Restart required for v${updateInfo.installedVersion}`:updateInfo?.disabled?"Disabled":updateInfo?.latest?"Up to date":updateInfo?.error?"Check failed":"Not checked"),
     item("Bound to",`${diagnostics.bind?.host||"?"}:${diagnostics.bind?.port||"?"}`,{mono:true}),
     item("Uptime",formatUptime(diagnostics.uptimeMs)),
     item("Authentication",diagnostics.authRequired?"Required":"Off"),
@@ -1640,8 +1659,9 @@ $("update-check").onclick=async(e)=>{
   const info=await refreshUpdateStatus(true);
   b.disabled=false;
   if(!info)setUpdateCheckState("!","Check failed","is-error",6000,"Could not check for updates.");
-  else if(info.disabled)setUpdateCheckState("–","Checks disabled","is-error",4000,"Update checks are disabled.");
   else if(info.updateAvailable)setUpdateCheckState("↑","Update v"+info.latest+" available","is-available",6000,"Update v"+info.latest+" available — review it in Settings → Updates.");
+  else if(info.restartRequired)setUpdateCheckState("↻","Restart for v"+info.installedVersion,"is-available",6000,"v"+info.installedVersion+" is installed but the gateway is running v"+info.current+" — restart it in Settings → Updates.");
+  else if(info.disabled)setUpdateCheckState("–","Checks disabled","is-error",4000,"Update checks are disabled.");
   else if(info.error)setUpdateCheckState("!","Check failed","is-error",6000,"Update check failed: "+info.error);
   else setUpdateCheckState("✓","Up to date · v"+info.current,"is-ok",4000,"muse-app is up to date (v"+info.current+").");
 };
@@ -1651,14 +1671,33 @@ $("update-recheck").onclick=async(e)=>{
   const info=await refreshUpdateStatus(true);
   button.disabled=false; button.textContent=old;
   if(!info){toast("Could not check for updates.","err");return;}
-  if(info.disabled)toast("Update checks are disabled.");
+  if(info.updateAvailable)toast("Update v"+info.latest+" is available.");
+  else if(info.restartRequired)toast("Restart required: v"+info.installedVersion+" is installed, gateway is running v"+info.current+".");
+  else if(info.disabled)toast("Update checks are disabled.");
   else if(info.error&&!info.latest)toast("Update check failed: "+info.error,"err");
-  else if(info.updateAvailable)toast("Update v"+info.latest+" is available.");
   else if(info.latest)toast("muse-app is up to date (v"+info.current+").");
 };
 $("update-notice-open").onclick=()=>{switchView("settings");switchSettingsSection("update",{focus:true});};
 $("update-install").onclick=async(e)=>{
-  const button=e.currentTarget, info=updateInfo; if(!info?.updateAvailable)return;
+  const button=e.currentTarget, info=updateInfo;
+  if(info?.restartRequired&&!info.updateAvailable){
+    const confirmed=await confirmAction("Restart gateway?","v"+info.installedVersion+" is already installed, but the gateway is still running v"+info.current+". Restart it now? In-flight requests may be interrupted.","Restart gateway");
+    if(!confirmed)return;
+    if(compareVersionText(info.installedVersion,info.current)>0)localStorage.setItem(PENDING_CHANGELOG_KEY,JSON.stringify({from:info.current,to:info.installedVersion}));
+    try{
+      const result=await busy(button,"Restarting…",()=>api("/admin/api/restart",{method:"POST",body:"{}"}));
+      if(!result.restartScheduled){localStorage.removeItem(PENDING_CHANGELOG_KEY);toast("Gateway is already running the installed version.");refreshUpdateStatus(true);return;}
+      toast("Restarting gateway on v"+info.installedVersion+"…");
+      const deadline=Date.now()+15000;
+      const wait=async()=>{
+        try{const r=await fetch("/healthz",{cache:"no-store"});if(r.ok){const h=await r.json();if(h.version===info.installedVersion){location.reload();return;}}}catch{}
+        if(Date.now()<deadline)setTimeout(wait,700);else location.reload();
+      };
+      setTimeout(wait,1200);
+    }catch(err){localStorage.removeItem(PENDING_CHANGELOG_KEY);toast(err.message,"err");}
+    return;
+  }
+  if(!info?.updateAvailable)return;
   let notes=null;
   try{
     notes=await busy(button,"Loading notes…",()=>fetchReleaseNotes(info.latest).catch(()=>null));

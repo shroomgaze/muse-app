@@ -26,7 +26,7 @@ import { openDb } from "../src/db.mjs";
 import { resetPassword } from "../src/admin-auth.mjs";
 import { randomBytes } from "node:crypto";
 import { fetchQuota, formatQuota } from "../src/core/quota.mjs";
-import { daemonLogs, daemonRestart, daemonStatus, daemonStop, pidAlive, readPid, serveBackground } from "../src/daemon.mjs";
+import { daemonLogs, daemonRestart, daemonStatus, daemonStop, fetchDaemonVersion, pidAlive, readDaemonMeta, readPid, serveBackground } from "../src/daemon.mjs";
 import { checkForUpdate, resolveUpdateChannel, updatePackage } from "../src/update.mjs";
 import { done, green, step } from "../src/progress.mjs";
 
@@ -615,14 +615,6 @@ function cmdKeys(flags, positional) {
   throw new Error(`Unknown keys action ${JSON.stringify(action)}. Use list, create or revoke.`);
 }
 
-function serveArgsFromFlags(flags) {
-  const args = ["serve"];
-  for (const name of ["host", "port", "api-key", "admin-key"]) {
-    if (flags[name] !== undefined) args.push(`--${name}`, String(flags[name]));
-  }
-  return args;
-}
-
 async function cmdUpdate(flags) {
   const current = VERSION;
   let check;
@@ -631,27 +623,40 @@ async function cmdUpdate(flags) {
     check = await checkForUpdate({ current, channel });
   } catch (error) { throw new Error(error?.message ?? "Could not check for updates."); }
   const channelLabel = check.channel === "dev" ? "dev" : "latest";
+  const daemonPid = readPid();
+  const wasRunning = pidAlive(daemonPid);
+  const daemonMeta = wasRunning ? readDaemonMeta(daemonPid) : null;
+  const daemonVersion = wasRunning ? await fetchDaemonVersion({ flags, meta: daemonMeta }) ?? daemonMeta?.version ?? null : null;
+  const restartRequired = Boolean(daemonVersion && daemonVersion !== current);
+  const daemon = { running: wasRunning, version: daemonVersion, restartRequired };
   if (flags.check) {
-    if (flags.json) process.stdout.write(JSON.stringify(check, null, 2) + "\n");
+    if (flags.json) process.stdout.write(JSON.stringify({ ...check, daemon }, null, 2) + "\n");
     else if (check.updateAvailable) process.stdout.write(`Update available (${channelLabel}): v${current} → v${check.latest}\n`);
+    else if (restartRequired) process.stdout.write(`muse-app v${current} is installed and up to date (${channelLabel} v${check.latest}), but the gateway is still running v${daemonVersion}. Run: muse-app update\n`);
     else process.stdout.write(`muse-app v${current} is up to date (${channelLabel} v${check.latest}).\n`);
     return;
   }
   if (!check.updateAvailable) {
-    if (flags.json) process.stdout.write(JSON.stringify({ ...check, updated: false, upToDate: true }, null, 2) + "\n");
+    if (restartRequired) {
+      if (!flags.json) process.stdout.write(`muse-app v${current} is already installed; restarting the gateway still running v${daemonVersion}…\n`);
+      await daemonRestart(flags, { quiet: Boolean(flags.json) });
+      if (flags.json) process.stdout.write(JSON.stringify({ ...check, updated: false, upToDate: true, daemon, restartedDaemon: true }, null, 2) + "\n");
+      else done(`Gateway restarted on v${current}`);
+      return;
+    }
+    if (flags.json) process.stdout.write(JSON.stringify({ ...check, updated: false, upToDate: true, daemon }, null, 2) + "\n");
     else process.stdout.write(`muse-app v${current} is up to date (${channelLabel} v${check.latest}).\n`);
     return;
   }
-  const wasRunning = pidAlive(readPid());
   if (!flags.json) process.stdout.write(`Updating muse-app v${current} → v${check.latest} (${channelLabel})…\n`);
   const result = await step(`Installing muse-app@${channelLabel}`, () => updatePackage({ current, latest: check.latest, channel: channelLabel }), { quiet: Boolean(flags.json) });
   if (!flags.json) done(`Updated muse-app to v${result.latest ?? check.latest}`);
   if (wasRunning) {
-    await daemonRestart({}, { quiet: Boolean(flags.json), args: serveArgsFromFlags(flags) });
+    await daemonRestart(flags, { quiet: Boolean(flags.json) });
   } else if (!flags.json) {
     process.stdout.write("Start or restart the gateway to use the new version: muse-app serve --background\n");
   }
-  if (flags.json) process.stdout.write(JSON.stringify({ ...result, updated: true, restartScheduled: wasRunning }, null, 2) + "\n");
+  if (flags.json) process.stdout.write(JSON.stringify({ ...result, updated: true, restartScheduled: wasRunning, restartedDaemon: wasRunning, daemon }, null, 2) + "\n");
 }
 
 async function main() {

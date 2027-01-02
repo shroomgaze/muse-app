@@ -26,7 +26,7 @@ import {
 } from "./admin-auth.mjs";
 import { RequestLog } from "./request-log.mjs";
 import { inspectIntegrations, installIntegration, uninstallIntegration, updateIntegration, withIntegrationUpdates } from "./integrations.mjs";
-import { detectInstallMethod, getUpdateStatus, isDaemonProcess, scheduleDaemonRestart, updatePackage } from "./update.mjs";
+import { compareVersions, detectInstallMethod, getUpdateStatus, isDaemonProcess, readInstalledVersion, scheduleDaemonRestart, updatePackage, versionRestartStatus } from "./update.mjs";
 import { changelogEntries, releaseChangelogEntry } from "./changelog.mjs";
 import { ThreadCache } from "./core/threads.mjs";
 import { SessionManager } from "./core/session-manager.mjs";
@@ -243,7 +243,28 @@ export function startGateway(options = {}) {
   const updateStatusFor = options.getUpdateStatus ?? ((opts) => getUpdateStatus({ db: adminDb(), ...opts }));
   const detectUpdateInstall = options.detectInstallMethod ?? ((channel) => detectInstallMethod({ channel }));
   const applyUpdate = options.updatePackage ?? ((opts) => updatePackage(opts));
-  const restartAfterUpdate = options.scheduleDaemonRestart ?? (() => isDaemonProcess() && scheduleDaemonRestart({ host, port }));
+  const installedVersionFor = options.getInstalledVersion ?? (() => readInstalledVersion());
+  const daemonProcess = options.isDaemonProcess ?? (() => isDaemonProcess());
+  const restartAfterUpdate = options.scheduleDaemonRestart ?? (() => daemonProcess() && scheduleDaemonRestart({ host, port }));
+  // The registry check runs against the version on disk, not the version
+  // this process loaded: after an external `npm install -g`, the installed
+  // package may already be the registry latest, and what remains is a
+  // restart, not another install. `current` stays the running version.
+  const loadUpdateStatus = async ({ force = false } = {}) => {
+    const restart = versionRestartStatus({ runningVersion: VERSION, installedVersion: installedVersionFor() });
+    const status = await updateStatusFor({ force, current: restart.installedVersion ?? VERSION });
+    let updateAvailable = Boolean(status.updateAvailable);
+    if (status.latest && restart.installedVersion) {
+      try { updateAvailable = compareVersions(status.latest, restart.installedVersion) > 0; } catch { /* keep reported flag */ }
+    }
+    return {
+      ...status,
+      current: VERSION,
+      ...restart,
+      updateAvailable,
+      status: restart.restartRequired && !updateAvailable ? "restart-required" : status.status,
+    };
+  };
   const accounts = options.accounts ?? null;
   const getGateway = accounts ? () => accounts.getGateway() : options.getGateway;
   if (typeof getGateway !== "function") throw new Error("startGateway requires getGateway() or accounts");
@@ -483,7 +504,7 @@ export function startGateway(options = {}) {
         if (req.method === "GET" && adminPath === "/admin/update") {
           const local = !requestIsRemote(req, host);
           let status;
-          try { status = await updateStatusFor({ force: url.searchParams.get("refresh") === "1" }); }
+          try { status = await loadUpdateStatus({ force: url.searchParams.get("refresh") === "1" }); }
           catch (error) { return sendError(502, error?.message ?? "Could not check for updates.", { code: "update_check_failed" }); }
           let install = null;
           const channel = status.channel === "dev" ? "dev" : "latest";
@@ -501,23 +522,30 @@ export function startGateway(options = {}) {
               install = { method: "unknown", canSelfUpdate: false, command: fallbackCommand, reason: "Could not determine how muse-app was installed." };
             }
           }
-          return sendJson(200, { ok: true, ...status, local, install });
+          const daemon = Boolean(daemonProcess());
+          return sendJson(200, { ok: true, ...status, local, daemon, canRestart: Boolean(local && status.restartRequired && daemon), install });
         }
         if (req.method === "POST" && adminPath === "/admin/update") {
           if (requestIsRemote(req, host)) {
             return sendError(403, "Updates are available only from the local machine.", { code: "local_update_required" });
           }
           let status;
-          try { status = await updateStatusFor({ force: true }); }
+          try { status = await loadUpdateStatus({ force: true }); }
           catch (error) { return sendError(502, error?.message ?? "Could not check for updates.", { code: "update_check_failed" }); }
           if (status.disabled) return sendError(400, "Update checks are disabled on this server.", { code: "update_check_disabled" });
-          if (!status.latest) return sendError(502, status.error ?? "Could not determine the latest version.", { code: "update_check_failed" });
+          if (!status.latest && !status.restartRequired) return sendError(502, status.error ?? "Could not determine the latest version.", { code: "update_check_failed" });
           if (!status.updateAvailable) {
-            return sendJson(200, { ok: true, updated: false, upToDate: true, current: status.current, latest: status.latest });
+            return sendJson(200, {
+              ok: true, updated: false, upToDate: !status.restartRequired,
+              current: status.current, runningVersion: status.runningVersion,
+              installedVersion: status.installedVersion, latest: status.latest,
+              restartRequired: status.restartRequired,
+              canRestart: Boolean(status.restartRequired && daemonProcess()),
+            });
           }
           let result;
           try {
-            const applyOpts = { current: status.current, latest: status.latest };
+            const applyOpts = { current: status.installedVersion ?? status.current, latest: status.latest };
             if (status.channel) applyOpts.channel = status.channel;
             result = await applyUpdate(applyOpts);
           }
@@ -527,7 +555,13 @@ export function startGateway(options = {}) {
             return sendError(code === "update_unavailable" ? 409 : 500, error?.message ?? "Update failed.", { code });
           }
           if (!result?.updated) {
-            return sendJson(200, { ok: true, updated: false, upToDate: true, current: status.current, latest: status.latest });
+            return sendJson(200, {
+              ok: true, updated: false, upToDate: !status.restartRequired,
+              current: status.current, runningVersion: status.runningVersion,
+              installedVersion: status.installedVersion, latest: status.latest,
+              restartRequired: status.restartRequired,
+              canRestart: Boolean(status.restartRequired && daemonProcess()),
+            });
           }
           let restartScheduled = false;
           try { restartScheduled = Boolean(await restartAfterUpdate()); } catch { restartScheduled = false; }
@@ -538,6 +572,24 @@ export function startGateway(options = {}) {
             restartScheduled,
             restartRequired: !restartScheduled,
           });
+        }
+        if (req.method === "POST" && adminPath === "/admin/restart") {
+          if (requestIsRemote(req, host)) {
+            return sendError(403, "Restarting the gateway is available only from the local machine.", { code: "local_restart_required" });
+          }
+          const restart = versionRestartStatus({ runningVersion: VERSION, installedVersion: installedVersionFor() });
+          if (!restart.restartRequired) {
+            return sendJson(200, { ok: true, restartScheduled: false, ...restart });
+          }
+          if (!daemonProcess()) {
+            return sendError(409, "This gateway is not running as the background daemon. Restart the gateway process to use the installed version.", { code: "restart_unavailable" });
+          }
+          let restartScheduled = false;
+          try { restartScheduled = Boolean(await restartAfterUpdate()); } catch { restartScheduled = false; }
+          if (!restartScheduled) {
+            return sendError(500, "Could not schedule the gateway restart. Run muse-app restart on this machine.", { code: "restart_failed" });
+          }
+          return sendJson(200, { ok: true, restartScheduled: true, ...restart });
         }
         const installMatch = /^\/admin\/integrations\/([a-z]+)\/(install|uninstall|update)$/.exec(adminPath);
         if (req.method === "POST" && installMatch) {
@@ -605,6 +657,7 @@ export function startGateway(options = {}) {
           return sendJson(200, {
             ok: true,
             version: VERSION,
+            ...versionRestartStatus({ runningVersion: VERSION, installedVersion: installedVersionFor() }),
             uptimeMs: Date.now() - startedAt,
             authRequired: authRequiredNow(),
             bind: { host, port },
@@ -620,7 +673,8 @@ export function startGateway(options = {}) {
           const file = database.prepare("PRAGMA database_list").all().find((r) => r.name === "main")?.file ?? null;
           let dbBytes = null; try { dbBytes = file ? statSync(file).size : null; } catch {}
           return sendJson(200, {
-            version: VERSION, uptimeMs: Date.now() - startedAt, bind: { host, port }, authRequired: authRequiredNow(),
+            version: VERSION, ...versionRestartStatus({ runningVersion: VERSION, installedVersion: installedVersionFor() }),
+            uptimeMs: Date.now() - startedAt, bind: { host, port }, authRequired: authRequiredNow(),
             database: { file, bytes: dbBytes }, settings: getSettings(database), schema: SETTINGS_SCHEMA,
             counts: {
               accounts: listDbAccounts(database).length,

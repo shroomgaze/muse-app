@@ -176,6 +176,17 @@ docs/ROADMAP.md         design rules and phase history
   account/machine/usage payload. `MUSE_APP_NO_UPDATE_CHECK=1` disables
   passive checks. Connect must not trust an arbitrarily old cached channel
   version; it rechecks after the cache TTL.
+- **Running version can be stale after an external package update.**
+  `VERSION` is fixed at process start, so update/status code reads the
+  installed version fresh from `package.json` (`readInstalledVersion`) and
+  compares it with the running version; a mismatch is restart-required, not
+  an update to reinstall. Registry/channel checks use the installed version.
+  `POST /admin/restart` is local-only and daemon-only (foreground gateways
+  restart manually). The daemon meta file `serve.json` next to the pid file
+  holds only pid/host/port/version/startedAt — never API or admin keys — so
+  CLI status/update/restart can probe the running version and preserve
+  custom bind settings. No lifecycle script or filesystem watcher: detection
+  is explicit on status/dashboard/update checks.
 - **OpenCode plugin updates:** `opencode plugin add` no-ops when the
   plugin is already configured, and remove + re-add alone reuses the
   cached build while OpenCode's background service runs. The working

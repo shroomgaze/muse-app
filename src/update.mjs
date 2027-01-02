@@ -67,6 +67,30 @@ export function compareVersions(left, right) {
   return 0;
 }
 
+/**
+ * Version currently on disk, read fresh on every call. A running gateway
+ * keeps the VERSION it loaded at startup, so after an external
+ * `npm install -g` this is how it notices the package moved underneath it.
+ * Returns null when the manifest is missing or unreadable.
+ */
+export function readInstalledVersion({ packageRoot = PACKAGE_ROOT } = {}) {
+  try {
+    const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
+    const version = typeof manifest?.version === "string" ? manifest.version.trim().replace(/^v/, "") : "";
+    return parseVersion(version) ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Running vs installed version; a mismatch means a restart picks up the new code. */
+export function versionRestartStatus({ runningVersion = VERSION, installedVersion = readInstalledVersion() } = {}) {
+  const restartRequired = Boolean(
+    installedVersion && parseVersion(runningVersion) && compareVersions(installedVersion, runningVersion) !== 0,
+  );
+  return { runningVersion, installedVersion: installedVersion ?? null, restartRequired };
+}
+
 export function normalizeUpdateChannel(value, fallback = "latest") {
   if (value === undefined || value === null || String(value).trim() === "") return fallback;
   const raw = String(value).trim().toLowerCase();
