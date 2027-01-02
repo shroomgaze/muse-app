@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   assertOutputAvailable,
+  assertStdoutMediaOutput,
   buildMediaRequest,
   mediaMetadata,
   outputFormatWarning,
@@ -33,6 +34,15 @@ test("buildMediaRequest builds image generation and file-attach edit requests", 
   assert.equal(edited.references[0].mime_type, "image/png");
   assert.equal(edited.references[0].filename, "blue-cat.png");
   assert.equal(edited.references[0].data_base64, PNG_BYTES.toString("base64"));
+  const portrait = buildMediaRequest("image", { "aspect-ratio": "9:16", reference: [reference] }, "a vertical blue cat");
+  assert.equal(portrait.aspectRatio, "9:16");
+  assert.equal(portrait.size, undefined);
+  assert.equal(portrait.references.length, 1);
+  assert.throws(() => buildMediaRequest("image", { "aspect-ratio": "7:5" }, "x"), /Unsupported --aspect-ratio/);
+  assert.throws(
+    () => buildMediaRequest("image", { "aspect-ratio": "9:16", size: "576x1024" }, "x"),
+    /cannot be used together/,
+  );
 });
 
 test("buildMediaRequest builds video requests and rejects invalid references", (t) => {
@@ -43,6 +53,13 @@ test("buildMediaRequest builds video requests and rejects invalid references", (
   assert.equal(video.kind, "video");
   assert.equal(video.seconds, 5);
   assert.equal(video.references.length, 1);
+  const vertical = buildMediaRequest("video", { reference: [reference], "aspect-ratio": "9:16" }, "the cat waves");
+  assert.equal(vertical.aspectRatio, "9:16");
+  assert.equal(vertical.references.length, 1);
+  assert.throws(
+    () => buildMediaRequest("video", { image: [reference], reference: [reference] }, "x"),
+    /at most one reference/,
+  );
   assert.throws(() => buildMediaRequest("image", { seconds: "5" }, "x"), /only supported/);
   assert.throws(() => buildMediaRequest("video", { format: "png" }, "x"), /only supported/);
   assert.throws(() => buildMediaRequest("video", { image: [reference, reference] }, "x"), /at most one reference/);
@@ -68,8 +85,19 @@ test("buildMediaRequest builds audio speech requests and rejects image-only opti
   assert.equal(audio.outputFormat, "wav");
   assert.equal(buildMediaRequest("audio", { format: "flac" }, "Hello").outputFormat, "flac");
   assert.throws(() => buildMediaRequest("audio", { image: [reference] }, "x"), /not supported/);
+  assert.throws(() => buildMediaRequest("audio", { reference: [reference] }, "x"), /not supported/);
+  assert.throws(() => buildMediaRequest("audio", { "aspect-ratio": "16:9" }, "x"), /only supported/);
   assert.throws(() => buildMediaRequest("audio", { size: "1024x1024" }, "x"), /only supported/);
   assert.throws(() => buildMediaRequest("image", { voice: "alloy" }, "x"), /only supported/);
+});
+
+test("assertStdoutMediaOutput guards raw stdout output", () => {
+  assert.equal(assertStdoutMediaOutput("cat.png"), false);
+  assert.equal(assertStdoutMediaOutput("-"), true);
+  assert.equal(assertOutputAvailable("-"), undefined);
+  assert.throws(() => assertStdoutMediaOutput("-", { json: true }), /cannot be combined with --json/);
+  assert.throws(() => assertStdoutMediaOutput("-", { force: true }), /--force cannot be combined/);
+  assert.throws(() => assertStdoutMediaOutput("-", { isTTY: true }), /refusing to write binary to a terminal/);
 });
 
 test("outputFormatWarning flags a returned format that differs from the output name", () => {

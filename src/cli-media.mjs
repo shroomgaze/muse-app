@@ -37,13 +37,32 @@ function loadReferences(paths) {
   });
 }
 
+export const MEDIA_ASPECT_RATIOS = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "4:5", "5:4", "21:9"];
+
+function parseAspectRatio(kind, flags) {
+  const value = flags["aspect-ratio"] ?? flags.aspectRatio;
+  if (value === undefined) return undefined;
+  if (kind !== "image" && kind !== "video") {
+    throw new Error("--aspect-ratio is only supported by muse-app image and muse-app video");
+  }
+  const normalized = String(value).trim();
+  if (!MEDIA_ASPECT_RATIOS.includes(normalized)) {
+    throw new Error(`Unsupported --aspect-ratio "${value}". Supported: ${MEDIA_ASPECT_RATIOS.join(", ")}`);
+  }
+  if (flags.size !== undefined) {
+    throw new Error("--aspect-ratio and --size cannot be used together; pass one or the other");
+  }
+  return normalized;
+}
+
 /**
  * Build the same validated request shape the gateway media routes use.
  * Local reference files are attached by value; no Muse workspace media ID
  * or gateway server is involved, so edits chain from the previous output.
  */
 export function buildMediaRequest(kind, flags, prompt) {
-  const referencePaths = flags.image ?? [];
+  const referencePaths = [...(flags.image ?? []), ...(flags.reference ?? [])];
+  const aspectRatio = parseAspectRatio(kind, flags);
   if (kind === "image") {
     if (flags.seconds !== undefined) throw new Error("--seconds is only supported by muse-app video");
     if (flags.voice !== undefined || flags.instructions !== undefined || flags.speed !== undefined) {
@@ -58,7 +77,7 @@ export function buildMediaRequest(kind, flags, prompt) {
       size: flags.size,
       output_format: flags.format ?? flags["output-format"],
     });
-    return { ...request, references: loadReferences(referencePaths) };
+    return { ...request, aspectRatio, references: loadReferences(referencePaths) };
   }
   if (kind === "video") {
     if (flags.format !== undefined || flags["output-format"] !== undefined) {
@@ -71,7 +90,7 @@ export function buildMediaRequest(kind, flags, prompt) {
     const request = parseVideoRequest({
       body: { prompt, model: flags.model, size: flags.size, seconds: flags.seconds },
     });
-    return { ...request, references: loadReferences(referencePaths) };
+    return { ...request, aspectRatio, references: loadReferences(referencePaths) };
   }
   if (kind === "audio") {
     if (flags.size !== undefined) throw new Error("--size is only supported by muse-app image and muse-app video");
@@ -91,8 +110,17 @@ export function buildMediaRequest(kind, flags, prompt) {
   throw new Error(`Unsupported media kind ${JSON.stringify(kind)}`);
 }
 
+/** `-o -` pipes raw media bytes to stdout; guard the combinations that would corrupt or misdirect them. */
+export function assertStdoutMediaOutput(output, { json = false, force = false, isTTY = false } = {}) {
+  if (output !== "-") return false;
+  if (json) throw new Error("-o - writes raw media bytes to stdout and cannot be combined with --json");
+  if (force) throw new Error("--force cannot be combined with -o - (stdout)");
+  if (isTTY) throw new Error("-o - writes raw media bytes; refusing to write binary to a terminal. Redirect stdout or pass -o <path>.");
+  return true;
+}
+
 export function assertOutputAvailable(output, force = false) {
-  if (!output || force) return;
+  if (!output || output === "-" || force) return;
   const target = resolve(String(output));
   if (existsSync(target)) {
     throw new Error(`${target} already exists; pass --force to overwrite it`);

@@ -223,6 +223,11 @@ test("buildMediaPrompt includes format, size, duration, reference and cleanup to
   assert.match(video, /about 4 seconds/);
   assert.match(video, /1280x720/);
   assert.match(video, /media-generation-vid-/);
+  const portrait = buildMediaPrompt({ kind: "image", prompt: "a vertical mountain", token: "port", aspectRatio: "9:16", references: 0 });
+  assert.match(portrait, /Aspect ratio: 9:16/);
+  assert.doesNotMatch(portrait, /Target size/);
+  const vertical = buildMediaPrompt({ kind: "video", prompt: "a bouncing ball", token: "vert", aspectRatio: "9:16", references: 1 });
+  assert.match(vertical, /Aspect ratio: 9:16/);
   const audio = buildMediaPrompt({
     kind: "audio",
     prompt: "Hello from Muse",

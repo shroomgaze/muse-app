@@ -155,6 +155,7 @@ export function createEngine(options = {}) {
         prompt: request.prompt,
         references: request.references ?? [],
         size: request.size,
+        aspectRatio: request.aspectRatio,
         seconds: request.seconds,
         outputFormat: request.outputFormat,
         voice: request.voice,

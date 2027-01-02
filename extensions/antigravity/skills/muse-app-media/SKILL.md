@@ -22,7 +22,7 @@ muse-app audio "Hello from Muse" -o ./hello.mp3 --voice alloy
 
 ## Editing and chaining
 
-The previous output file is the state. Attach it with `-i`; do not bind to a Muse workspace media ID, which may already be cleaned up.
+The previous output file is the state. Attach it with `-i` (or `-r`/`--reference`); do not bind to a Muse workspace media ID, which may already be cleaned up.
 
 ```bash
 muse-app image "add a red hat to this blue cat, keep the same cat, pose, background, and style" -i ./blue-cat.png -o ./blue-cat-hat.png
@@ -30,7 +30,7 @@ muse-app image "make the hat striped" -i ./blue-cat-hat.png -o ./blue-cat-stripe
 muse-app video "the blue cat waves" -i ./blue-cat-hat.png -o ./blue-cat-hat.mp4 --seconds 5
 ```
 
-- Keep the returned output path from every generation and pass that file with `-i` for the next edit.
+- Keep the returned output path from every generation and pass that file with `-i`/`-r` for the next edit.
 - Write each edit to a new versioned filename instead of overwriting the source; pass `--force` only when overwriting is intended.
 - State explicitly what must remain unchanged: identity, pose, composition, background, and style.
 - Image edits accept up to 8 reference images; video accepts at most 1. References must be local raster image files.
@@ -38,8 +38,8 @@ muse-app video "the blue cat waves" -i ./blue-cat-hat.png -o ./blue-cat-hat.mp4 
 
 ## Options and failure handling
 
-- `-o, --output <path>` sets the output file; without it, the generated filename is used in the current directory. Existing files are not overwritten unless `--force` is passed.
-- `--size <WxH>` is a size hint for image or video; `--format png|jpeg|webp` is an image output hint; `--seconds <1-30>` is a video duration hint. For audio, `--format mp3|opus|aac|flac|wav|pcm|ogg|m4a`, `--voice <voice>`, `--instructions <text>`, and `--speed <0.25-4>` are hints; without `--format`, a known audio output extension selects the format. Muse chooses the actual dimensions, duration, voice, and container.
+- `-o, --output <path>` sets the output file; without it, the generated filename is used in the current directory. Existing files are not overwritten unless `--force` is passed. `-o -` pipes raw media bytes to stdout instead (not with `--json`, `--force`, or a terminal); prefer a file path when the artifact must be kept or chained into an edit.
+- `-a, --aspect-ratio <r>` is an aspect-ratio hint for image or video (`1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `4:5`, `5:4`, `21:9`); do not combine it with `--size`. `--size <WxH>` is a size hint for image or video; `--format png|jpeg|webp` is an image output hint; `--seconds <1-30>` is a video duration hint. For audio, `--format mp3|opus|aac|flac|wav|pcm|ogg|m4a`, `--voice <voice>`, `--instructions <text>`, and `--speed <0.25-4>` are hints; without `--format`, a known audio output extension selects the format. Muse chooses the actual dimensions, duration, voice, and container.
 - `--json` prints metadata only (path, MIME type, bytes, dimensions, duration when known), never binary data.
 - Generation can take tens of seconds, longer for video and audio. Wait for the command to finish; do not retry blindly, because each attempt consumes time and quota.
 - After generation, verify the output file exists and is non-empty before presenting it.

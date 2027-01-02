@@ -12,7 +12,7 @@ import { readBrowserCookie } from "../src/browser-cookies.mjs";
 import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } from "../src/core/attachments.mjs";
 import { coreEnvOptions, DATA_DIR, DEFAULT_MODEL, MODEL_NAME, shouldDeleteThreads, VERSION } from "../src/config.mjs";
 import { completeChat } from "../src/core/complete-chat.mjs";
-import { assertOutputAvailable, buildMediaRequest, mediaMetadata, outputFormatWarning, writeMediaAsset } from "../src/cli-media.mjs";
+import { assertOutputAvailable, assertStdoutMediaOutput, buildMediaRequest, mediaMetadata, outputFormatWarning, writeMediaAsset } from "../src/cli-media.mjs";
 import { createEngine } from "../src/engine.mjs";
 import { migrateLegacyState } from "../src/migrate.mjs";
 import { serveMcp } from "../src/mcp.mjs";
@@ -72,9 +72,12 @@ ask options:
   -h, --help              Show this help
 
 image/video/audio options:
-  -o, --output <path>     Output file (default: generated filename in cwd)
+  -o, --output <path>     Output file (default: generated filename in cwd;
+                          use -o - to pipe raw media bytes to stdout)
   -i, --image <path>      Reference image to attach (image: up to 8, repeatable;
-                          video: at most 1). Edit by passing a previous output.
+  -r, --reference <path>  video: at most 1). Edit by passing a previous output.
+  -a, --aspect-ratio <r>  Aspect ratio hint (image/video): 1:1, 16:9, 9:16,
+                          4:3, 3:4, 3:2, 2:3, 4:5, 5:4, 21:9 (not with --size)
   --size <WxH>            Requested size hint, e.g. 1024x1024 or 1280x720
   --format <format>       Output hint: png/jpeg/webp (image) or
                           mp3/opus/aac/flac/wav/pcm/ogg/m4a (audio)
@@ -119,6 +122,8 @@ function parseArgs(argv) {
     "-o": "output", "--output": "output",
     "-f": "file", "--file": "file",
     "-i": "image", "--image": "image",
+    "-r": "reference", "--reference": "reference",
+    "-a": "aspect-ratio", "--aspect-ratio": "aspect-ratio",
     "--max-turns": "max-rounds",
     "-h": "help", "--help": "help",
   };
@@ -144,7 +149,7 @@ function parseArgs(argv) {
         if (i + 1 >= argv.length) throw new Error(`Missing value for ${arg}`);
         value = argv[++i];
       }
-      if (name === "file" || name === "image") {
+      if (name === "file" || name === "image" || name === "reference") {
         flags[name] = flags[name] ? [...flags[name], value] : [value];
       } else {
         flags[name] = value;
@@ -485,6 +490,11 @@ async function cmdMedia(kind, flags, positional) {
     throw new Error("--timeout must be a positive number of seconds");
   }
   const request = buildMediaRequest(kind, flags, prompt);
+  const toStdout = assertStdoutMediaOutput(flags.output, {
+    json: !!flags.json,
+    force: !!flags.force,
+    isTTY: !!process.stdout.isTTY,
+  });
   assertOutputAvailable(flags.output, !!flags.force);
 
   const controller = new AbortController();
@@ -501,11 +511,15 @@ async function cmdMedia(kind, flags, positional) {
     const result = await engine.generateMedia(request, { signal: controller.signal, timeoutMs });
     const asset = result.assets.find((item) => item.kind === kind) ?? result.assets[0];
     if (!asset) throw new Error(`Muse did not return a generated ${kind}.`);
-    const path = writeMediaAsset(asset, flags.output, { force: !!flags.force });
-    const formatWarning = outputFormatWarning(flags.output, asset);
-    if (formatWarning) process.stderr.write(`${formatWarning}\n`);
-    if (flags.json) process.stdout.write(JSON.stringify(mediaMetadata(kind, asset, path), null, 2) + "\n");
-    else process.stdout.write(`${path}\n`);
+    if (toStdout) {
+      process.stdout.write(asset.data);
+    } else {
+      const path = writeMediaAsset(asset, flags.output, { force: !!flags.force });
+      const formatWarning = outputFormatWarning(flags.output, asset);
+      if (formatWarning) process.stderr.write(`${formatWarning}\n`);
+      if (flags.json) process.stdout.write(JSON.stringify(mediaMetadata(kind, asset, path), null, 2) + "\n");
+      else process.stdout.write(`${path}\n`);
+    }
   } finally {
     process.removeListener("SIGINT", onSigint);
     await engine.dispose();

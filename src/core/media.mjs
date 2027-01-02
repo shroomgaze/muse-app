@@ -243,7 +243,7 @@ function audioFormat(outputFormat) {
 }
 
 /** Build the instruction sent to Muse for a media generation chat. */
-export function buildMediaPrompt({ kind, prompt, token, references = 0, size, seconds, outputFormat, voice, instructions, speed } = {}) {
+export function buildMediaPrompt({ kind, prompt, token, references = 0, size, aspectRatio, seconds, outputFormat, voice, instructions, speed } = {}) {
   const text = String(prompt ?? "").trim();
   const lines = [];
   if (kind === "audio") {
@@ -264,7 +264,8 @@ export function buildMediaPrompt({ kind, prompt, token, references = 0, size, se
     lines.push(references > 0 ? "Create a video using the attached reference image(s) for this request:" : "Create a video for this request:", text, "");
     lines.push("Requirements:");
     if (seconds !== undefined && seconds !== null) lines.push(`- Duration: about ${seconds} seconds.`);
-    if (size) lines.push(`- Target size / aspect ratio: ${size}.`);
+    if (aspectRatio) lines.push(`- Aspect ratio: ${aspectRatio}.`);
+    else if (size) lines.push(`- Target size / aspect ratio: ${size}.`);
     if (references > 0) lines.push("- Use the attached reference image(s) as the visual reference.");
     lines.push("- Use your video generation tool to create a real video file, not HTML, code, or a document.");
     lines.push("- Finish the generation in this same turn and reply only after the file is saved. Do not reply that it is generating or that you will send it later.");
@@ -275,7 +276,8 @@ export function buildMediaPrompt({ kind, prompt, token, references = 0, size, se
     ? "Edit the attached reference image(s) according to this request:"
     : "Generate an image for this request:", text, "");
   lines.push("Requirements:");
-  if (size) lines.push(`- Target size / aspect ratio: ${size}.`);
+  if (aspectRatio) lines.push(`- Aspect ratio: ${aspectRatio}.`);
+  else if (size) lines.push(`- Target size / aspect ratio: ${size}.`);
   const format = mediaFormat(outputFormat);
   if (format) lines.push(`- Save the finished image as ${format.label} (.${format.ext}).`);
   if (references > 0) lines.push("- Preserve the attached reference image(s) unless the request asks to change them.");
@@ -335,14 +337,14 @@ async function downloadWorkspaceFile(gateway, path, { signal, maxBytes, timeoutM
 /**
  * Run one ephemeral Muse media-generation chat and download the result.
  * options: gateway, kind ("image"|"video"|"audio"), prompt, references?,
- * size?, seconds?, outputFormat?, voice?, instructions?, speed?,
+ * size?, aspectRatio?, seconds?, outputFormat?, voice?, instructions?, speed?,
  * inlineFileMaxBytes?, timeoutMs?,
  * pollMs?, graceMs?, maxBytes?, signal?, onSession?, log?.
  * Returns { assets: [{kind,path,mimeType,filename,label,data,...}], text, sessionId }.
  */
 export async function generateMedia(options = {}) {
   const {
-    gateway, kind, prompt, references = [], size, seconds, outputFormat, voice, instructions, speed,
+    gateway, kind, prompt, references = [], size, aspectRatio, seconds, outputFormat, voice, instructions, speed,
     inlineFileMaxBytes = 9 * 1024 * 1024,
     timeoutMs = DEFAULT_MEDIA_TIMEOUT_MS,
     pollMs = DEFAULT_MEDIA_POLL_MS,
@@ -365,7 +367,7 @@ export async function generateMedia(options = {}) {
   let generatedPaths = [];
   try {
     onSession?.(sessionId, { accountId: gateway.accountId ?? null });
-    const items = [{ type: "text", text: buildMediaPrompt({ kind, prompt, token, references: refs.length, size, seconds, outputFormat, voice, instructions, speed }) }];
+    const items = [{ type: "text", text: buildMediaPrompt({ kind, prompt, token, references: refs.length, size, aspectRatio, seconds, outputFormat, voice, instructions, speed }) }];
     for (const reference of refs) {
       const data = Buffer.from(reference.data_base64, "base64");
       if (!data.length) throw new MuseReplyError("Reference image is empty.", { status: 400, code: "invalid_image" });
