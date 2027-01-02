@@ -263,6 +263,13 @@ test("overflow settings schema exposes validated defaults", () => {
   assert.equal(SETTINGS_SCHEMA.overflowThresholdChars.default, 900_000);
   assert.equal(SETTINGS_SCHEMA.overflowKeepRecentChars.default, 120_000);
   assert.equal(SETTINGS_SCHEMA.overflowThresholdChars.min, 0);
+  assert.equal(SETTINGS_SCHEMA.modelContextWindow.default, 256_000);
+  assert.equal(SETTINGS_SCHEMA.modelContextWindow.max, 1_048_576);
+  assert.deepEqual(
+    validateSettingsPatch({ modelContextWindow: 1_048_576 }),
+    { modelContextWindow: 1_048_576 },
+  );
+  assert.throws(() => validateSettingsPatch({ modelContextWindow: 1_048_577 }), /between 8192/);
   assert.deepEqual(
     validateSettingsPatch({ maxPromptChars: 700_000, overflowThresholdChars: 0, overflowKeepRecentChars: 50_000 }),
     { maxPromptChars: 700_000, overflowThresholdChars: 0, overflowKeepRecentChars: 50_000 },
