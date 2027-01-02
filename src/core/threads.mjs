@@ -167,7 +167,12 @@ export class ThreadCache {
     const evicted = evictedEntries.map((e) => e.sessionId);
     const prefixHash = keyFor(messages, headerKey);
     for (const [id, entry] of this.entries) {
-      const samePrefix = entry.headerKey === headerKey && entry.messagesCount === messages.length && entry.prefixHash === prefixHash;
+      // Prefix dedupe only replaces an unpinned entry with an unpinned one:
+      // identical prompts in different named sessions (or a named session
+      // vs an unnamed call) are separate conversations and must not evict
+      // each other's side chat.
+      const samePrefix = !sessionKey && !entry.sessionKey && !entry.sessionKeyHash
+        && entry.headerKey === headerKey && entry.messagesCount === messages.length && entry.prefixHash === prefixHash;
       const sameSession = sessionKey && (entry.sessionKey === sessionKey || entry.sessionKeyHash === digest(sessionKey));
       if (id === sessionId || samePrefix || sameSession) {
         this.entries.delete(id);

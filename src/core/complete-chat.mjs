@@ -147,11 +147,14 @@ export async function completeChat(options) {
     ...promptOptions,
   });
   let staleOverflowEntry = null;
-  // Explicit client session affinity (x-session-id / metadata.session_id),
   // Session affinity: pin the main tool conversation to one Muse side chat.
   // No-tool auxiliary calls never pin, so titles/memory/evaluation cannot
   // pollute or collide with the main agent loop even if they share the id.
-  const sessionKey = tools.length && typeof options.sessionKey === "string" && options.sessionKey ? options.sessionKey : null;
+  // pinWithoutTools is the explicit opt-in for named no-tool conversations
+  // (MCP ask_muse with a session name), where each call carries only the
+  // next prompt and continuity lives in the pinned side chat itself.
+  const pinWithoutTools = Boolean(options.pinWithoutTools && !tools.length);
+  const sessionKey = (tools.length || pinWithoutTools) && typeof options.sessionKey === "string" && options.sessionKey ? options.sessionKey : null;
   // Per-turn cache diagnostic, returned as cacheOutcome and reported via
   // onCacheOutcome: why this turn reused, rotated, or replayed into a
   // fresh side chat. Silent misses made per-step chat spawning look like
@@ -163,9 +166,25 @@ export async function completeChat(options) {
     pendingEvictions = found.evicted;
     pendingEvictedEntries = found.evictedEntries ?? [];
     cacheOutcome = cacheHit ? "prefix-hit" : `miss:${found.missReason ?? "prefix-mismatch"}`;
-    if (!cacheHit && sessionKey) {
+    // Session isolation for no-tool calls: a named session must never
+    // inherit a side chat by prefix inference (another named session or an
+    // unnamed one-shot with an identical prompt), and an unnamed call must
+    // never reuse a named session's chat. The pin lookup below is the only
+    // way into a named session; a restored entry matches there by hash.
+    if (!tools.length && cacheHit && cacheHit.sessionKey !== sessionKey
+      && (pinWithoutTools || cacheHit.sessionKey || cacheHit.sessionKeyHash)) {
+      cacheHit = null;
+      cacheOutcome = "miss:session-isolation";
+    }
+    // An explicit named no-tool session wins over prefix inference: its
+    // callers send only the next prompt, so there is no history prefix
+    // to match and continuity is the pinned side chat itself.
+    if (sessionKey && (pinWithoutTools ? true : !cacheHit)) {
       const pinned = options.threadCache.findBySessionKey(sessionKey);
-      if (pinned && options.threadCache.tailMatches?.(pinned, rawMessages)) {
+      if (pinned && pinWithoutTools) {
+        cacheHit = { ...pinned, pinnedDelta: true };
+        cacheOutcome = "pinned-delta";
+      } else if (pinned && options.threadCache.tailMatches?.(pinned, rawMessages)) {
         // Head mutated (re-injected context) but the tail is intact and the
         // request only appended: reuse the pinned chat with a delta.
         cacheHit = { ...pinned, pinnedDelta: true };
@@ -221,8 +240,17 @@ export async function completeChat(options) {
   // successful turn, so a failed rotation loses nothing.
   const rotating = Boolean(cacheHit?.resync);
   if (rotating) cacheHit = null;
-  const deltaMessages = !fullPrompt.overflowed && cacheHit && !cacheHit.resync && rawMessages.length > cacheHit.messagesCount
-    ? rawMessages.slice(cacheHit.messagesCount)
+  // A pinned no-tool continuation sends only the next prompt. System and
+  // developer messages are set on the first turn of the pinned chat and
+  // stripped from continuations, so resending them every call neither
+  // duplicates nor silently accumulates instructions; changing them means
+  // starting a new session name (or waiting for the pin to expire, which
+  // resends the full prompt including system).
+  const pinnedDeltaMessages = pinWithoutTools
+    ? rawMessages.filter((message) => message?.role !== "system" && message?.role !== "developer")
+    : rawMessages;
+  const deltaMessages = !fullPrompt.overflowed && cacheHit && !cacheHit.resync && (pinWithoutTools || rawMessages.length > cacheHit.messagesCount)
+    ? (pinWithoutTools ? (pinnedDeltaMessages.length ? pinnedDeltaMessages : rawMessages) : rawMessages.slice(cacheHit.messagesCount))
     : null;
   const promptData = deltaMessages
     ? buildPrompt({ messages: deltaMessages, tools, toolChoice, responseFormat: effectiveFormat, parallel, update: true, ...promptOptions })
@@ -456,7 +484,7 @@ export async function completeChat(options) {
   // as the reply lands. oneshotTtlMs=0 extends that to every
   // no-tool call. A prefix-cache hit is a real continuation, never ephemeral.
   const oneshotTtlMs = options.oneshotTtlMs ?? 60_000;
-  const ephemeral = !tools.length && !cacheHit && (oneshotTtlMs <= 0 || Boolean(effectiveFormat));
+  const ephemeral = !tools.length && !pinWithoutTools && !cacheHit && (oneshotTtlMs <= 0 || Boolean(effectiveFormat));
   if (options.threadCache && staleOverflowEntry) {
     options.threadCache.remove?.(staleOverflowEntry.sessionId);
     pendingEvictions = [...pendingEvictions, staleOverflowEntry.sessionId];
@@ -469,10 +497,12 @@ export async function completeChat(options) {
       headerKey,
       baselineSeq: replySeq,
       // Tool conversations are the client's main agent loop and stay cached
-      // for the full TTL. No-tool calls are usually one-shot auxiliaries
-      // (title generation, memory extraction, evaluation), so their side
-      // chats expire quickly instead of lingering in the Muse chat list.
-      ttlMs: tools.length ? undefined : oneshotTtlMs,
+      // for the full TTL, as do explicitly pinned no-tool sessions whose
+      // continuity lives in the side chat. Other no-tool calls are usually
+      // one-shot auxiliaries (title generation, memory extraction,
+      // evaluation), so their side chats expire quickly instead of
+      // lingering in the Muse chat list.
+      ttlMs: tools.length || pinWithoutTools ? undefined : oneshotTtlMs,
       sessionKey: sessionKey ?? undefined,
       accountId: gateway.accountId ?? null,
     });

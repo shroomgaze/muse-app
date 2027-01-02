@@ -12,7 +12,9 @@ Tools:
 
 - `ask_muse` — heavy reasoning, reviews, second opinions. Omit
   `session` for one-shot questions (side chat deleted afterwards);
-  pass the same `session` to continue a conversation.
+  pass the same `session` to continue a conversation while its pin stays
+  cached (thread TTL, 10 minutes by default; expiry or eviction starts
+  fresh, and `system` applies from the session's first call).
 - `muse_quota` — weekly usage, reset time, extra tokens.
 
 Plus a bundled `muse-worker` subagent for delegating reviews and a `muse-app-media` skill that routes image/video generation and edits to the `muse-app image` / `muse-app video` CLI commands, chaining edits through the previous output file.

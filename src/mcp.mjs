@@ -12,7 +12,7 @@ import { createEngine } from "./engine.mjs";
 const TOOLS = [
   {
     name: "ask_muse",
-    description: "Ask your Muse personal agent. Use for heavy reasoning, long-context review, research, or a second opinion. Pass the same session value to continue one conversation; omit it for a one-shot question whose side chat is deleted afterwards.",
+    description: "Ask your Muse personal agent. Use for heavy reasoning, long-context review, research, or a second opinion. Pass the same session value to continue one conversation while its pinned side chat is cached (thread TTL, 10 minutes by default; expiry or eviction starts a fresh conversation, and system instructions apply from the first call of a session); omit it for a one-shot question whose side chat is deleted afterwards.",
     inputSchema: {
       type: "object",
       properties: {
@@ -55,7 +55,7 @@ export function createMcpHandler(options = {}) {
       messages.push({ role: "user", content: prompt });
       const result = await getEngine().complete(
         { model: DEFAULT_MODEL, messages },
-        { sessionKey: args.session ? `mcp:${args.session}` : null, clientSessionId: args.session ? String(args.session) : null },
+        { sessionKey: args.session ? `mcp:${args.session}` : null, pinWithoutTools: Boolean(args.session), clientSessionId: args.session ? String(args.session) : null },
       );
       return result.text ?? "";
     }

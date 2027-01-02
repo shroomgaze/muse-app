@@ -46,7 +46,15 @@ The defining constraint: chats must not accumulate on Muse web.
   clients. When the client context changes under a pin (compaction,
   edits, restart), the pin rotates to a fresh side chat carrying the
   full current context, and the old chat is deleted after the turn
-  succeeds, so stale pre-compaction turns cannot leak back in.
+  succeeds, so stale pre-compaction turns cannot leak back in. Named MCP
+  `ask_muse` sessions explicitly opt into the same pinning without tools:
+  each call sends only its next prompt into the pinned side chat while the
+  pin stays cached (thread TTL, 10 minutes by default; expiry, eviction, or
+  an account change starts fresh with only that prompt, and system
+  instructions apply from the session's first call), while an unnamed call
+  remains one-shot. Named sessions are isolated: prefix inference never
+  reuses another session's (or an unnamed call's) side chat, and identical
+  prompts in different sessions do not evict each other.
 - Every created side chat is recorded in the persistent session
   ledger (`DbSessionLedger`, `src/db-ledger.mjs`, in SQLite) before
   first use and deleted

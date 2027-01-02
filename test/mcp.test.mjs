@@ -25,6 +25,14 @@ test("MCP handler initializes, lists tools, and answers ask_muse", async () => {
   assert.equal(ask.result.content[0].text, "blue");
   assert.equal(ask.result.isError, false);
   assert.equal(calls[0].options.sessionKey, "mcp:review");
+  assert.equal(calls[0].options.pinWithoutTools, true, "a named ask_muse session pins its no-tool conversation");
+  const anon = await handler.handle({
+    jsonrpc: "2.0", id: 7, method: "tools/call",
+    params: { name: "ask_muse", arguments: { prompt: "one-shot?" } },
+  });
+  assert.equal(anon.result.isError, false);
+  assert.equal(calls[1].options.sessionKey, null, "unnamed ask_muse stays unpinned");
+  assert.equal(calls[1].options.pinWithoutTools, false);
   const quota = await handler.handle({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "muse_quota", arguments: {} } });
   assert.equal(quota.result.content[0].text, "used 10%");
   const bad = await handler.handle({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "ask_muse", arguments: {} } });

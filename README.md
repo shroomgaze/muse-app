@@ -179,11 +179,17 @@ context:
   the Muse chat list.
 - **Session pinning.** Clients that send an explicit session id
   (`x-session-id` or `x-conversation-id` header, or `metadata.session_id` /
-  `session_id` in the body) pin their tool conversation to one side chat,
+  `session_id` in the body) pin their tool conversation to one side chat.
   After history compaction, edits, or a restart, the pin rotates to a
   fresh side chat with the full current context, and the old chat is
   deleted once the turn succeeds, so pre-compaction turns cannot leak
-  back in.
+  back in. MCP `ask_muse` calls that pass the same `session` name likewise
+  continue one pinned side chat, sending only the next prompt, while that
+  pin stays cached (thread TTL, 10 minutes by default; expiry, eviction, or
+  an account change starts a fresh conversation with only the next prompt,
+  and `system` instructions apply from the first call of a session, so use
+  a new session name to change them). Omitting `session` keeps the call
+  one-shot.
 
 Enable `keepThreads` in Settings only for debugging; it opts out of deletion.
 

@@ -63,7 +63,7 @@ function defaultGatewaySource(log, options = {}) {
 /**
  * options: getGateway? (injectable, tests), dataDir?, log?
  * Returns { complete, generateMedia, dispose, sessions }.
- * complete(request, { sessionKey, signal, onTextDelta, onStatus })
+ * complete(request, { sessionKey, pinWithoutTools, signal, onTextDelta, onStatus })
  * request is OpenAI-shaped: { model, messages, tools, tool_choice,
  * parallel_tool_calls, response_format }.
  */
@@ -103,7 +103,7 @@ export function createEngine(options = {}) {
   };
   sessions.start(resolveForSweep);
 
-  async function complete(request, { sessionKey = null, clientName = options.clientName ?? "Muse App", clientSessionId = null, signal, onTextDelta, onStatus } = {}) {
+  async function complete(request, { sessionKey = null, pinWithoutTools = false, clientName = options.clientName ?? "Muse App", clientSessionId = null, signal, onTextDelta, onStatus } = {}) {
     let gateway = null;
     const resolveGateway = async (cacheHit) => {
       if (cacheHit?.accountId && source.getGatewayForAccount) {
@@ -113,7 +113,7 @@ export function createEngine(options = {}) {
       gateway = await getGateway();
       return gateway;
     };
-    const pinned = Array.isArray(request.tools) && request.tools.length ? sessionKey : null;
+    const pinned = ((Array.isArray(request.tools) && request.tools.length) || pinWithoutTools) ? sessionKey : null;
     let result;
     try {
       result = await sessions.runPinned(pinned, () => completeChat({
@@ -126,6 +126,7 @@ export function createEngine(options = {}) {
         onSession: (id, meta) => sessions.onSession(id, meta),
         signal,
         sessionKey,
+        pinWithoutTools,
       }));
     } catch (e) {
       if (gateway?.accountId) source.reportFailure?.(gateway.accountId, e);

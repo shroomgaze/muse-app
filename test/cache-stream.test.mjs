@@ -208,6 +208,92 @@ test("structured no-tool auxiliaries are ephemeral and never cached", async () =
   assert.equal(cache.size, 0);
 });
 
+test("named no-tool sessions pin to one side chat and send only the next prompt", async () => {
+  let now = 1_000_000;
+  const cache = new ThreadCache({ ttlMs: 600_000, now: () => now });
+  const gw = new FakeGateway(["blue", "favorite color"]);
+  const options = {
+    gateway: gw,
+    threadCache: cache,
+    oneshotTtlMs: 60_000,
+    sessionKey: "mcp:review",
+    pinWithoutTools: true,
+  };
+  const first = await completeChat({ ...options, request: { messages: [{ role: "user", content: "favorite color?" }] } });
+  assert.equal(first.ephemeral, false);
+  assert.equal(cache.size, 1);
+  const second = await completeChat({ ...options, request: { messages: [{ role: "user", content: "what did I ask?" }] } });
+  assert.equal(second.cached, true);
+  assert.equal(second.cacheOutcome, "pinned-delta");
+  assert.equal(second.sessionId, first.sessionId);
+  assert.equal(gw.sent[1].sessionId, first.sessionId);
+  assert.match(gw.sent[1].text, /\[CONVERSATION UPDATE\]/);
+  assert.match(gw.sent[1].text, /\[USER\]\nwhat did I ask\?/);
+  assert.ok(!gw.sent[1].text.includes("[USER]\nfavorite color?"), "the previous prompt is not resent");
+  now += 61_000;
+  assert.deepEqual(cache.prune(), [], "named sessions use the full cache TTL, not the one-shot TTL");
+});
+
+test("named no-tool sessions never inherit another session's side chat by prefix", async () => {
+  const cache = new ThreadCache({ ttlMs: 600_000 });
+  const gw = new FakeGateway(["a-one", "b-one", "anon", "a-two"]);
+  const base = { gateway: gw, threadCache: cache, oneshotTtlMs: 60_000, pinWithoutTools: true };
+  const prompt = { messages: [{ role: "user", content: "same first prompt" }] };
+  const aFirst = await completeChat({ ...base, sessionKey: "mcp:a", request: prompt });
+  const bFirst = await completeChat({ ...base, sessionKey: "mcp:b", request: prompt });
+  assert.notEqual(bFirst.sessionId, aFirst.sessionId, "session b starts its own side chat, not a's");
+  assert.equal(bFirst.cached, false);
+  const anon = await completeChat({
+    gateway: gw,
+    threadCache: cache,
+    oneshotTtlMs: 60_000,
+    request: prompt,
+  });
+  assert.notEqual(anon.sessionId, aFirst.sessionId, "unnamed calls do not reuse a named session");
+  assert.notEqual(anon.sessionId, bFirst.sessionId);
+  const aSecond = await completeChat({
+    ...base,
+    sessionKey: "mcp:a",
+    request: { messages: [{ role: "user", content: "follow up" }] },
+  });
+  assert.equal(aSecond.sessionId, aFirst.sessionId, "session a continuity survives b and the unnamed call");
+  assert.equal(aSecond.cacheOutcome, "pinned-delta");
+});
+
+test("named no-tool session continuations do not resend system instructions", async () => {
+  const cache = new ThreadCache({ ttlMs: 600_000 });
+  const gw = new FakeGateway(["one", "two"]);
+  const options = {
+    gateway: gw,
+    threadCache: cache,
+    oneshotTtlMs: 60_000,
+    sessionKey: "mcp:sys",
+    pinWithoutTools: true,
+  };
+  await completeChat({
+    ...options,
+    request: {
+      messages: [
+        { role: "system", content: "be terse" },
+        { role: "user", content: "first" },
+      ],
+    },
+  });
+  const second = await completeChat({
+    ...options,
+    request: {
+      messages: [
+        { role: "system", content: "be verbose instead" },
+        { role: "user", content: "second" },
+      ],
+    },
+  });
+  assert.equal(second.cacheOutcome, "pinned-delta");
+  assert.match(gw.sent[1].text, /\[USER\]\nsecond/);
+  assert.ok(!gw.sent[1].text.includes("be verbose instead"), "changed system is not resent into the pinned chat");
+  assert.ok(!gw.sent[1].text.includes("be terse"));
+});
+
 test("no-tool one-shot calls get the short cache TTL", async () => {
   let now = 1_000_000;
   const cache = new ThreadCache({ ttlMs: 600_000, now: () => now });
