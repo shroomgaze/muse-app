@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.24.0-dev.4 — 2027-01-02
+## 0.24.0-dev.5 — 2027-01-02
 
 ### Features
 
@@ -25,6 +25,7 @@
 - The "at the moment" wording of Muse's canned failure message is now retried once, like the existing "right now" wording.
 - Upstream Muse status narration is suppressed during tool turns, so internal record-queue framing no longer leaks to clients as progress; locally synthesized progress lines still stream, and non-tool turns keep forwarding upstream activity.
 - Overflow history is now marked as attached to the message itself, so the agent reads the attachment instead of looking for `conversation_history.txt` on the filesystem.
+- CLI media output now honors its filename: a known image extension selects the format hint like audio already did (`-o kdb.png` asks for PNG), and if Muse returns a different container the file is saved with the corrected extension (for example `kdb.webp`) with the actual path printed, instead of writing WebP bytes under a `.png` name.
 
 ### Docs
 
