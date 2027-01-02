@@ -193,9 +193,13 @@ export function protocolSignal(text) {
 
 // Muse's canned message when its web agent backend fails or declines a turn.
 // It arrives as ordinary text, so without classification it ends an agent
-// turn with a polite apology and finish_reason "stop". Match only this exact
-// sentence (apostrophe/whitespace/case tolerant) so genuine apologies pass.
-const SOFT_REFUSAL_TEXT = "sorry, i can't help you with this request right now. is there anything else i can help you with?";
+// turn with a polite apology and finish_reason "stop". Match only these exact
+// sentences (apostrophe/whitespace/case tolerant) so genuine apologies pass.
+// Both wordings occur in the wild: "right now" and "at the moment".
+const SOFT_REFUSAL_TEXTS = [
+  "sorry, i can't help you with this request right now. is there anything else i can help you with?",
+  "sorry, i can't help you with this request at the moment. is there anything else i can help you with?",
+];
 function normalizeSoftRefusal(text) {
   return String(text ?? "")
     .replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'")
@@ -205,12 +209,12 @@ function normalizeSoftRefusal(text) {
     .toLowerCase();
 }
 export function isMuseSoftRefusal(text) {
-  return normalizeSoftRefusal(text) === SOFT_REFUSAL_TEXT;
+  return SOFT_REFUSAL_TEXTS.includes(normalizeSoftRefusal(text));
 }
 /** True while partial streamed text could still become the canned message. */
 export function isMuseSoftRefusalPrefix(text) {
   const norm = normalizeSoftRefusal(text);
-  return norm.length > 0 && SOFT_REFUSAL_TEXT.startsWith(norm);
+  return norm.length > 0 && SOFT_REFUSAL_TEXTS.some((canned) => canned.startsWith(norm));
 }
 /** The canned message from plain text or a valid ``final`` envelope, else null. */
 export function museSoftRefusalText(text) {

@@ -4,6 +4,7 @@ import { completeChat } from "../src/core/complete-chat.mjs";
 import { isMuseSoftRefusal, isMuseSoftRefusalPrefix, museSoftRefusalText } from "../src/core/reply.mjs";
 
 const CANNED = "Sorry, I can\u2019t help you with this request right now. Is there anything else I can help you with?";
+const CANNED_MOMENT = "Sorry, I can't help you with this request at the moment. Is there anything else I can help you with?";
 
 class FakeGateway {
   constructor(replies) {
@@ -38,12 +39,15 @@ class FakeGateway {
 test("soft refusal detection matches only the canned sentence", () => {
   assert.equal(isMuseSoftRefusal(CANNED), true);
   assert.equal(isMuseSoftRefusal("sorry, i can't help you with this request right now.  is there anything else i can help you with?"), true);
+  assert.equal(isMuseSoftRefusal(CANNED_MOMENT), true);
+  assert.equal(isMuseSoftRefusalPrefix("Sorry, I can't help you with this request at the mo"), true);
   assert.equal(isMuseSoftRefusal("Sorry, I can't help with that specific request."), false);
   assert.equal(isMuseSoftRefusal("Sorry, I can"), false);
   assert.equal(isMuseSoftRefusalPrefix("Sorry, I can"), true);
   assert.equal(isMuseSoftRefusalPrefix("Sorry, I can't help with that"), false);
   assert.equal(museSoftRefusalText(CANNED), CANNED.trim());
   assert.equal(museSoftRefusalText(JSON.stringify({ type: "final", text: CANNED })), CANNED);
+  assert.equal(museSoftRefusalText(JSON.stringify({ type: "final", text: CANNED_MOMENT })), CANNED_MOMENT);
   assert.equal(museSoftRefusalText('{"type":"final","text":"hello"}'), null);
 });
 
@@ -85,7 +89,7 @@ test("a retried canned failure works inside a tool turn", async () => {
     type: "function",
     function: { name: "get_color", parameters: { type: "object", properties: { user: { type: "string" } }, required: ["user"] } },
   };
-  const gw = new FakeGateway([CANNED, '{"type":"tool_call","name":"get_color","arguments":{"user":"me"}}']);
+  const gw = new FakeGateway([CANNED_MOMENT, '{"type":"tool_call","name":"get_color","arguments":{"user":"me"}}']);
   const result = await completeChat({
     gateway: gw,
     request: { messages: [{ role: "user", content: "hi" }], tools: [tool] },
