@@ -31,12 +31,24 @@ export { VERSION, MUSE_WEB, MUSE_API, NOISE_HOST, QUOTA_URL } from "./core/const
 export const DEFAULT_MODEL = "muse-spark-1.3";
 export const MODEL_NAME = "Muse Spark 1.3";
 export const MODEL_INPUT_MODALITIES = ["text", "image", "audio", "video", "pdf"];
-// Advertised limits are a conservative client budget, not a claimed
-// upstream maximum: clients compact against 256k and reserve 32k for
-// output, so compaction stays client-side. Overflow archiving is only a
-// fallback for clients that do not compact (see overflowThresholdChars).
-export const MODEL_CONTEXT_WINDOW = 256_000;
+// Advertised limits are a conservative client budget by default, not a
+// claimed upstream maximum: clients compact against 256k and reserve 32k
+// for output, so compaction stays client-side. Overflow archiving is
+// only a fallback for clients that do not compact (see
+// overflowThresholdChars). Users running overflow-backed long sessions
+// can raise the advertised window with the modelContextWindow setting
+// (dashboard, up to 1,048,576) instead of patching this file.
+export const DEFAULT_MODEL_CONTEXT_WINDOW = 256_000;
+export const MODEL_CONTEXT_WINDOW = DEFAULT_MODEL_CONTEXT_WINDOW;
 export const MODEL_MAX_OUTPUT_TOKENS = 32_768;
+
+/** Advertised context window: modelContextWindow setting > default. */
+export function modelContextWindow() {
+  const value = configNum("modelContextWindow", DEFAULT_MODEL_CONTEXT_WINDOW);
+  return Number.isInteger(value) && value >= 8_192 && value <= 1_048_576
+    ? value
+    : DEFAULT_MODEL_CONTEXT_WINDOW;
+}
 // Muse has no thinking-level knob: effort is decided server-side per turn
 // and reasoning_effort is ignored here. Advertise a single effort so
 // clients register the model as reasoning-capable (which is what makes

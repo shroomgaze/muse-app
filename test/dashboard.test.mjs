@@ -86,6 +86,7 @@ test("Dashboard HTML is served at /admin and /admin/ with safe headers and no se
       assert.match(body, /data-settings-panel="update"/);
       assert.match(body, /overflowThresholdChars/);
       assert.match(body, /overflowKeepRecentChars/);
+      assert.match(body, /modelContextWindow/);
       assert.match(body, /id="settings-revert"/);
       assert.match(body, /id="settings-toggle"/);
       assert.match(body, /id="update-notice"/);
