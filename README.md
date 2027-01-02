@@ -135,6 +135,36 @@ Standalone packages, if you prefer installing an integration directly:
 | `agy-muse-app` | `agy plugin install https://github.com/shroomgaze/muse-app/tree/main/extensions/antigravity` | [Antigravity guide](extensions/antigravity/README.md) |
 | `mcp-muse-app` | `npx -y mcp-muse-app` | [MCP guide](extensions/mcp/README.md) |
 
+### Agent skills
+
+Two client skills ship in this repository and can be installed into other
+agents with the [skills](https://skills.sh) CLI:
+
+- `muse-app-media` — generate, edit, or animate images and videos, or
+  generate spoken audio, as local files through the `muse-app image`,
+  `muse-app video`, and `muse-app audio` CLI commands
+- `agy-muse-app` — ask Muse for heavy reasoning, reviews, and second
+  opinions through the `ask_muse` MCP tool, and check usage with
+  `muse_quota`
+
+```sh
+# Preview the skills in this repository
+npx skills add shroomgaze/muse-app --list
+
+# Install one skill for your user account (all projects)
+npx skills add shroomgaze/muse-app --skill muse-app-media -g
+npx skills add shroomgaze/muse-app --skill agy-muse-app -g
+```
+
+- Omit `-g` to install into the current project instead, and add
+  `-a <agent>` (for example `-a claude-code`) to target specific agents
+- `muse-app-media` shells out to the `muse-app` CLI, so install muse-app
+  and sign in first (see [Getting started](#getting-started))
+- `agy-muse-app` expects the `ask_muse` and `muse_quota` MCP tools: the
+  Antigravity bundle installs the skill and the MCP server together, while
+  other MCP clients need the `mcp-muse-app` server configured first (see
+  the [MCP guide](extensions/mcp/README.md))
+
 ## Admin dashboard
 
 Open `http://127.0.0.1:18765/admin` while the gateway is serving.
