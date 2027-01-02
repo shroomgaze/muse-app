@@ -445,6 +445,45 @@
         "kind": "final",
         "text": "The example looks like {\"tool_calls\":[{\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}]} in docs."
       }
+    },
+    {
+      "name": "tool envelope after colon preamble is salvaged",
+      "tools": ["search"],
+      "input": "Here is the next step:\n{\"type\":\"tool_call\",\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}",
+      "expect": { "kind": "tools", "calls": [{ "name": "search", "arguments": { "q": "x" } }] }
+    },
+    {
+      "name": "tool envelope after long sentence preamble is salvaged",
+      "tools": ["search"],
+      "input": "Checking the results from the previous step and working out which files need to be inspected next before making any changes at all.\n{\"type\":\"tool_call\",\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}",
+      "expect": { "kind": "tools", "calls": [{ "name": "search", "arguments": { "q": "x" } }] }
+    },
+    {
+      "name": "truncated tool envelope after status line never leaks as final text",
+      "tools": ["search"],
+      "input": "Checking those results\n{\"type\":\"tool_calls",
+      "expect": { "kind": "invalid", "errorsContain": ["protocol envelope"] }
+    },
+    {
+      "name": "truncated bare tool call after status line never leaks as final text",
+      "tools": ["search"],
+      "input": "Checking those results\n{\"name\":\"search\",\"arguments\":",
+      "expect": { "kind": "invalid", "errorsContain": ["tool call"] }
+    },
+    {
+      "name": "quoted envelope example on its own line stays plain text",
+      "tools": ["search"],
+      "input": "The example format is:\n{\"type\":\"tool_call\",\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}",
+      "expect": {
+        "kind": "final",
+        "text": "The example format is:\n{\"type\":\"tool_call\",\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}"
+      }
+    },
+    {
+      "name": "fenced tool envelope after colon preamble is salvaged",
+      "tools": ["search"],
+      "input": "Here is the next step:\n```json\n{\"type\":\"tool_call\",\"name\":\"search\",\"arguments\":{\"q\":\"x\"}}\n```",
+      "expect": { "kind": "tools", "calls": [{ "name": "search", "arguments": { "q": "x" } }] }
     }
   ]
 }

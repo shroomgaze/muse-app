@@ -52,6 +52,24 @@ function isShortPreamble(prefix) {
   return true;
 }
 
+/** A preamble on its own line(s) before an envelope that starts a new
+ *  block: "Checking those results\n{...}", "Here is the next step:\n{...}".
+ *  Colon/sentence endings and length do not make it quoted prose; wording
+ *  that talks about the envelope itself (example, format, json, ...) does,
+ *  so quoted examples stay plain text. */
+function isBlockPreamble(prefix) {
+  const p = prefix.trim();
+  if (!p) return true;
+  if (!/\n[ \t]*$/.test(prefix)) return false;
+  if (/[`{}<>]/.test(p)) return false;
+  if (PREAMBLE_WORDS.test(p)) return false;
+  return true;
+}
+
+function isAcceptablePreamble(prefix) {
+  return isShortPreamble(prefix) || isBlockPreamble(prefix);
+}
+
 function stripTrailingLanguageLabel(prefix) {
   const trimmed = String(prefix ?? "").replace(/\s+$/, "");
   const match = /(?:^|\n)[ \t]*(?:json|jsonc|xml)[ \t]*$/i.exec(trimmed);
@@ -66,7 +84,7 @@ function extractFence(text) {
   if (!match) return null;
   if (/```|~~~/.test(match[1])) return null;
   const prefix = stripTrailingLanguageLabel(match[1]);
-  if (prefix.trim() && !isShortPreamble(prefix)) return null;
+  if (prefix.trim() && !isAcceptablePreamble(prefix)) return null;
   const content = match[3].trim();
   return content ? { content } : null;
 }
@@ -143,7 +161,7 @@ function protocolShape(text) {
     const hit = hits[0];
     const prefix = text.slice(0, hit.start);
     const suffix = text.slice(hit.end);
-    if (suffix.trim() === "" && !FENCE.test(prefix) && !FENCE.test(suffix) && isShortPreamble(prefix)) {
+    if (suffix.trim() === "" && !FENCE.test(prefix) && !FENCE.test(suffix) && isAcceptablePreamble(prefix)) {
       return { kind: "shape", type: hit.value.type, obj: hit.value };
     }
   }
@@ -151,7 +169,7 @@ function protocolShape(text) {
   if (salvaged) {
     const prefix = text.slice(0, salvaged.start);
     const suffix = text.slice(salvaged.end);
-    if (suffix.trim() === "" && !FENCE.test(prefix) && isShortPreamble(prefix)) {
+    if (suffix.trim() === "" && !FENCE.test(prefix) && isAcceptablePreamble(prefix)) {
       return { kind: "shape", type: "final", finalText: salvaged.value };
     }
   }
@@ -332,6 +350,21 @@ function looksLikeToolEnvelope(raw) {
   return typeof obj.type === "string" && obj.type !== "" && obj.type !== "final";
 }
 
+/** True when `pattern` (an envelope or bare tool-call opening) starts the
+ *  reply or its own block after an acceptable preamble, optionally inside
+ *  an unclosed fence. A malformed/truncated record in that position must
+ *  go through repair, never leak to the client as final text; the same
+ *  opening quoted inside prose (same line, or after example/format wording)
+ *  stays plain text. */
+function startsAfterAcceptablePreamble(raw, pattern) {
+  const match = raw.match(pattern);
+  if (!match) return false;
+  const brace = match.index + match[0].indexOf("{");
+  const prefix = raw.slice(0, brace)
+    .replace(/(?:```|~~~)[ \t]*(?:json|jsonc|xml)?[ \t]*\r?\n?[ \t]*$/i, "");
+  return isAcceptablePreamble(prefix);
+}
+
 /**
  * Parse a Muse reply.
  * options: tools (OpenAI tool defs), parallel, toolChoice, allowPlainText.
@@ -352,15 +385,16 @@ export function parseReply(text, options = {}) {
   let shapeObj = shape.kind === "shape" ? shape.obj : undefined;
   if (shape.kind === "none") {
     // A reply that starts as a protocol envelope but fails to parse (e.g.
-    // a raw newline inside a tool argument string) must go through repair,
-    // never leak to the client as final text.
-    if (/^\s*\{\s*"type"\s*:\s*"(tool_call|tool_calls|final)"/.test(raw)) {
+    // a raw newline inside a tool argument string, or a truncated record
+    // after a status line) must go through repair, never leak to the
+    // client as final text.
+    if (startsAfterAcceptablePreamble(raw, /(?:^|\n)[ \t]*\{\s*"type"\s*:\s*"(?:tool_call|tool_calls|final)(?:"|\s*$)/)) {
       return { kind: "invalid", errors: ["reply looked like a protocol envelope but was not valid JSON or had trailing content; send exactly one valid JSON object, escaping newlines and quotes inside strings"] };
     }
     if (tools.length && looksLikeToolEnvelope(raw)) {
       return { kind: "invalid", errors: ["reply looked like a protocol envelope but had an unrecognized shape; use {\"type\":\"final\",\"text\":...}, {\"type\":\"tool_call\",\"name\":...,\"arguments\":{...}}, or {\"type\":\"tool_calls\",\"calls\":[...]}"] };
     }
-    if (tools.length && /^\s*\{\s*"name"\s*:/.test(raw)) {
+    if (tools.length && startsAfterAcceptablePreamble(raw, /(?:^|\n)[ \t]*\{\s*"name"\s*:/)) {
       return { kind: "invalid", errors: ["reply looked like a tool call but was not valid JSON or had trailing content; send exactly one valid JSON object with name and arguments"] };
     }
     // Plain prose is a valid answer when no tool call is forced.
