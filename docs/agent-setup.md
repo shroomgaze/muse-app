@@ -54,7 +54,7 @@ the signals below. Pick exactly one branch:
   Remember `channel: latest` and `updated: fresh` for the report.
 - If it is installed: run `muse-app update --json` with **no** `--channel`
   flag. It infers the channel from the installed version (a dev prerelease
-  such as `0.24.0-dev.2` stays on `dev`; a clean version stays on `latest`),
+  such as `0.24.0-dev.3` stays on `dev`; a clean version stays on `latest`),
   installs only when a newer version exists on that channel, and reports
   `current`, `latest`, `channel`, and `updated` as JSON. Remember the
   reported `channel`; step 5 uses it. Updating may restart a running

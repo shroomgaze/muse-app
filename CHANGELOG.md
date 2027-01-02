@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.24.0-dev.2 — 2027-01-02
+## 0.24.0-dev.3 — 2027-01-02
 
 ### Features
 
@@ -8,16 +8,21 @@
 - Audio speech generation joins image and video: `POST /v1/audio/speech` (alias `POST /v1/audio/generations`) accepts `input` plus optional `voice`, `instructions`, `speed`, and `response_format` hints and returns binary audio directly without storing it, and the CLI gains `muse-app audio` (alias `muse-app speech`) with matching options.
 - MCP `ask_muse` calls that pass the same `session` name now pin to one side chat and send only the next prompt while the pin stays cached, with session isolation so one session never inherits or evicts another's chat; omitting `session` keeps the call one-shot, and `system` instructions apply from a session's first call.
 - Pinned tool conversations are kept across head-only context changes: when only the head mutated and the tail is intact, the pinned side chat continues with a delta instead of rotating, and every turn reports its `cacheOutcome` on the result and in gateway request-log metadata.
+- CLI media commands gain `-a/--aspect-ratio` hints for image and video (`1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `4:5`, `5:4`, `21:9`; not combined with `--size`), a `-r/--reference` alias for `-i/--image` reference files, and `-o -` to pipe raw media bytes to stdout (refused with `--json`, `--force`, or a terminal).
 
 ### Improvements
 
-- `muse-app install` now infers the channel the same way `muse-app update` does (explicit `--channel`, then `MUSE_APP_UPDATE_CHANNEL`, then a dev prerelease version stays on `dev`), so a dev CLI no longer installs stable Pi/OpenCode plugins or a stable MCP snippet by default.
+- `muse-app install` now infers the channel the same way `muse-app update` does (explicit `--channel`, then `MUSE_APP_UPDATE_CHANNEL`, then a dev prerelease version stays on `dev`), so a dev CLI no longer installs stable Pi/OpenCode plugins or a stable MCP snippet by default. Installing Antigravity through muse-app also sets the installed bundle's MCP server to the CLI's channel (`mcp-muse-app@dev` or `@latest`), and integration inspection reads that spec back so updates preserve it; a direct `agy plugin install` keeps the bundle's `@latest` default.
 - npm distribution now routes by version format: `X.Y.Z-dev.N` prereleases publish to the `dev` dist-tag only while `latest` stays on the last stable, and clean `X.Y.Z` releases publish to `dev` first and then move `latest` to the same version, gated on an exact `Release X.Y.Z` commit. A permanent `dev` install can dogfood every real published prerelease and is never stranded behind stable.
 
 ### Fixes
 
 - Media generation now waits through pending or promise replies for late delivery instead of giving up before the generated file arrives.
 - A gateway left running an old version after the package was updated outside muse-app is now detected: the dashboard offers **Restart gateway** instead of reinstalling, `muse-app status` warns about the mismatch, and `muse-app update` restarts the stale background gateway even when the installed package is already current.
+- Tool-call replies preceded by a status preamble line are now parsed instead of leaking or failing, including truncated envelopes after a status line, which go through repair rather than reaching the client as plain text; quoted envelope examples in prose stay plain text.
+- The "at the moment" wording of Muse's canned failure message is now retried once, like the existing "right now" wording.
+- Upstream Muse status narration is suppressed during tool turns, so internal record-queue framing no longer leaks to clients as progress; locally synthesized progress lines still stream, and non-tool turns keep forwarding upstream activity.
+- Overflow history is now marked as attached to the message itself, so the agent reads the attachment instead of looking for `conversation_history.txt` on the filesystem.
 
 ### Docs
 
