@@ -23,6 +23,21 @@ export function isCommentaryEvent(ev) {
   return meta.message_kind === "commentary" || meta.recipient === "commentary";
 }
 
+/**
+ * Muse sometimes answers with a completed "generating now, I'll send it
+ * when it's ready" message and delivers the file later in the same chat.
+ * That reply is not final: keep polling until the media arrives or the
+ * overall timeout hits, instead of failing after the short grace window
+ * (which also deletes the session and kills the pending generation).
+ */
+export function isPendingMediaReply(text) {
+  const value = String(text ?? "").trim();
+  if (!value) return false;
+  return /\b(i'?ll|i will|we'?ll|we will)\s+(send|share|post|deliver|upload|attach|drop)\b[^.]*\b(when|once|as soon as|ready|done|finished|complete)\b/i.test(value)
+    || /\b(generating|creating|rendering|making|producing|working on)\b[^.]*\b(now|in progress|when (it'?s|its) ready|shortly|in a (moment|bit|few))\b/i.test(value)
+    || /\b(please wait|hang tight|hold on|one moment|just a moment|in progress|on its way|coming right up)\b/i.test(value);
+}
+
 export function mediaKindFromMime(mime) {
   const normalized = normalizeMime(mime);
   if (normalized.startsWith("image/")) return "image";
@@ -220,6 +235,7 @@ export function buildMediaPrompt({ kind, prompt, token, references = 0, size, se
     if (size) lines.push(`- Target size / aspect ratio: ${size}.`);
     if (references > 0) lines.push("- Use the attached reference image(s) as the visual reference.");
     lines.push("- Use your video generation tool to create a real video file, not HTML, code, or a document.");
+    lines.push("- Finish the generation in this same turn and reply only after the file is saved. Do not reply that it is generating or that you will send it later.");
     lines.push(`- Save the finished video in the workspace with a filename starting with "media-generation-${token}-".`);
     return lines.join("\n");
   }
@@ -232,6 +248,7 @@ export function buildMediaPrompt({ kind, prompt, token, references = 0, size, se
   if (format) lines.push(`- Save the finished image as ${format.label} (.${format.ext}).`);
   if (references > 0) lines.push("- Preserve the attached reference image(s) unless the request asks to change them.");
   lines.push("- Use your image generation tool to create a real image file, not HTML, code, or a document.");
+  lines.push("- Finish the generation in this same turn and reply only after the file is saved. Do not reply that it is generating or that you will send it later.");
   lines.push(`- Save the finished image in the workspace with a filename starting with "media-generation-${token}-".`);
   return lines.join("\n");
 }
@@ -338,6 +355,7 @@ export async function generateMedia(options = {}) {
     }
     sent = true;
     let finalMessage = null;
+    let finalSeq = null;
     let finalAt = 0;
     let finalText = "";
     const started = Date.now();
@@ -360,6 +378,8 @@ export async function generateMedia(options = {}) {
       if (completed.length) {
         finalMessage = completed[completed.length - 1];
         finalText = finalMessage.display_text || finalMessage.payload?.display_text || finalMessage.payload?.content || "";
+        const seq = finalMessage.seq ?? finalMessage.id ?? null;
+        if (seq !== finalSeq) { finalSeq = seq; finalAt = 0; }
       }
       const presentations = all.filter((asset) => asset.kind === kind && asset.source === "presentation");
       const fallback = chooseMediaAssets(all, kind);
@@ -367,7 +387,12 @@ export async function generateMedia(options = {}) {
         assets = presentations;
         break;
       }
-      if (finalMessage) {
+      if (finalMessage && !fallback.length && isPendingMediaReply(finalText)) {
+        // Async delivery promised: the file lands later in this chat.
+        // Keep polling (timeout below still bounds the wait); do not start
+        // the grace clock or delete the session out from under it.
+        log?.("media-pending-reply", { kind });
+      } else if (finalMessage) {
         if (!finalAt) finalAt = Date.now();
         if (Date.now() - finalAt >= graceMs) {
           if (fallback.length) {

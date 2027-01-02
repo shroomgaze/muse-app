@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildMediaPrompt, chooseMediaAssets, extractMediaAssets, generateMedia, mediaPath,
+  buildMediaPrompt, chooseMediaAssets, extractMediaAssets, generateMedia, isPendingMediaReply, mediaPath,
 } from "../src/core/media.mjs";
 import {
   createMediaStore, createVideoTaskStore, parseImageEditRequest, parseImageGenerationRequest,
@@ -357,6 +357,25 @@ test("generateMedia accepts fallback resources when presentation events are abse
   assert.equal(result.assets[0].mimeType, "image/webp");
   assert.equal(result.assets[0].width, 800);
   assert.equal(result.assets[0].height, 600);
+});
+
+test("generateMedia waits through a pending promise reply for late video delivery", async () => {
+  const pendingText = "Generating your 5-second video of the blue cat waving now — I'll send it here when it's ready.";
+  assert.equal(isPendingMediaReply(pendingText), true);
+  assert.equal(isPendingMediaReply("Done — saved in the workspace."), false);
+  assert.equal(isPendingMediaReply("I cannot draw"), false);
+  const pending = { seq: 2, event_name: "message.assistant", display_text: pendingText, payload: { status: "completed", display_text: pendingText, content: pendingText, metadata: { message_kind: "message" } }, resources: [] };
+  const delivered = videoEvents().map((ev) => ({ ...ev, seq: ev.seq + 2 }));
+  const gateway = new FakeMediaGateway({
+    events: (calls) => (calls <= 8 ? [pending] : [pending, ...delivered]),
+    bytes: Buffer.from("VIDEO"),
+  });
+  const result = await generateMedia({ gateway, kind: "video", prompt: "the blue cat waves", seconds: 5, pollMs: 1, graceMs: 5, timeoutMs: 2000 });
+  assert.equal(result.assets[0].kind, "video");
+  assert.equal(result.assets[0].path, "workspace/media-generation-clip.mp4");
+  assert.ok(gateway.historyCalls > 8);
+  assert.match(gateway.sent[0].items[0].text, /Finish the generation in this same turn/);
+  assert.equal(gateway.deletedSessions.length, 1);
 });
 
 test("Gateway serves images generation, edits, media retrieval and b64_json", async () => {
