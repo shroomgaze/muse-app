@@ -12,6 +12,8 @@ import { readBrowserCookie } from "../src/browser-cookies.mjs";
 import { MAX_ATTACHMENT_BYTES, isTextExtension, isTextMime, mimeForFilename } from "../src/core/attachments.mjs";
 import { coreEnvOptions, DATA_DIR, DEFAULT_MODEL, MODEL_NAME, shouldDeleteThreads, VERSION } from "../src/config.mjs";
 import { completeChat } from "../src/core/complete-chat.mjs";
+import { assertOutputAvailable, buildMediaRequest, mediaMetadata, writeMediaAsset } from "../src/cli-media.mjs";
+import { createEngine } from "../src/engine.mjs";
 import { migrateLegacyState } from "../src/migrate.mjs";
 import { serveMcp } from "../src/mcp.mjs";
 import { runInstall } from "../src/install.mjs";
@@ -37,6 +39,8 @@ Usage:
   muse-app quota [--json]
   muse-app models [--json]
   muse-app ask [prompt] [options]
+  muse-app image [prompt] [options]
+  muse-app video [prompt] [options]
   muse-app serve [--host HOST] [--port PORT] [--api-key KEY] [--admin-key KEY]
   muse-app                       Start the background server and open dashboard
   muse-app serve --background   Run detached; logs to DATA_DIR/serve.log
@@ -64,6 +68,18 @@ ask options:
   -i, --image <path>      Attach a local image (repeatable)
   --timeout <seconds>     Reply timeout (default: replyTimeoutSeconds setting, 240)
   --verbose               Print tool progress to stderr
+  -h, --help              Show this help
+
+image/video options:
+  -o, --output <path>     Output file (default: generated filename in cwd)
+  -i, --image <path>      Reference image to attach (image: up to 8, repeatable;
+                          video: at most 1). Edit by passing a previous output.
+  --size <WxH>            Requested size hint, e.g. 1024x1024 or 1280x720
+  --format <format>       Image output hint: png, jpeg, or webp
+  --seconds <n>           Video duration hint, 1-30 seconds
+  --force                 Overwrite the output file if it exists
+  --json                  Print metadata JSON (path, MIME type, bytes, dimensions)
+  --timeout <seconds>     Generation timeout (default: at least 240)
   -h, --help              Show this help
 
 Environment:
@@ -115,7 +131,7 @@ function parseArgs(argv) {
         key = aliases[arg] ? `--${aliases[arg]}` : arg;
       }
       const name = key.replace(/^--?/, "");
-      if (["json", "no-stream", "help", "version", "stream", "verbose", "local", "dry-run", "background", "daemon", "check"].includes(name)) {
+      if (["json", "no-stream", "help", "version", "stream", "verbose", "local", "dry-run", "background", "daemon", "check", "force"].includes(name)) {
         flags[name] = true;
         continue;
       }
@@ -455,6 +471,40 @@ async function cmdAsk(flags, positional) {
   }
 }
 
+async function cmdMedia(kind, flags, positional) {
+  let prompt = positional.join(" ").trim();
+  if (!prompt) prompt = await readStdin();
+  if (!prompt) throw new Error(`No prompt provided. Usage: muse-app ${kind} "prompt" -o output.${kind === "image" ? "png" : "mp4"}`);
+  const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout) * 1000;
+  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
+    throw new Error("--timeout must be a positive number of seconds");
+  }
+  const request = buildMediaRequest(kind, flags, prompt);
+  assertOutputAvailable(flags.output, !!flags.force);
+
+  const controller = new AbortController();
+  const onSigint = () => controller.abort();
+  process.once("SIGINT", onSigint);
+  const engine = createEngine({
+    clientName: "CLI",
+    log: process.env.MUSE_APP_DEBUG === "1"
+      ? (tag, data) => process.stderr.write(`[muse-app] ${tag} ${JSON.stringify(data ?? "")}\n`)
+      : undefined,
+  });
+  try {
+    process.stderr.write(`Generating ${kind}…\n`);
+    const result = await engine.generateMedia(request, { signal: controller.signal, timeoutMs });
+    const asset = result.assets.find((item) => item.kind === kind) ?? result.assets[0];
+    if (!asset) throw new Error(`Muse did not return a generated ${kind}.`);
+    const path = writeMediaAsset(asset, flags.output, { force: !!flags.force });
+    if (flags.json) process.stdout.write(JSON.stringify(mediaMetadata(kind, asset, path), null, 2) + "\n");
+    else process.stdout.write(`${path}\n`);
+  } finally {
+    process.removeListener("SIGINT", onSigint);
+    await engine.dispose();
+  }
+}
+
 async function cmdServe(flags) {
   if (flags.background || flags.daemon) return serveBackground(flags);
   const host = flags.host ?? process.env.MUSE_APP_HOST ?? "127.0.0.1";
@@ -615,6 +665,8 @@ async function main() {
       case "quota": return await cmdQuota(flags);
       case "models": return cmdModels(flags);
       case "ask": return await cmdAsk(flags, positional);
+      case "image": return await cmdMedia("image", flags, positional);
+      case "video": return await cmdMedia("video", flags, positional);
       case "serve": return await cmdServe(flags);
       case "status": return await daemonStatus();
       case "stop": return await daemonStop();

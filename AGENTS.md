@@ -106,8 +106,10 @@ test-only host dependency, not a runtime dependency.
 ## Where things live
 
 ```text
-bin/muse-app.mjs        CLI entry (login, ask, serve, mcp, quota, keys,
-                        install, update, status; see --help)
+bin/muse-app.mjs        CLI entry (login, ask, image, video, serve, mcp,
+                        quota, keys, install, update, status; see --help)
+src/cli-media.mjs       CLI image/video request building, local reference
+                        loading, atomic output writing
 src/core/               transport, envelope protocol, session manager,
                         completion engine, ledger, attachments, quota,
                         agent-mediated media generation

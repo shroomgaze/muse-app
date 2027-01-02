@@ -1,0 +1,46 @@
+---
+name: muse-app-media
+description: Generate, edit, or animate images and videos as local files with the muse-app CLI. Use when the user wants a saved media file, an edit of a previous generated image, or a video from a reference image.
+---
+
+# Muse App Media
+
+Generate media through the CLI and use the saved local file as the artifact:
+
+```bash
+muse-app image "a blue cat" -o ./blue-cat.png --size 1024x1024
+muse-app video "the blue cat waves" -o ./blue-cat.mp4 --seconds 5
+```
+
+## Routing
+
+- Generate, edit, or animate media and save a file: use `muse-app image` or `muse-app video`.
+- Discuss, describe, analyze, or refine an idea: use general chat.
+- Integrate from another application or remote service: use the gateway HTTP media endpoints.
+- Do not use general chat or `muse-app ask` as the generation transport, and do not start the gateway just to generate a local file.
+
+## Editing and chaining
+
+The previous output file is the state. Attach it with `-i`; do not bind to a Muse workspace media ID, which may already be cleaned up.
+
+```bash
+muse-app image "add a red hat to this blue cat, keep the same cat, pose, background, and style" -i ./blue-cat.png -o ./blue-cat-hat.png
+muse-app image "make the hat striped" -i ./blue-cat-hat.png -o ./blue-cat-striped-hat.png
+muse-app video "the blue cat waves" -i ./blue-cat-hat.png -o ./blue-cat-hat.mp4 --seconds 5
+```
+
+- Keep the returned output path from every generation and pass that file with `-i` for the next edit.
+- Write each edit to a new versioned filename instead of overwriting the source; pass `--force` only when overwriting is intended.
+- State explicitly what must remain unchanged: identity, pose, composition, background, and style.
+- Image edits accept up to 8 reference images; video accepts at most 1. References must be local raster image files.
+- Editing an existing video file directly is not supported; edit or regenerate from a reference image, or extract a representative frame and generate a new clip.
+
+## Options and failure handling
+
+- `-o, --output <path>` sets the output file; without it, the generated filename is used in the current directory. Existing files are not overwritten unless `--force` is passed.
+- `--size <WxH>` is a size hint for image or video; `--format png|jpeg|webp` is an image output hint; `--seconds <1-30>` is a video duration hint. Muse chooses the actual dimensions, duration, and container.
+- `--json` prints metadata only (path, MIME type, bytes, dimensions, duration when known), never binary data.
+- Generation can take tens of seconds, longer for video. Wait for the command to finish; do not retry blindly, because each attempt consumes time and quota.
+- After generation, verify the output file exists and is non-empty before presenting it.
+- If the CLI fails, report its error. Do not fall back to chat generation, which can silently produce an unusable result instead of a file.
+- On auth failure, tell the user to run `muse-app login` or sign in at muse.ai in their browser, then retry.

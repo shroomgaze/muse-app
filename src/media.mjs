@@ -302,7 +302,7 @@ function sniffRasterMime(data) {
   return null;
 }
 
-function referenceFromBuffer({ data, mimeType, filename }, index) {
+export function referenceFromBuffer({ data, mimeType, filename }, index = 0) {
   if (!Buffer.isBuffer(data) || !data.length) throw invalid(`Reference image ${index + 1} is empty.`, "invalid_image");
   const sniffed = sniffRasterMime(data);
   let mime = normalizeMime(mimeType);

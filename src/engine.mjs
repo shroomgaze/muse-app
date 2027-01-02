@@ -7,6 +7,7 @@ import { configBool, configNum, coreEnvOptions, DATA_DIR, shouldDeleteThreads } 
 import { ensureMuseLogin } from "./cookies.mjs";
 import { completeChat } from "./core/complete-chat.mjs";
 import { MuseGateway } from "./core/link.mjs";
+import { generateMedia as generateCoreMedia } from "./core/media.mjs";
 import { migrateLegacyState } from "./migrate.mjs";
 import { DbSessionLedger } from "./db-ledger.mjs";
 import { closeDb, openDb } from "./db.mjs";
@@ -24,6 +25,7 @@ function defaultGatewaySource(log, options = {}) {
       getGatewayForAccount: (id) => pool.getGatewayForAccount(id),
       reportFailure: (id, error) => pool.reportFailure(id, error),
       markHealthy: (id) => pool.markHealthy(id),
+      close: (reason) => pool.close(reason),
     };
   }
   let gatewayPromise;
@@ -48,12 +50,19 @@ function defaultGatewaySource(log, options = {}) {
       .catch((e) => { gatewayPromise = undefined; throw e; });
     return gatewayPromise;
   };
-  return { getGateway, getGatewayForAccount: null };
+  return {
+    getGateway,
+    getGatewayForAccount: null,
+    close: async (reason) => {
+      const gateway = await gatewayPromise?.catch(() => undefined);
+      gateway?.close?.(reason);
+    },
+  };
 }
 
 /**
  * options: getGateway? (injectable, tests), dataDir?, log?
- * Returns { complete, dispose, sessions }.
+ * Returns { complete, generateMedia, dispose, sessions }.
  * complete(request, { sessionKey, signal, onTextDelta, onStatus })
  * request is OpenAI-shaped: { model, messages, tools, tool_choice,
  * parallel_tool_calls, response_format }.
@@ -66,6 +75,7 @@ export function createEngine(options = {}) {
         getGatewayForAccount: options.getGatewayForAccount ?? null,
         reportFailure: options.reportFailure ?? null,
         markHealthy: options.markHealthy ?? null,
+        close: options.close ?? null,
       }
     : defaultGatewaySource(options.log, options);
   const getGateway = source.getGateway;
@@ -131,9 +141,46 @@ export function createEngine(options = {}) {
     return result;
   }
 
+  async function generateMedia(request, { signal, timeoutMs, pollMs, graceMs } = {}) {
+    let gateway = null;
+    const env = coreEnvOptions();
+    let result;
+    try {
+      gateway = await getGateway(signal);
+      sessions.lastGateway = gateway;
+      result = await generateCoreMedia({
+        gateway,
+        kind: request.kind,
+        prompt: request.prompt,
+        references: request.references ?? [],
+        size: request.size,
+        seconds: request.seconds,
+        outputFormat: request.outputFormat,
+        inlineFileMaxBytes: env.inlineFileMaxBytes,
+        timeoutMs: timeoutMs ?? Math.max(240_000, env.timeoutMs),
+        pollMs,
+        graceMs,
+        onSession: (id, meta) => sessions.onSession(id, meta),
+        deleteSession: (id) => sessions.attemptDelete(id, gateway),
+        signal,
+        log: options.log,
+      });
+    } catch (e) {
+      if (gateway?.accountId && !signal?.aborted) source.reportFailure?.(gateway.accountId, e);
+      throw e;
+    }
+    if (gateway?.accountId) source.markHealthy?.(gateway.accountId);
+    return result;
+  }
+
   return {
     complete,
+    generateMedia,
     sessions,
-    dispose: async () => { await sessions.dispose(); closeDb(options.dataDir ?? DATA_DIR); },
+    dispose: async () => {
+      await sessions.dispose();
+      try { await source.close?.("engine disposed"); } catch { /* ignore */ }
+      closeDb(options.dataDir ?? DATA_DIR);
+    },
   };
 }

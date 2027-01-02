@@ -6,7 +6,7 @@
 
 **Use your personal [Muse](https://muse.ai) web agent in any harness, with real [tool calling](#tools-and-structured-output).**
 
-Coding agents can read, edit, and run, not just chat. Use **[Pi](https://pi.dev)** and **[OpenCode](https://opencode.ai)** as native providers with no gateway to keep running, delegate tasks from **[Antigravity](https://antigravity.google)** and any **[MCP](https://modelcontextprotocol.io)** client, connect **[OpenBot](https://openbot.run/)**, **[Hermes](https://hermesagent.com/)**, and anything OpenAI-compatible through the local gateway, or use the **CLI and dashboard**. The gateway also exposes image generation, image edits, and video generation over OpenAI-compatible endpoints.
+Coding agents can read, edit, and run, not just chat. Use **[Pi](https://pi.dev)** and **[OpenCode](https://opencode.ai)** as native providers with no gateway to keep running, delegate tasks from **[Antigravity](https://antigravity.google)** and any **[MCP](https://modelcontextprotocol.io)** client, connect **[OpenBot](https://openbot.run/)**, **[Hermes](https://hermesagent.com/)**, and anything OpenAI-compatible through the local gateway, or use the **CLI and dashboard**. The CLI and gateway also expose image generation, image edits, and video generation; the gateway uses OpenAI-compatible endpoints.
 
 <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/v/muse-app?label=npm" alt="npm version"></a>
 <a href="https://www.npmjs.com/package/muse-app"><img src="https://img.shields.io/npm/dm/muse-app" alt="npm downloads"></a>
@@ -256,6 +256,9 @@ back, but every request runs on the same upstream agent.
 
 ### Image and video generation
 
+- CLI: `muse-app image "a blue cat" -o ./blue-cat.png` and `muse-app video "the blue cat waves" -o ./blue-cat.mp4 --seconds 5` write the generated file locally and print its path; no gateway server is needed
+- CLI edits attach the previous output file instead of a Muse workspace media ID: `muse-app image "add a red hat, keep everything else unchanged" -i ./blue-cat.png -o ./blue-cat-hat.png`; image accepts up to 8 `-i` references, video at most 1
+- CLI options: `-o/--output`, `--size`, `--format png|jpeg|webp` (image), `--seconds 1-30` (video), `--force` to overwrite an existing output, `--json` for metadata only, and `--timeout`; without `-o`, the generated filename is used in the current directory
 - `POST /v1/images/generations` and `POST /v1/images/edits` return one image and accept optional `size` (for example `1024x1024`), `output_format` (`png`, `jpeg`, `webp`), and `response_format` (`url` by default, or `b64_json`)
 - `POST /v1/videos` creates an asynchronous video task; poll `GET /v1/videos/:id`, download finished bytes from `GET /v1/videos/:id/content`, list with `GET /v1/videos`, and cancel with `DELETE /v1/videos/:id`
 - Edits accept reference images as JSON data URLs or raw base64 (`image` or `images`) or multipart files (`image`, `image[]`); up to 8 references, raster formats only, remote URLs are not fetched, and `mask` is rejected with `unsupported_parameter`
@@ -291,14 +294,19 @@ back, but every request runs on the same upstream agent.
 
 ### CLI
 
-- Commands: `login`, `logout`, `whoami`, `quota`, `models`, `ask`, `serve`,
-  `status`, `logs`, `stop`, `restart`, `update`, `mcp`, `install`, `keys`,
-  `reset-admin-password`
+- Commands: `login`, `logout`, `whoami`, `quota`, `models`, `ask`, `image`,
+  `video`, `serve`, `status`, `logs`, `stop`, `restart`, `update`, `mcp`,
+  `install`, `keys`, `reset-admin-password`
 - `ask` streams plain text by default; options include `-m/--model`,
   `-s/--system`, `--system-file`, `--schema`, `--json`, `-o/--output`,
   `--stream` / `--no-stream`, `-f/--file`, `-i/--image`, `--timeout`
 - `ask --tools readonly` enables sandboxed local read-only tools
   (`read`, `ls`, `find`, `grep`) with `--cwd`, `--max-turns`, `--verbose`
+- `image` and `video` generate media to a local file without the gateway;
+  options include `-o/--output`, `-i/--image` references, `--size`,
+  `--format` (image), `--seconds` (video), `--force`, `--json`, `--timeout`.
+  The bundled `muse-app-media` client skill routes agent media work to
+  these commands and chains edits through the previous output file
 
 ## Login
 

@@ -15,7 +15,7 @@ Tools:
   pass the same `session` to continue a conversation.
 - `muse_quota` — weekly usage, reset time, extra tokens.
 
-Plus a bundled `muse-worker` subagent for delegating reviews.
+Plus a bundled `muse-worker` subagent for delegating reviews and a `muse-app-media` skill that routes image/video generation and edits to the `muse-app image` / `muse-app video` CLI commands, chaining edits through the previous output file.
 
 Side chats are deleted on expiry or eviction, so they do not pile up in
 your Muse chat list.
