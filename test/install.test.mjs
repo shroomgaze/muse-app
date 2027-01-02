@@ -6,8 +6,14 @@ import test from "node:test";
 import { planInstall, runInstall, writeOpenCodeConfig } from "../src/install.mjs";
 
 test("install plans per harness", () => {
-  assert.deepEqual(planInstall("pi").steps, [{ cmd: "pi", args: ["install", "npm:pi-muse-app@latest"] }]);
+  assert.deepEqual(planInstall("pi", { env: {}, current: "0.23.0" }).steps, [{ cmd: "pi", args: ["install", "npm:pi-muse-app@latest"] }]);
   assert.deepEqual(planInstall("pi", { channel: "dev" }).steps, [{ cmd: "pi", args: ["install", "npm:pi-muse-app@dev"] }]);
+  // Channel inference matches `muse-app update`: a dev prerelease CLI stays
+  // on dev, the env var wins over the version, an explicit flag wins over both.
+  assert.deepEqual(planInstall("pi", { env: {}, current: "0.24.0-dev.2" }).steps, [{ cmd: "pi", args: ["install", "npm:pi-muse-app@dev"] }]);
+  assert.deepEqual(planInstall("opencode", { env: { MUSE_APP_UPDATE_CHANNEL: "dev" }, current: "0.24.0" }).steps, [{ cmd: "opencode", args: ["plugin", "add", "opencode-muse-app@dev"] }]);
+  assert.deepEqual(planInstall("pi", { channel: "latest", env: { MUSE_APP_UPDATE_CHANNEL: "dev" }, current: "0.24.0-dev.2" }).steps, [{ cmd: "pi", args: ["install", "npm:pi-muse-app@latest"] }]);
+  assert.match(planInstall("mcp", { env: {}, current: "0.24.0-dev.2" }).snippet, /muse-app@dev/);
   assert.match(planInstall("pi").notes[0], /SQLite account database/);
   assert.match(planInstall("pi").notes[0], /automatically on first use/);
   assert.match(planInstall("pi").notes[0], /\/login/);
@@ -39,6 +45,6 @@ test("OpenCode install uses the native plugin CLI and prints concise setup steps
 
 test("dry-run executes nothing", async () => {
   const lines = [];
-  await runInstall("pi", { dryRun: true, log: (l) => lines.push(l), spawnFn: () => { throw new Error("must not spawn"); } });
+  await runInstall("pi", { dryRun: true, env: {}, current: "0.23.0", log: (l) => lines.push(l), spawnFn: () => { throw new Error("must not spawn"); } });
   assert.match(lines[0], /pi install npm:pi-muse-app@latest/);
 });

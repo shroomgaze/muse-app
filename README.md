@@ -30,7 +30,16 @@ Coding agents can read, edit, and run, not just chat. Use **[Pi](https://pi.dev)
 
 ## Getting started
 
-You need **Node.js 22 or newer** on macOS, Linux, or Windows. Install muse-app globally (zero dependencies), then start it:
+Already using a coding agent? Paste this one prompt into it and it sets up
+muse-app for itself — CLI, the right integration for that agent, and the
+media skill — preserving your existing install and update channel:
+
+```text
+Read and follow this guide to install muse-app: https://raw.githubusercontent.com/shroomgaze/muse-app/main/docs/agent-setup.md
+```
+
+Prefer doing it yourself? You need **Node.js 22 or newer** on macOS, Linux,
+or Windows. Install muse-app globally (zero dependencies), then start it:
 
 ```sh
 npm install -g muse-app
@@ -125,6 +134,9 @@ Add integrations later from the dashboard Connect page, or from the terminal:
 `muse-app install antigravity`, or `muse-app install mcp`.
 Installer options: `--dry-run` prints the plan without changing files;
 `--local` uses the current repository checkout instead of the published package.
+Without `--channel`, the installer follows the same channel inference as
+`muse-app update`: a dev prerelease CLI installs the `dev` plugin build, a
+clean version installs `latest`, and `MUSE_APP_UPDATE_CHANNEL` overrides both.
 
 Standalone packages, if you prefer installing an integration directly:
 

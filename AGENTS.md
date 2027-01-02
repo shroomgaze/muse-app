@@ -187,6 +187,17 @@ docs/ROADMAP.md         design rules and phase history
   CLI status/update/restart can probe the running version and preserve
   custom bind settings. No lifecycle script or filesystem watcher: detection
   is explicit on status/dashboard/update checks.
+- **Agent setup is one gate.** The README paste prompt points at
+  `docs/agent-setup.md`; that guide is the only advertised setup path for
+  coding agents (manual commands stay below it in the README). It must stay
+  idempotent and channel-preserving: an existing install updates via
+  `muse-app update --json` with no `--channel` flag, never a blind
+  `npm install -g muse-app` that would replace a dev prerelease with stable.
+  `muse-app install` resolves the channel the same way `update` does
+  (explicit flag, then `MUSE_APP_UPDATE_CHANNEL`, then dev-prerelease
+  inference) via `resolveUpdateChannel`; keep the guide, README, and code in
+  sync when channel behaviour changes. The guide never asks for cookies or
+  tokens; login stays a user action.
 - **OpenCode plugin updates:** `opencode plugin add` no-ops when the
   plugin is already configured, and remove + re-add alone reuses the
   cached build while OpenCode's background service runs. The working

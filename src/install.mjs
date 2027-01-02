@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION } from "./config.mjs";
+import { resolveUpdateChannel } from "./update.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = "github.com/shroomgaze/muse-app";
@@ -11,8 +13,12 @@ const REPO = "github.com/shroomgaze/muse-app";
 export const INSTALL_TARGETS = ["pi", "opencode", "antigravity", "mcp"];
 
 /** What `muse-app install <target>` will do, without doing it. */
-export function planInstall(target, { root = ROOT, local = false, home = homedir(), channel = process.env.MUSE_APP_UPDATE_CHANNEL ?? "latest" } = {}) {
-  if (!['latest', 'dev'].includes(channel)) throw new Error(`Unknown install channel ${JSON.stringify(channel)}. Use latest or dev.`);
+export function planInstall(target, { root = ROOT, local = false, home = homedir(), channel = null, env = process.env, current = VERSION } = {}) {
+  // Match `muse-app update`: an explicit channel wins, then
+  // MUSE_APP_UPDATE_CHANNEL, then a dev prerelease version stays on dev.
+  // Defaulting to latest here would skew a dev CLI against a stable plugin.
+  try { channel = resolveUpdateChannel({ channel, env, current }); }
+  catch { throw new Error(`Unknown install channel ${JSON.stringify(channel ?? env?.MUSE_APP_UPDATE_CHANNEL)}. Use latest or dev.`); }
   switch (target) {
     case "pi":
       return {
@@ -36,7 +42,7 @@ export function planInstall(target, { root = ROOT, local = false, home = homedir
     case "mcp":
       return {
         steps: [],
-        snippet: JSON.stringify({ mcpServers: { "muse-app": { command: "npx", args: ["-y", "muse-app", "mcp"] } } }, null, 2),
+        snippet: JSON.stringify({ mcpServers: { "muse-app": { command: "npx", args: ["-y", `muse-app@${channel}`, "mcp"] } } }, null, 2),
         notes: ["Add this to your MCP host config. Tools: ask_muse, muse_quota."],
       };
     default:

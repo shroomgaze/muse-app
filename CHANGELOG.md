@@ -11,6 +11,7 @@
 
 ### Improvements
 
+- `muse-app install` now infers the channel the same way `muse-app update` does (explicit `--channel`, then `MUSE_APP_UPDATE_CHANNEL`, then a dev prerelease version stays on `dev`), so a dev CLI no longer installs stable Pi/OpenCode plugins or a stable MCP snippet by default.
 - npm distribution now routes by version format: `X.Y.Z-dev.N` prereleases publish to the `dev` dist-tag only while `latest` stays on the last stable, and clean `X.Y.Z` releases publish to `dev` first and then move `latest` to the same version, gated on an exact `Release X.Y.Z` commit. A permanent `dev` install can dogfood every real published prerelease and is never stranded behind stable.
 
 ### Fixes
@@ -21,6 +22,7 @@
 ### Docs
 
 - Documented the CLI media commands, the audio speech endpoint, named MCP session pinning, and thread-cache continuity in the README, Architecture, and Antigravity guides, and recorded the Conventional Commits title format in `AGENTS.md`.
+- Added a single paste-to-your-agent setup gate: the README prompt points at `docs/agent-setup.md`, an idempotent procedure that detects the agent, installs or updates muse-app without replacing a dev install with stable, installs only that agent's integration plus the `muse-app-media` skill, and stops for login or config overwrites instead of asking for secrets. The README also documents installing both client skills with `npx skills add shroomgaze/muse-app --skill <name> -g`.
 
 ## 0.23.0 — 2027-01-02
 
