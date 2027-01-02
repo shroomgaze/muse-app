@@ -110,8 +110,9 @@ step 7 must verify the configured spec, not just the exit code.
 - **Pi**: `muse-app install pi --channel <channel>`
 - **OpenCode**: `muse-app install opencode --channel <channel>`
 - **Antigravity**: `muse-app install antigravity --channel <channel>` (the
-  bundle already includes the `muse-app-media` and `agy-muse-app` skills;
-  do not install them separately). The bundle installs from GitHub `main`
+  bundle includes the `agy-muse-app` skill; the `muse-app-media` skill is
+  installed separately in step 6, like every other branch). The bundle
+  installs from GitHub `main`
   with `mcp-muse-app@latest` as its repo default; the installer then sets
   the installed bundle's MCP server to `mcp-muse-app@<channel>` and logs
   that it did. If that log line is missing or the installer errors, stop
@@ -128,8 +129,8 @@ step 7 must verify the configured spec, not just the exit code.
 
 ## 6. Install the media skill
 
-Skip this step for Antigravity (bundled). For every other branch, first
-confirm the installed CLI actually has the media commands: `muse-app
+This step applies to every branch, Antigravity included. First confirm
+the installed CLI actually has the media commands: `muse-app
 --help` must list `image`, `video`, and `audio`. If it does not, the
 installed version is too old for the skill; skip this step and report the
 media skill as skipped with that reason instead of installing a skill
@@ -173,7 +174,7 @@ muse-app setup: done | blocked (<reason>)
 - agent: <branch from step 2>
 - integration: <what was installed and its configured spec, or the snippet
   shown; for Antigravity include its mcp-muse-app@<channel> MCP runtime>
-- media skill: installed | bundled | skipped (<reason>)
+- media skill: installed | skipped (<reason>)
 - next: restart this agent / start a new session so it loads the
   integration and skill, then select muse-app/muse-spark-1.3 (Pi/OpenCode),
   delegate to the muse-worker subagent or call ask_muse (Antigravity/MCP),

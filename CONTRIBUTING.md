@@ -58,6 +58,9 @@ extensions/pi/         native Pi provider (pi-muse-app)
 extensions/opencode/   native OpenCode provider (opencode-muse-app)
 extensions/mcp/        MCP stdio package (mcp-muse-app)
 extensions/antigravity/ Antigravity plugin bundle over the MCP server
+skills/                 client-agnostic skills (muse-app-media); the
+                        Antigravity-specific agy-muse-app skill stays in
+                        the bundle under extensions/antigravity/skills/
 scripts/          package builders, import-closure tracer, live check
 fixtures/contract/     shared protocol contract cases (JSON)
 test/            offline tests (node:test, fake gateways)

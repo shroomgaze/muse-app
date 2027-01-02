@@ -196,7 +196,7 @@ test("engine.generateMedia reports health and closes on dispose", async (t) => {
 });
 
 test("client media skill routes generation to the CLI", () => {
-  const skill = readFileSync(new URL("../extensions/antigravity/skills/muse-app-media/SKILL.md", import.meta.url), "utf8");
+  const skill = readFileSync(new URL("../skills/muse-app-media/SKILL.md", import.meta.url), "utf8");
   assert.ok(skill.includes("name: muse-app-media"));
   assert.ok(skill.includes("muse-app image"));
   assert.ok(skill.includes("muse-app video"));

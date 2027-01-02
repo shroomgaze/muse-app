@@ -371,8 +371,8 @@ back, but every request runs on the same upstream agent.
   `-a/--aspect-ratio` (image/video), `--size`, `--format` (image/audio),
   `--seconds` (video), `--voice`,
   `--instructions`, `--speed` (audio), `--force`, `--json`, `--timeout`.
-  The bundled `muse-app-media` client skill routes agent media work to
-  these commands and chains edits through the previous output file
+  The `muse-app-media` client skill in `skills/` routes agent media work
+  to these commands and chains edits through the previous output file
 
 ## Login
 

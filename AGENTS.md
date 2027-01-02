@@ -147,6 +147,9 @@ extensions/pi/          native Pi provider
 extensions/opencode/    native OpenCode provider (V1 + V2 bridge)
 extensions/mcp/         MCP package entry
 extensions/antigravity/ Antigravity plugin bundle over the MCP server
+skills/                 client-agnostic skills (muse-app-media); the
+                        Antigravity-specific agy-muse-app skill stays in
+                        the bundle under extensions/antigravity/skills/
 scripts/                extension package builder, closure tracer,
                         live check
 fixtures/contract/      shared protocol contract cases (JSON)

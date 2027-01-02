@@ -17,6 +17,9 @@ extensions/pi/         native Pi provider (in-process, no server)
 extensions/opencode/   native OpenCode provider (in-process, no server)
 extensions/mcp/        standalone MCP server
 extensions/antigravity/ Antigravity MCP plugin bundle
+skills/                 client-agnostic skills (muse-app-media); the
+                        Antigravity-specific agy-muse-app skill stays in
+                        the bundle under extensions/antigravity/skills/
 
 scripts/               per-package build and release checks
 ```
