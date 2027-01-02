@@ -253,8 +253,12 @@ Enable `keepThreads` in Settings only for debugging; it opts out of deletion.
 
 One model ID is exposed: `muse-spark-1.3`, display name **Muse Spark 1.3**.
 
-- Context window: 256,000 tokens (conservative client budget, so clients
-  compact client-side instead of relying on overflow archiving)
+- Context window: 256,000 tokens by default (conservative client budget,
+  so clients compact client-side instead of relying on overflow
+  archiving). The `modelContextWindow` dashboard setting can raise the
+  advertised window up to 1,048,576 tokens for overflow-backed long
+  sessions; restart after changing it so every frontend re-registers the
+  model
 - Max output: 32,768 tokens
 - Input modalities: text, image, audio, video, PDF
 - Output modality: text

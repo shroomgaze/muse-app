@@ -103,11 +103,14 @@ classified and validated before emission.
   `fixtures/contract/*.json`, run by every frontend's tests. Change
   protocol behaviour there first. Long-context overflow has its own shared
   cases in `fixtures/contract/overflow-cases.json`.
-- Declared model limits: 256,000 context tokens, 32,768 output tokens.
-  This is a conservative client budget, not a claimed upstream maximum:
-  clients compact against it client-side, and overflow archiving (default
-  threshold 900,000 chars) is only a fallback for clients that do not.
-  Change only with long-context evidence.
+- Declared model limits: 256,000 context tokens by default, 32,768
+  output tokens. This is a conservative client budget, not a claimed
+  upstream maximum: clients compact against it client-side, and overflow
+  archiving (default threshold 900,000 chars) is only a fallback for
+  clients that do not. The `modelContextWindow` setting can raise the
+  advertised window up to 1,048,576 for overflow-backed long sessions
+  (restart required); change the default only with long-context
+  evidence.
 
 ## Media generation
 
